@@ -43,7 +43,7 @@ index d03e4a925..fbf09387b 100644
                "include/dt-bindings/power/mt8167-power.h" - for MT8167 type power domain.
                "include/dt-bindings/power/mt8173-power.h" - for MT8173 type power domain.
 diff --git a/drivers/gpu/drm/mediatek/mtk_dsi.c b/drivers/gpu/drm/mediatek/mtk_dsi.c
-index ba718bb69..6a50b6a66 100644
+index ba718bb69..da600fa54 100644
 --- a/drivers/gpu/drm/mediatek/mtk_dsi.c
 +++ b/drivers/gpu/drm/mediatek/mtk_dsi.c
 @@ -42,6 +42,8 @@
@@ -88,7 +88,17 @@ index ba718bb69..6a50b6a66 100644
  	struct drm_encoder encoder;
  	struct drm_bridge bridge;
  	struct drm_bridge *next_bridge;
-@@ -683,9 +692,13 @@ static void mtk_dsi_lane_ready(struct mtk_dsi *dsi)
+@@ -677,15 +686,23 @@ static s32 mtk_dsi_switch_to_cmd_mode(struct mtk_dsi *dsi, u8 irq_flag, u32 t)
+ 	}
+ }
+ 
++static bool mtk_dsi_is_mt6873(struct mtk_dsi *dsi);
++static void mtk_dsi_mt6873_enter_ulps(struct mtk_dsi *dsi);
++static void mtk_dsi_mt6873_exit_ulps(struct mtk_dsi *dsi);
++
+ static void mtk_dsi_lane_ready(struct mtk_dsi *dsi)
+ {
+ 	if (!dsi->lanes_ready) {
  		dsi->lanes_ready = true;
  		mtk_dsi_rxtx_control(dsi);
  		usleep_range(30, 100);
@@ -105,7 +115,7 @@ index ba718bb69..6a50b6a66 100644
  		mtk_dsi_clk_hs_mode(dsi, 0);
  		usleep_range(1000, 3000);
  		/* The reaction time after pulling up the mipi signal for dsi_rx */
-@@ -708,8 +721,13 @@ static int mtk_dsi_poweron(struct mtk_dsi *dsi)
+@@ -708,8 +725,13 @@ static int mtk_dsi_poweron(struct mtk_dsi *dsi)
  	}
  	bit_per_pixel = ret;
  
@@ -121,7 +131,7 @@ index ba718bb69..6a50b6a66 100644
  
  	ret = clk_set_rate(dsi->hs_clk, dsi->data_rate);
  	if (ret < 0) {
-@@ -758,6 +776,62 @@ static int mtk_dsi_poweron(struct mtk_dsi *dsi)
+@@ -758,6 +780,62 @@ static int mtk_dsi_poweron(struct mtk_dsi *dsi)
  	return ret;
  }
  
@@ -184,7 +194,7 @@ index ba718bb69..6a50b6a66 100644
  static void mtk_dsi_poweroff(struct mtk_dsi *dsi)
  {
  	if (WARN_ON(dsi->refcount == 0))
-@@ -777,8 +851,12 @@ static void mtk_dsi_poweroff(struct mtk_dsi *dsi)
+@@ -777,8 +855,12 @@ static void mtk_dsi_poweroff(struct mtk_dsi *dsi)
  
  	mtk_dsi_switch_to_cmd_mode(dsi, VM_DONE_INT_FLAG, 500);
  	mtk_dsi_reset_engine(dsi);
@@ -199,7 +209,7 @@ index ba718bb69..6a50b6a66 100644
  	/* set the lane number as 0 to pull down mipi */
  	writel(0, dsi->regs + DSI_TXRX_CTRL);
  
-@@ -996,6 +1074,7 @@ static int mtk_dsi_host_attach(struct mipi_dsi_host *host,
+@@ -996,6 +1078,7 @@ static int mtk_dsi_host_attach(struct mipi_dsi_host *host,
  	struct drm_device *drm = dsi->bridge.dev;
  	int ret;
  
@@ -207,7 +217,7 @@ index ba718bb69..6a50b6a66 100644
  	dsi->lanes = device->lanes;
  	dsi->format = device->format;
  	dsi->mode_flags = device->mode_flags;
-@@ -1030,6 +1109,7 @@ static int mtk_dsi_host_detach(struct mipi_dsi_host *host,
+@@ -1030,6 +1113,7 @@ static int mtk_dsi_host_detach(struct mipi_dsi_host *host,
  
  	component_del(host->dev, &mtk_dsi_component_ops);
  	drm_bridge_remove(&dsi->bridge);
@@ -215,7 +225,7 @@ index ba718bb69..6a50b6a66 100644
  	return 0;
  }
  
-@@ -1289,6 +1369,7 @@ static const struct mtk_dsi_driver_data mt6873_dsi_driver_data = {
+@@ -1289,6 +1373,7 @@ static const struct mtk_dsi_driver_data mt6873_dsi_driver_data = {
  	.reg_shadow_dbg_off = 0x190,
  	.bypass_shadow = true,
  	.has_size_ctl = true,
