@@ -296,10 +296,10 @@ index ed0da7087..b6e131641 100644
  phy-mtk-mipi-dsi-drv-y			+= phy-mtk-mipi-dsi-mt8196.o
 diff --git a/drivers/phy/mediatek/phy-mtk-mipi-dsi-mt6873.c b/drivers/phy/mediatek/phy-mtk-mipi-dsi-mt6873.c
 new file mode 100644
-index 000000000..16d2fe022
+index 000000000..7f9ff0e61
 --- /dev/null
 +++ b/drivers/phy/mediatek/phy-mtk-mipi-dsi-mt6873.c
-@@ -0,0 +1,235 @@
+@@ -0,0 +1,237 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Copyright (c) 2015 MediaTek Inc.
@@ -510,10 +510,12 @@ index 000000000..16d2fe022
 +	writel(0x3fff0100, base + MIPITX_LANE_CON);
 +}
 +
-+static long mtk_mipi_tx_pll_round_rate(struct clk_hw *hw, unsigned long rate,
-+				       unsigned long *parent_rate)
++static int mtk_mipi_tx_pll_determine_rate(struct clk_hw *hw,
++					  struct clk_rate_request *req)
 +{
-+	return clamp_val(rate, 125000000, 2000000000);
++	req->rate = clamp_val(req->rate, 125000000, 2000000000);
++
++	return 0;
 +}
 +
 +/*
@@ -524,7 +526,7 @@ index 000000000..16d2fe022
 +static const struct clk_ops mtk_mipi_tx_pll_ops = {
 +	.prepare = mtk_mipi_tx_pll_prepare,
 +	.unprepare = mtk_mipi_tx_pll_unprepare,
-+	.round_rate = mtk_mipi_tx_pll_round_rate,
++	.determine_rate = mtk_mipi_tx_pll_determine_rate,
 +	.set_rate = mtk_mipi_tx_pll_set_rate,
 +	.recalc_rate = mtk_mipi_tx_pll_recalc_rate,
 +};
