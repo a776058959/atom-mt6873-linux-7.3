@@ -203,7 +203,10 @@
 			      <0x0 0x10028000 0x0 0x1000>;
 			reg-names = "pwrap", "spi_mst";
 			interrupts = <GIC_SPI 0xdc IRQ_TYPE_LEVEL_LOW>;
-			status = "disabled";
+			clocks = <&infracfg_ao CLK_INFRA_AO_PMIC_CG_AP>,
+				 <&infracfg_ao CLK_INFRA_AO_PMIC_CG_TMR>;
+			clock-names = "spi", "wrap";
+			status = "okay";
 		};
 
 		/* SPMI master (vendor reg-names pmif/pmifmpu/spmimst); WIP placeholder. */
