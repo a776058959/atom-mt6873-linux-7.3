@@ -23,14 +23,14 @@ index ff5c77ef1..50948c6fe 100644
                - mediatek,mt7629-tphy
                - mediatek,mt7981-tphy
 diff --git a/Documentation/devicetree/bindings/power/mediatek,power-controller.yaml b/Documentation/devicetree/bindings/power/mediatek,power-controller.yaml
-index d03e4a925..fbf09387b 100644
+index d03e4a925..a2a2b1501 100644
 --- a/Documentation/devicetree/bindings/power/mediatek,power-controller.yaml
 +++ b/Documentation/devicetree/bindings/power/mediatek,power-controller.yaml
 @@ -26,6 +26,7 @@ properties:
        - mediatek,mt6735-power-controller
        - mediatek,mt6795-power-controller
        - mediatek,mt6858-power-controller
-+      - mediatek,mt6873-power-controller
++      - mediatek,mt6875-power-controller
        - mediatek,mt6893-power-controller
        - mediatek,mt8167-power-controller
        - mediatek,mt8173-power-controller
@@ -38,7 +38,7 @@ index d03e4a925..fbf09387b 100644
            Power domain index. Valid values are defined in:
                "include/dt-bindings/power/mt6795-power.h" - for MT8167 type power domain.
                "include/dt-bindings/power/mediatek,mt6858-power.h" - for MT6858 type power domain.
-+              "include/dt-bindings/power/mediatek,mt6873-power.h" - for MT6873 type power domain.
++              "include/dt-bindings/power/mediatek,mt6875-power.h" - for MT6875 type power domain.
                "include/dt-bindings/power/mediatek,mt6893-power.h" - for MT6893 type power domain.
                "include/dt-bindings/power/mt8167-power.h" - for MT8167 type power domain.
                "include/dt-bindings/power/mt8173-power.h" - for MT8173 type power domain.
@@ -4411,34 +4411,34 @@ index 000000000..429788cb6
 +};
 +
 +#endif /* __PINCTRL_MTK_MT6873_H */
-diff --git a/drivers/pmdomain/mediatek/mt6873-pm-domains.h b/drivers/pmdomain/mediatek/mt6873-pm-domains.h
+diff --git a/drivers/pmdomain/mediatek/mt6875-pm-domains.h b/drivers/pmdomain/mediatek/mt6875-pm-domains.h
 new file mode 100644
-index 000000000..0a7898084
+index 000000000..5d51e6449
 --- /dev/null
-+++ b/drivers/pmdomain/mediatek/mt6873-pm-domains.h
-@@ -0,0 +1,95 @@
++++ b/drivers/pmdomain/mediatek/mt6875-pm-domains.h
+@@ -0,0 +1,165 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +
-+#ifndef __SOC_MEDIATEK_MT6873_PM_DOMAINS_H
-+#define __SOC_MEDIATEK_MT6873_PM_DOMAINS_H
++#ifndef __SOC_MEDIATEK_MT6875_PM_DOMAINS_H
++#define __SOC_MEDIATEK_MT6875_PM_DOMAINS_H
 +
 +#include "mtk-pm-domains.h"
-+#include <dt-bindings/power/mediatek,mt6873-power.h>
++#include <dt-bindings/power/mediatek,mt6875-power.h>
 +
 +/*
-+ * MT6873 power-domain support.
++ * MT6875 power-domain support.
 + *
 + * CONN and DIS are described here. Both remain default-off until their
-+ * consumers are brought up. DIS uses the MT6873 vendor power-control offsets,
++ * consumers are brought up. DIS uses the MT6875 vendor power-control offsets,
 + * status bit, SRAM bits and bus-protection sequence below; its clock topology
-+ * comes from the MT6873 topckgen and MMSYS providers in the board DTS.
++ * comes from the MT6875 topckgen and MMSYS providers in the board DTS.
 + */
-+static enum scpsys_bus_prot_block scpsys_bus_prot_blocks_mt6873[] = {
++static enum scpsys_bus_prot_block scpsys_bus_prot_blocks_mt6875[] = {
 +	BUS_PROT_BLOCK_INFRA
 +};
 +
-+static const struct scpsys_domain_data scpsys_domain_data_mt6873[] = {
-+	[MT6873_POWER_DOMAIN_CONN] = {
++static const struct scpsys_domain_data scpsys_domain_data_mt6875[] = {
++	[MT6875_POWER_DOMAIN_CONN] = {
 +		.name = "conn",
 +		.sta_mask = BIT(1),
 +		.ctl_offs = 0x0304,
@@ -4448,24 +4448,94 @@ index 000000000..0a7898084
 +		.sram_pdn_ack_bits = 0,
 +		.bp_cfg = {
 +			BUS_PROT_WR(INFRA,
-+				    MT6873_TOP_AXI_PROT_EN_CONN,
-+				    MT6873_TOP_AXI_PROT_EN_SET,
-+				    MT6873_TOP_AXI_PROT_EN_CLR,
-+				    MT6873_TOP_AXI_PROT_EN_STA1),
++				    MT6875_TOP_AXI_PROT_EN_CONN,
++				    MT6875_TOP_AXI_PROT_EN_SET,
++				    MT6875_TOP_AXI_PROT_EN_CLR,
++				    MT6875_TOP_AXI_PROT_EN_STA1),
 +			BUS_PROT_WR(INFRA,
-+				    MT6873_TOP_AXI_PROT_EN_CONN_2ND,
-+				    MT6873_TOP_AXI_PROT_EN_SET,
-+				    MT6873_TOP_AXI_PROT_EN_CLR,
-+				    MT6873_TOP_AXI_PROT_EN_STA1),
++				    MT6875_TOP_AXI_PROT_EN_CONN_2ND,
++				    MT6875_TOP_AXI_PROT_EN_SET,
++				    MT6875_TOP_AXI_PROT_EN_CLR,
++				    MT6875_TOP_AXI_PROT_EN_STA1),
 +			BUS_PROT_WR(INFRA,
-+				    MT6873_TOP_AXI_PROT_EN_1_CONN,
-+				    MT6873_TOP_AXI_PROT_EN_1_SET,
-+				    MT6873_TOP_AXI_PROT_EN_1_CLR,
-+				    MT6873_TOP_AXI_PROT_EN_1_STA1),
++				    MT6875_TOP_AXI_PROT_EN_1_CONN,
++				    MT6875_TOP_AXI_PROT_EN_1_SET,
++				    MT6875_TOP_AXI_PROT_EN_1_CLR,
++				    MT6875_TOP_AXI_PROT_EN_1_STA1),
 +		},
 +		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
 +	},
-+	[MT6873_POWER_DOMAIN_DIS] = {
++	[MT6875_POWER_DOMAIN_MFG0] = {
++		.name = "mfg0",
++		.sta_mask = BIT(2),
++		.ctl_offs = 0x0308,
++		.pwr_sta_offs = 0x016c,
++		.pwr_sta2nd_offs = 0x0170,
++		.sram_pdn_bits = GENMASK(8, 8),
++		.sram_pdn_ack_bits = GENMASK(12, 12),
++		.caps = MTK_SCPD_DOMAIN_SUPPLY | MTK_SCPD_KEEP_DEFAULT_OFF,
++	},
++	[MT6875_POWER_DOMAIN_MFG1] = {
++		.name = "mfg1",
++		.sta_mask = BIT(3),
++		.ctl_offs = 0x030c,
++		.pwr_sta_offs = 0x016c,
++		.pwr_sta2nd_offs = 0x0170,
++		.sram_pdn_bits = GENMASK(8, 8),
++		.sram_pdn_ack_bits = GENMASK(12, 12),
++		.caps = MTK_SCPD_DOMAIN_SUPPLY | MTK_SCPD_KEEP_DEFAULT_OFF,
++	},
++	[MT6875_POWER_DOMAIN_MFG2] = {
++		.name = "mfg2",
++		.sta_mask = BIT(4),
++		.ctl_offs = 0x0310,
++		.pwr_sta_offs = 0x016c,
++		.pwr_sta2nd_offs = 0x0170,
++		.sram_pdn_bits = GENMASK(8, 8),
++		.sram_pdn_ack_bits = GENMASK(12, 12),
++		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
++	},
++	[MT6875_POWER_DOMAIN_MFG3] = {
++		.name = "mfg3",
++		.sta_mask = BIT(5),
++		.ctl_offs = 0x0314,
++		.pwr_sta_offs = 0x016c,
++		.pwr_sta2nd_offs = 0x0170,
++		.sram_pdn_bits = GENMASK(8, 8),
++		.sram_pdn_ack_bits = GENMASK(12, 12),
++		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
++	},
++	[MT6875_POWER_DOMAIN_MFG4] = {
++		.name = "mfg4",
++		.sta_mask = BIT(6),
++		.ctl_offs = 0x0318,
++		.pwr_sta_offs = 0x016c,
++		.pwr_sta2nd_offs = 0x0170,
++		.sram_pdn_bits = GENMASK(8, 8),
++		.sram_pdn_ack_bits = GENMASK(12, 12),
++		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
++	},
++	[MT6875_POWER_DOMAIN_MFG5] = {
++		.name = "mfg5",
++		.sta_mask = BIT(7),
++		.ctl_offs = 0x031c,
++		.pwr_sta_offs = 0x016c,
++		.pwr_sta2nd_offs = 0x0170,
++		.sram_pdn_bits = GENMASK(8, 8),
++		.sram_pdn_ack_bits = GENMASK(12, 12),
++		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
++	},
++	[MT6875_POWER_DOMAIN_MFG6] = {
++		.name = "mfg6",
++		.sta_mask = BIT(8),
++		.ctl_offs = 0x0320,
++		.pwr_sta_offs = 0x016c,
++		.pwr_sta2nd_offs = 0x0170,
++		.sram_pdn_bits = GENMASK(8, 8),
++		.sram_pdn_ack_bits = GENMASK(12, 12),
++		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
++	},
++	[MT6875_POWER_DOMAIN_DIS] = {
 +		.name = "disp",
 +		.sta_mask = BIT(20),
 +		.ctl_offs = 0x0350,
@@ -4475,52 +4545,52 @@ index 000000000..0a7898084
 +		.sram_pdn_ack_bits = GENMASK(12, 12),
 +		.bp_cfg = {
 +			BUS_PROT_WR_IGN(INFRA,
-+					MT6873_TOP_AXI_PROT_EN_MM_DISP,
-+					MT6873_TOP_AXI_PROT_EN_MM_SET,
-+					MT6873_TOP_AXI_PROT_EN_MM_CLR,
-+					MT6873_TOP_AXI_PROT_EN_MM_STA1),
++					MT6875_TOP_AXI_PROT_EN_MM_DISP,
++					MT6875_TOP_AXI_PROT_EN_MM_SET,
++					MT6875_TOP_AXI_PROT_EN_MM_CLR,
++					MT6875_TOP_AXI_PROT_EN_MM_STA1),
 +			BUS_PROT_WR_IGN(INFRA,
-+					MT6873_TOP_AXI_PROT_EN_MM_2_DISP,
-+					MT6873_TOP_AXI_PROT_EN_MM_2_SET,
-+					MT6873_TOP_AXI_PROT_EN_MM_2_CLR,
-+					MT6873_TOP_AXI_PROT_EN_MM_2_STA1),
++					MT6875_TOP_AXI_PROT_EN_MM_2_DISP,
++					MT6875_TOP_AXI_PROT_EN_MM_2_SET,
++					MT6875_TOP_AXI_PROT_EN_MM_2_CLR,
++					MT6875_TOP_AXI_PROT_EN_MM_2_STA1),
 +			BUS_PROT_WR_IGN(INFRA,
-+				    MT6873_TOP_AXI_PROT_EN_DISP,
-+				    MT6873_TOP_AXI_PROT_EN_SET,
-+				    MT6873_TOP_AXI_PROT_EN_CLR,
-+				    MT6873_TOP_AXI_PROT_EN_STA1),
++				    MT6875_TOP_AXI_PROT_EN_DISP,
++				    MT6875_TOP_AXI_PROT_EN_SET,
++				    MT6875_TOP_AXI_PROT_EN_CLR,
++				    MT6875_TOP_AXI_PROT_EN_STA1),
 +			BUS_PROT_WR_IGN(INFRA,
-+				    MT6873_TOP_AXI_PROT_EN_MM_DISP_2ND,
-+				    MT6873_TOP_AXI_PROT_EN_MM_SET,
-+				    MT6873_TOP_AXI_PROT_EN_MM_CLR,
-+				    MT6873_TOP_AXI_PROT_EN_MM_STA1),
++				    MT6875_TOP_AXI_PROT_EN_MM_DISP_2ND,
++				    MT6875_TOP_AXI_PROT_EN_MM_SET,
++				    MT6875_TOP_AXI_PROT_EN_MM_CLR,
++				    MT6875_TOP_AXI_PROT_EN_MM_STA1),
 +			BUS_PROT_WR_IGN(INFRA,
-+				    MT6873_TOP_AXI_PROT_EN_MM_2_DISP_2ND,
-+				    MT6873_TOP_AXI_PROT_EN_MM_2_SET,
-+				    MT6873_TOP_AXI_PROT_EN_MM_2_CLR,
-+				    MT6873_TOP_AXI_PROT_EN_MM_2_STA1),
++				    MT6875_TOP_AXI_PROT_EN_MM_2_DISP_2ND,
++				    MT6875_TOP_AXI_PROT_EN_MM_2_SET,
++				    MT6875_TOP_AXI_PROT_EN_MM_2_CLR,
++				    MT6875_TOP_AXI_PROT_EN_MM_2_STA1),
 +		},
 +		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
 +	},
 +};
 +
-+static const struct scpsys_soc_data mt6873_scpsys_data = {
-+	.domains_data = scpsys_domain_data_mt6873,
-+	.num_domains = ARRAY_SIZE(scpsys_domain_data_mt6873),
-+	.bus_prot_blocks = scpsys_bus_prot_blocks_mt6873,
-+	.num_bus_prot_blocks = ARRAY_SIZE(scpsys_bus_prot_blocks_mt6873),
++static const struct scpsys_soc_data mt6875_scpsys_data = {
++	.domains_data = scpsys_domain_data_mt6875,
++	.num_domains = ARRAY_SIZE(scpsys_domain_data_mt6875),
++	.bus_prot_blocks = scpsys_bus_prot_blocks_mt6875,
++	.num_bus_prot_blocks = ARRAY_SIZE(scpsys_bus_prot_blocks_mt6875),
 +};
 +
-+#endif /* __SOC_MEDIATEK_MT6873_PM_DOMAINS_H */
++#endif /* __SOC_MEDIATEK_MT6875_PM_DOMAINS_H */
 diff --git a/drivers/pmdomain/mediatek/mtk-pm-domains.c b/drivers/pmdomain/mediatek/mtk-pm-domains.c
-index c26313aba..4547fdbd8 100644
+index c26313aba..e85d5ea4e 100644
 --- a/drivers/pmdomain/mediatek/mtk-pm-domains.c
 +++ b/drivers/pmdomain/mediatek/mtk-pm-domains.c
 @@ -21,6 +21,7 @@
  #include "mt6735-pm-domains.h"
  #include "mt6795-pm-domains.h"
  #include "mt6858-pm-domains.h"
-+#include "mt6873-pm-domains.h"
++#include "mt6875-pm-domains.h"
  #include "mt6893-pm-domains.h"
  #include "mt8167-pm-domains.h"
  #include "mt8173-pm-domains.h"
@@ -4529,92 +4599,92 @@ index c26313aba..4547fdbd8 100644
  		.data = &mt6858_scpsys_data,
  	},
 +	{
-+		.compatible = "mediatek,mt6873-power-controller",
-+		.data = &mt6873_scpsys_data,
++		.compatible = "mediatek,mt6875-power-controller",
++		.data = &mt6875_scpsys_data,
 +	},
  	{
  		.compatible = "mediatek,mt6893-power-controller",
  		.data = &mt6893_scpsys_data,
-diff --git a/include/dt-bindings/power/mediatek,mt6873-power.h b/include/dt-bindings/power/mediatek,mt6873-power.h
+diff --git a/include/dt-bindings/power/mediatek,mt6875-power.h b/include/dt-bindings/power/mediatek,mt6875-power.h
 new file mode 100644
-index 000000000..f94389066
+index 000000000..7bcf2cd8f
 --- /dev/null
-+++ b/include/dt-bindings/power/mediatek,mt6873-power.h
++++ b/include/dt-bindings/power/mediatek,mt6875-power.h
 @@ -0,0 +1,38 @@
 +/* SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause) */
 +/*
-+ * Values mirror the vendor SCP_SYS DT ABI in mt6873-clk.h. They are
-+ * distinct from the clk-mt6873-pg internal enum and intentionally preserve
++ * Values mirror the vendor SCP_SYS DT ABI in mt6875-clk.h. They are
++ * distinct from the clk-mt6875-pg internal enum and intentionally preserve
 + * the vendor numbering so future domains can be mapped without aliases.
 + */
 +
-+#ifndef _DT_BINDINGS_POWER_MEDIATEK_MT6873_POWER_H
-+#define _DT_BINDINGS_POWER_MEDIATEK_MT6873_POWER_H
++#ifndef _DT_BINDINGS_POWER_MEDIATEK_MT6875_POWER_H
++#define _DT_BINDINGS_POWER_MEDIATEK_MT6875_POWER_H
 +
-+#define MT6873_POWER_DOMAIN_MD1			1
-+#define MT6873_POWER_DOMAIN_CONN		2
-+#define MT6873_POWER_DOMAIN_MFG0		3
-+#define MT6873_POWER_DOMAIN_MFG1		4
-+#define MT6873_POWER_DOMAIN_MFG2		5
-+#define MT6873_POWER_DOMAIN_MFG3		6
-+#define MT6873_POWER_DOMAIN_MFG4		7
-+#define MT6873_POWER_DOMAIN_MFG5		8
-+#define MT6873_POWER_DOMAIN_MFG6		9
-+#define MT6873_POWER_DOMAIN_ISP			10
-+#define MT6873_POWER_DOMAIN_ISP2		11
-+#define MT6873_POWER_DOMAIN_IPE			12
-+#define MT6873_POWER_DOMAIN_VDEC		13
-+#define MT6873_POWER_DOMAIN_VDEC2		14
-+#define MT6873_POWER_DOMAIN_VENC		15
-+#define MT6873_POWER_DOMAIN_MDP			16
-+#define MT6873_POWER_DOMAIN_DIS			17
-+#define MT6873_POWER_DOMAIN_AUDIO		18
-+#define MT6873_POWER_DOMAIN_ADSP		19
-+#define MT6873_POWER_DOMAIN_CAM			20
-+#define MT6873_POWER_DOMAIN_CAM_RAWA		21
-+#define MT6873_POWER_DOMAIN_CAM_RAWB		22
-+#define MT6873_POWER_DOMAIN_CAM_RAWC		23
-+#define MT6873_POWER_DOMAIN_DP_TX		24
-+#define MT6873_POWER_DOMAIN_MSDC		25
-+#define MT6873_POWER_DOMAIN_VPU			26
++#define MT6875_POWER_DOMAIN_MD1			1
++#define MT6875_POWER_DOMAIN_CONN		2
++#define MT6875_POWER_DOMAIN_MFG0		3
++#define MT6875_POWER_DOMAIN_MFG1		4
++#define MT6875_POWER_DOMAIN_MFG2		5
++#define MT6875_POWER_DOMAIN_MFG3		6
++#define MT6875_POWER_DOMAIN_MFG4		7
++#define MT6875_POWER_DOMAIN_MFG5		8
++#define MT6875_POWER_DOMAIN_MFG6		9
++#define MT6875_POWER_DOMAIN_ISP			10
++#define MT6875_POWER_DOMAIN_ISP2		11
++#define MT6875_POWER_DOMAIN_IPE			12
++#define MT6875_POWER_DOMAIN_VDEC		13
++#define MT6875_POWER_DOMAIN_VDEC2		14
++#define MT6875_POWER_DOMAIN_VENC		15
++#define MT6875_POWER_DOMAIN_MDP			16
++#define MT6875_POWER_DOMAIN_DIS			17
++#define MT6875_POWER_DOMAIN_AUDIO		18
++#define MT6875_POWER_DOMAIN_ADSP		19
++#define MT6875_POWER_DOMAIN_CAM			20
++#define MT6875_POWER_DOMAIN_CAM_RAWA		21
++#define MT6875_POWER_DOMAIN_CAM_RAWB		22
++#define MT6875_POWER_DOMAIN_CAM_RAWC		23
++#define MT6875_POWER_DOMAIN_DP_TX		24
++#define MT6875_POWER_DOMAIN_MSDC		25
++#define MT6875_POWER_DOMAIN_VPU			26
 +
-+#endif /* _DT_BINDINGS_POWER_MEDIATEK_MT6873_POWER_H */
++#endif /* _DT_BINDINGS_POWER_MEDIATEK_MT6875_POWER_H */
 diff --git a/include/linux/soc/mediatek/infracfg.h b/include/linux/soc/mediatek/infracfg.h
-index 9956e18c5..112100822 100644
+index 9956e18c5..1f5787f05 100644
 --- a/include/linux/soc/mediatek/infracfg.h
 +++ b/include/linux/soc/mediatek/infracfg.h
 @@ -181,6 +181,35 @@
  #define MT8192_TOP_AXI_PROT_EN_MM_2_MDP_2ND		BIT(13)
  #define MT8192_TOP_AXI_PROT_EN_VDNR_CAM			BIT(21)
  
-+#define MT6873_TOP_AXI_PROT_EN_STA1			0x228
-+#define MT6873_TOP_AXI_PROT_EN_1_STA1			0x258
-+#define MT6873_TOP_AXI_PROT_EN_SET			0x2a0
-+#define MT6873_TOP_AXI_PROT_EN_CLR			0x2a4
-+#define MT6873_TOP_AXI_PROT_EN_1_SET			0x2a8
-+#define MT6873_TOP_AXI_PROT_EN_1_CLR			0x2ac
++#define MT6875_TOP_AXI_PROT_EN_STA1			0x228
++#define MT6875_TOP_AXI_PROT_EN_1_STA1			0x258
++#define MT6875_TOP_AXI_PROT_EN_SET			0x2a0
++#define MT6875_TOP_AXI_PROT_EN_CLR			0x2a4
++#define MT6875_TOP_AXI_PROT_EN_1_SET			0x2a8
++#define MT6875_TOP_AXI_PROT_EN_1_CLR			0x2ac
 +
-+#define MT6873_TOP_AXI_PROT_EN_CONN			(BIT(13) | BIT(18))
-+#define MT6873_TOP_AXI_PROT_EN_CONN_2ND			BIT(14)
-+#define MT6873_TOP_AXI_PROT_EN_1_CONN			BIT(10)
++#define MT6875_TOP_AXI_PROT_EN_CONN			(BIT(13) | BIT(18))
++#define MT6875_TOP_AXI_PROT_EN_CONN_2ND			BIT(14)
++#define MT6875_TOP_AXI_PROT_EN_1_CONN			BIT(10)
 +
-+#define MT6873_TOP_AXI_PROT_EN_MM_SET			0x2d4
-+#define MT6873_TOP_AXI_PROT_EN_MM_CLR			0x2d8
-+#define MT6873_TOP_AXI_PROT_EN_MM_STA1			0x2ec
-+#define MT6873_TOP_AXI_PROT_EN_MM_2_SET			0xdcc
-+#define MT6873_TOP_AXI_PROT_EN_MM_2_CLR			0xdd0
-+#define MT6873_TOP_AXI_PROT_EN_MM_2_STA1		0xdd8
++#define MT6875_TOP_AXI_PROT_EN_MM_SET			0x2d4
++#define MT6875_TOP_AXI_PROT_EN_MM_CLR			0x2d8
++#define MT6875_TOP_AXI_PROT_EN_MM_STA1			0x2ec
++#define MT6875_TOP_AXI_PROT_EN_MM_2_SET			0xdcc
++#define MT6875_TOP_AXI_PROT_EN_MM_2_CLR			0xdd0
++#define MT6875_TOP_AXI_PROT_EN_MM_2_STA1		0xdd8
 +
-+#define MT6873_TOP_AXI_PROT_EN_DISP			(BIT(6) | BIT(23))
-+#define MT6873_TOP_AXI_PROT_EN_MM_DISP			(BIT(0) | BIT(2) | \
++#define MT6875_TOP_AXI_PROT_EN_DISP			(BIT(6) | BIT(23))
++#define MT6875_TOP_AXI_PROT_EN_MM_DISP			(BIT(0) | BIT(2) | \
 +							BIT(10) | BIT(12) | \
 +							BIT(14) | BIT(16) | \
 +							BIT(24) | BIT(26))
-+#define MT6873_TOP_AXI_PROT_EN_MM_DISP_2ND		(BIT(1) | BIT(3) | \
++#define MT6875_TOP_AXI_PROT_EN_MM_DISP_2ND		(BIT(1) | BIT(3) | \
 +							BIT(15) | BIT(17) | \
 +							BIT(25) | BIT(27))
-+#define MT6873_TOP_AXI_PROT_EN_MM_2_DISP		(BIT(8) | BIT(12))
-+#define MT6873_TOP_AXI_PROT_EN_MM_2_DISP_2ND		(BIT(9) | BIT(13))
++#define MT6875_TOP_AXI_PROT_EN_MM_2_DISP		(BIT(8) | BIT(12))
++#define MT6875_TOP_AXI_PROT_EN_MM_2_DISP_2ND		(BIT(9) | BIT(13))
 +
  #define MT8188_TOP_AXI_PROT_EN_SET				0x2A0
  #define MT8188_TOP_AXI_PROT_EN_CLR				0x2A4
