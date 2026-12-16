@@ -184,6 +184,11 @@
 			      <0x0 0x11f20000 0x0 0x1000>,
 			      <0x0 0x11f30000 0x0 0x1000>,
 			      <0x0 0x1000b000 0x0 0x1000>;
+			/* pinctrl-paris maps the first ten by name; the 11th is the EINT block. */
+			reg-names = "iocfg0", "iocfg_rm", "iocfg_bm",
+				    "iocfg_bl", "iocfg_br", "iocfg_lm",
+				    "iocfg_lb", "iocfg_rt", "iocfg_lt",
+				    "iocfg_tl", "eint";
 			gpio-controller;
 			#gpio-cells = <2>;
 			interrupt-controller;
