@@ -80,15 +80,10 @@
 		 */
 
 		/*
-		 * Harmless probe marker: overlaps a 4 KiB slice of the framebuffer
-		 * region LK already reserves, so it costs no extra memory.  If the
-		 * kernel was really passed our DTB, early boot prints an
-		 * "OF: reserved mem: ... dtb-marker" line.
+		 * Do not claim any reserved range here: the tested LK already creates
+		 * pstore/framebuffer/tee mblocks and rejects DTB nodes overlapping
+		 * its ranges.  It appends its own mblock descriptions during handoff.
 		 */
-		dtb_probe_marker: dtb-marker@7ae10000 {
-			reg = <0 0x7ae10000 0 0x1000>;
-			no-map;
-		};
 	};
 };
 
