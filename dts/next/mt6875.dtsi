@@ -191,6 +191,55 @@
 		};
 
 		/*
+		 * System power controller (scpsys).  Domain ids follow our mt6875
+		 * scpsys data: CONN=2, MFG0..6=3..9, DIS=17.  All default-off.
+		 */
+		scpsys: syscon@10006000 {
+			compatible = "mediatek,mt6875-scpsys", "syscon", "simple-mfd";
+			reg = <0x0 0x10006000 0x0 0x1000>;
+
+			spm: power-controller {
+				compatible = "mediatek,mt6875-power-controller";
+				access-controllers = <&infracfg_ao>;
+				mediatek,infracfg = <&infracfg_ao>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+				#power-domain-cells = <1>;
+
+				atom_conn_power: power-domain@2 {
+					reg = <2>;
+					#power-domain-cells = <0>;
+				};
+
+				atom_mfg0_power: power-domain@3 {
+					reg = <3>;
+					#address-cells = <1>;
+					#size-cells = <0>;
+					#power-domain-cells = <1>;
+
+					atom_mfg1_power: power-domain@4 {
+						reg = <4>;
+						#address-cells = <1>;
+						#size-cells = <0>;
+						#power-domain-cells = <1>;
+
+						atom_mfg2_power: power-domain@5 { reg = <5>; #power-domain-cells = <0>; };
+						atom_mfg3_power: power-domain@6 { reg = <6>; #power-domain-cells = <0>; };
+						atom_mfg4_power: power-domain@7 { reg = <7>; #power-domain-cells = <0>; };
+						atom_mfg5_power: power-domain@8 { reg = <8>; #power-domain-cells = <0>; };
+						atom_mfg6_power: power-domain@9 { reg = <9>; #power-domain-cells = <0>; };
+					};
+				};
+
+				atom_disp_power: power-domain@17 {
+					reg = <17>;
+					mediatek,infracfg = <&infracfg_ao>;
+					#power-domain-cells = <0>;
+				};
+			};
+		};
+
+		/*
 		 * PMIC wrapper (PWRAP).  Register windows and IRQ from vendor-base.dts.
 		 * Clock IDs ("spi","wrap","ulposc","ulposc_osc") still come from the
 		 * vendor topckgen/infracfg numbering; disabled until the mt6875 clock
