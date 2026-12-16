@@ -8,10 +8,17 @@
  */
 
 #include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/clock/mt6873-clk.h>
 
 / {
 	#address-cells = <2>;
 	#size-cells = <2>;
+
+	clk26m: clk26m {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <26000000>;
+	};
 
 	cpus {
 		#address-cells = <1>;
@@ -121,20 +128,33 @@
 		ranges;
 
 		topckgen: syscon@10000000 {
-			compatible = "mediatek,mt6875-topckgen", "syscon";
+			compatible = "mediatek,mt6873-topckgen", "syscon";
 			reg = <0x0 0x10000000 0x0 0x1000>;
 			#clock-cells = <1>;
+			clocks = <&clk26m>;
 		};
 
 		infracfg_ao: syscon@10001000 {
-			compatible = "mediatek,mt6875-infracfg", "syscon";
+			compatible = "mediatek,mt6873-infracfg_ao", "syscon";
 			reg = <0x0 0x10001000 0x0 0x1000>;
 			#clock-cells = <1>;
 		};
 
 		apmixed: syscon@1000c000 {
-			compatible = "mediatek,mt6875-apmixed", "syscon";
+			compatible = "mediatek,mt6873-apmixedsys", "syscon";
 			reg = <0x0 0x1000c000 0x0 0xe00>;
+			#clock-cells = <1>;
+		};
+
+		imp_iic_wrap_n: clock-controller@11f02000 {
+			compatible = "mediatek,mt6873-imp_iic_wrap_n";
+			reg = <0x0 0x11f02000 0x0 0x1000>;
+			#clock-cells = <1>;
+		};
+
+		imp_iic_wrap_w: clock-controller@11e01000 {
+			compatible = "mediatek,mt6873-imp_iic_wrap_w";
+			reg = <0x0 0x11e01000 0x0 0x1000>;
 			#clock-cells = <1>;
 		};
 
@@ -209,6 +229,9 @@
 			reg = <0x0 0x11f00000 0x0 0x1000>,
 			      <0x0 0x10217080 0x0 0x80>;
 			interrupts = <GIC_SPI 0x70 IRQ_TYPE_LEVEL_LOW>;
+			clocks = <&imp_iic_wrap_n CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO>,
+				 <&infracfg_ao CLK_INFRA_AO_AP_DMA_CG>;
+			clock-names = "main", "dma";
 			clock-div = <3>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -264,6 +287,9 @@
 			reg = <0x0 0x11e00000 0x0 0x1000>,
 			      <0x0 0x10217500 0x0 0x80>;
 			interrupts = <GIC_SPI 0x75 IRQ_TYPE_LEVEL_LOW>;
+			clocks = <&imp_iic_wrap_w CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO>,
+				 <&infracfg_ao CLK_INFRA_AO_AP_DMA_CG>;
+			clock-names = "main", "dma";
 			clock-div = <3>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -381,6 +407,9 @@
 			compatible = "mediatek,mt6577-uart";
 			reg = <0x0 0x11002000 0x0 0x1000>;
 			interrupts = <GIC_SPI 0x6d IRQ_TYPE_LEVEL_LOW>;
+			clocks = <&topckgen CLK_TOP_MUX_UART>,
+				 <&infracfg_ao CLK_INFRA_AO_UART0_CG>;
+			clock-names = "baud", "bus";
 			status = "disabled";
 		};
 	};
