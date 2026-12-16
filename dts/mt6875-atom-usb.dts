@@ -36,6 +36,21 @@
 	};
 
 
+	/*
+	 * GPU rail proxy during bring-up.  The stock LK leaves the MT6315
+	 * 7_vbuck1 GPU rail enabled; model that inherited state as a fixed,
+	 * always-on supply so the scpsys MFG0 domain can request/retain its
+	 * supply before the SPMI MT6315 regulator driver is ported.
+	 */
+	atom_vgpu_on: regulator-vgpu-bringup {
+		compatible = "regulator-fixed";
+		regulator-name = "atom-vgpu-bringup";
+		regulator-min-microvolt = <800000>;
+		regulator-max-microvolt = <800000>;
+		regulator-boot-on;
+		regulator-always-on;
+	};
+
 	/* UFS VCC: legacy fixed always-on supply from the tested atom draft. */
 	atom_ufs_vcc: regulator-ufs-vcc {
 		compatible = "regulator-fixed";
@@ -85,6 +100,15 @@
 		 * its ranges.  It appends its own mblock descriptions during handoff.
 		 */
 	};
+};
+
+/* scpsys MFG domains need a supply when the DOMAIN_SUPPLY cap is set. */
+&atom_mfg0_power {
+	domain-supply = <&atom_vgpu_on>;
+};
+
+&atom_mfg1_power {
+	domain-supply = <&mt6359_vsram_others_ldo_reg>;
 };
 
 &pio {
