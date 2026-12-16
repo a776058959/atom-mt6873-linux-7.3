@@ -299,6 +299,17 @@
 };
 
 /*
+ * The tested LK writes boot-time EMI/DRAM parameters to /soc/dramc
+ * (or /dramc).  Keep a disabled LK-only target so the post-overlay hook
+ * does not fail; no mainline DRAM controller driver binds to it.
+ */
+&{/soc} {
+	lk_dramc: dramc {
+		status = "disabled";
+	};
+};
+
+/*
  * LK unconditionally applies the stock atom dtbo overlay.  Its 61 fixup
  * labels must resolve in this base DTB, but vendor fragments must land on
  * disabled placeholders (not our real mainline devices, which use atom_*).
