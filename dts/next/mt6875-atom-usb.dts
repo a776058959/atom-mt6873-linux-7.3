@@ -3,6 +3,7 @@
 #include "mt6875.dtsi"
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/input/input.h>
+#include <dt-bindings/iio/adc/mediatek,mt6359-auxadc.h>
 
 /*
  * Xiaomi Redmi 10X 5G (atom), MT6875.
@@ -42,6 +43,28 @@
 		regulator-max-microvolt = <3000000>;
 		regulator-boot-on;
 		regulator-always-on;
+	};
+
+
+	battery_profile: battery-profile {
+		compatible = "simple-battery";
+		device-chemistry = "lithium-ion";
+		voltage-min-design-microvolt = <3400000>;
+		voltage-max-design-microvolt = <4450000>;
+		charge-full-design-microamp-hours = <4520000>;
+		constant-charge-current-max-microamp = <2000000>;
+		constant-charge-voltage-max-microvolt = <4450000>;
+	};
+
+	mainline_battery: battery {
+		compatible = "adc-battery";
+		/* MT6360 ADC channels: VBAT=4, IBAT=6; temperature from mt6359 auxadc. */
+		io-channels = <&mt6360_adc 4>, <&mt6360_adc 6>,
+			      <&mt6359_adc MT6359_AUXADC_BAT_TEMP>;
+		io-channel-names = "voltage", "current", "temperature";
+		monitored-battery = <&battery_profile>;
+		power-supplies = <&mt6360_charger>;
+		iio-values-are-micro;
 	};
 
 	reserved-memory {
