@@ -24,6 +24,7 @@ jobs:
           PY
           for f in out/vendor-overlay-*.dtb; do dtc -I dtb -O dts -o "${f%.dtb}.dts" "$f" 2> "${f%.dtb}.dtc.err" || true; done
           dtc -I dtb -O dts -o out/vendor-base.dts vendor/vendor-base.dtb 2> out/vendor-base.dtc.err || true
+          dtc -I dtb -O dts -o out/ofrp-dtbo.dts vendor/ofrp-dtbo-raw.dtb 2> out/ofrp-dtbo.dtc.err || true
           ls -l out
       - uses: actions/upload-artifact@v4
         with:
