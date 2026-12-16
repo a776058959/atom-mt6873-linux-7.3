@@ -170,6 +170,35 @@
 		};
 
 		/*
+		 * PMIC wrapper (PWRAP).  Register windows and IRQ from vendor-base.dts.
+		 * Clock IDs ("spi","wrap","ulposc","ulposc_osc") still come from the
+		 * vendor topckgen/infracfg numbering; disabled until the mt6875 clock
+		 * provider exposes them.  PMIC children (mt6359/mt6315/mt6360) are added
+		 * together with this node once the SPMI/PWRAP mainline driver is wired.
+		 */
+		pwrap: pwrap@10026000 {
+			compatible = "mediatek,mt6873-pwrap";
+			reg = <0x0 0x10026000 0x0 0x1000>,
+			      <0x0 0x10028000 0x0 0x1000>;
+			reg-names = "pwrap", "spi_mst";
+			interrupts = <GIC_SPI 0xdc IRQ_TYPE_LEVEL_LOW>;
+			status = "disabled";
+		};
+
+		/* SPMI master (vendor reg-names pmif/pmifmpu/spmimst); WIP placeholder. */
+		spmi: spmi@10027000 {
+			compatible = "mediatek,mt6875-spmi";
+			reg = <0x0 0x10027000 0x0 0xe00>,
+			      <0x0 0x10027f00 0x0 0x8c>,
+			      <0x0 0x10029000 0x0 0x100>;
+			reg-names = "pmif", "pmifmpu", "spmimst";
+			interrupts = <GIC_SPI 0xdd IRQ_TYPE_LEVEL_LOW>;
+			#address-cells = <2>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		/*
 		 * AP UART0: vendor has compatible "mediatek,mt6577-uart", baud clock
 		 * from topckgen and bus gate from infracfg_ao.  Kept disabled until
 		 * those two clock IDs are provided by the mt6875 clock driver.
