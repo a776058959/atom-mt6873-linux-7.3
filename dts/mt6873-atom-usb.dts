@@ -948,53 +948,12 @@
 	};
 
 	/*
-	 * Vendor MT6873-family PG data makes MFG1 a child of MFG0 and
-	 * MFG2..MFG6 children of MFG1. They stay default-off: exposing the
-	 * topology does not power the GPU or enable its regulator.
+	 * MFG0..MFG6 (vendor ids 3..9) are intentionally omitted: the 7.3
+	 * mtk-pm-domains driver only carries data for CONN and DIS, and an
+	 * undefined domain child makes the whole scpsys probe fail with -EINVAL.
+	 * GPU/MFG is out of scope for this bring-up; add the data together
+	 * with the GPU work later.
 	 */
-	atom_mfg0_power: power-domain@3 {
-		reg = <ATOM_MT6873_POWER_DOMAIN_MFG0>;
-		clocks = <&topckgen ATOM_MT6873_CLK_TOP_MUX_MFG_PLL>;
-		clock-names = "mfg";
-		domain-supply = <&mt6315_7_vbuck1>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-		#power-domain-cells = <1>;
-
-		atom_mfg1_power: power-domain@4 {
-			reg = <ATOM_MT6873_POWER_DOMAIN_MFG1>;
-			domain-supply = <&mt6359_vsram_others_ldo_reg>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			#power-domain-cells = <1>;
-
-			atom_mfg2_power: power-domain@5 {
-				reg = <ATOM_MT6873_POWER_DOMAIN_MFG2>;
-				#power-domain-cells = <0>;
-			};
-
-			atom_mfg3_power: power-domain@6 {
-				reg = <ATOM_MT6873_POWER_DOMAIN_MFG3>;
-				#power-domain-cells = <0>;
-			};
-
-			atom_mfg4_power: power-domain@7 {
-				reg = <ATOM_MT6873_POWER_DOMAIN_MFG4>;
-				#power-domain-cells = <0>;
-			};
-
-			atom_mfg5_power: power-domain@8 {
-				reg = <ATOM_MT6873_POWER_DOMAIN_MFG5>;
-				#power-domain-cells = <0>;
-			};
-
-			atom_mfg6_power: power-domain@9 {
-				reg = <ATOM_MT6873_POWER_DOMAIN_MFG6>;
-				#power-domain-cells = <0>;
-			};
-		};
-	};
-
 	atom_disp_power: power-domain@17 {
 		reg = <ATOM_MT6873_POWER_DOMAIN_DIS>;
 		clocks = <&topckgen ATOM_MT6873_CLK_TOP_MUX_DISP>,
