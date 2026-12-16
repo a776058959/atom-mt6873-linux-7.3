@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /dts-v1/;
 #include "mt6875.dtsi"
+#include <dt-bindings/gpio/gpio.h>
 
 /*
  * Xiaomi Redmi 10X 5G (atom), MT6875.
@@ -33,6 +34,18 @@
 			bias-pull-up;
 		};
 	};
+	atom_touch_pins: touch-pins {
+		pins-int {
+			/* GPIO21 EINT21, mode GPIO */
+			pinmux = <(21 << 8)>;
+			bias-pull-up;
+			input-enable;
+		};
+		pins-reset {
+			pinmux = <(20 << 8)>;
+			bias-pull-up;
+		};
+	};
 };
 
 &i2c0 {
@@ -40,6 +53,20 @@
 	pinctrl-0 = <&atom_i2c0_pins>;
 	clock-frequency = <400000>;
 	status = "okay";
+
+	/* FocalTech FT3518 touchscreen on I2C0.  avdd-supply (mt6360 ldo2)
+	 * is attached when the PMIC regulator node is added. */
+	touchscreen@38 {
+		compatible = "focaltech,ft3518";
+		reg = <0x38>;
+		interrupt-parent = <&pio>;
+		interrupts = <21 IRQ_TYPE_EDGE_FALLING>;
+		reset-gpios = <&pio 20 GPIO_ACTIVE_LOW>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&atom_touch_pins>;
+		touchscreen-size-x = <1080>;
+		touchscreen-size-y = <2400>;
+	};
 };
 
 &i2c5 {
