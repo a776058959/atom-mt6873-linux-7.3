@@ -19,7 +19,7 @@
 		serial0 = &uart0;
 	};
 
-	chosen {
+	chosen: chosen {
 		/*
 		 * LK asserts unless this property exists; keep it empty, LK appends
 		 * the final command line itself.  Old tested draft value.
@@ -67,7 +67,7 @@
 		iio-values-are-micro;
 	};
 
-	reserved-memory {
+	reserved_memory: reserved-memory {
 		#address-cells = <2>;
 		#size-cells = <2>;
 		ranges;
@@ -123,7 +123,7 @@
 	};
 };
 
-&i2c0 {
+&atom_i2c0 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&atom_i2c0_pins>;
 	clock-frequency = <400000>;
@@ -145,7 +145,7 @@
 	};
 };
 
-&i2c5 {
+&atom_i2c5 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&atom_i2c5_pins>;
 	clock-frequency = <400000>;
@@ -210,7 +210,7 @@
 	};
 };
 
-&i2c5 {
+&atom_i2c5 {
 	mt6360: pmic@34 {
 		compatible = "mediatek,mt6360";
 		reg = <0x34>;
@@ -263,7 +263,7 @@
 
 /* Display panel topology from the old tested atom draft.  DSI itself stays
  * disabled until the display pipeline is brought up together. */
-&dsi0 {
+&atom_dsi0 {
 	port {
 		dsi_out: endpoint {
 			remote-endpoint = <&panel_in>;
@@ -282,6 +282,90 @@
 			panel_in: endpoint {
 				remote-endpoint = <&dsi_out>;
 			};
+		};
+	};
+};
+
+/*
+ * LK unconditionally applies the stock atom dtbo overlay.  Its 61 fixup
+ * labels must resolve in this base DTB, but vendor fragments must land on
+ * disabled placeholders (not our real mainline devices, which use atom_*).
+ */
+&{/} {
+	lk_overlay_targets: lk-overlay-targets {
+		status = "disabled";
+		lk_accdet: accdet-placeholder { status = "disabled"; };
+		lk_auxadc: auxadc-placeholder { status = "disabled"; };
+		lk_bat_gm30: bat_gm30-placeholder { status = "disabled"; };
+		lk_camera_af_hw_node: camera_af_hw_node-placeholder { status = "disabled"; };
+		lk_charger: charger-placeholder { status = "disabled"; };
+		lk_consys: consys-placeholder { status = "disabled"; };
+		lk_cp_qc30: cp_qc30-placeholder { status = "disabled"; };
+		lk_dispsys_config: dispsys_config-placeholder { status = "disabled"; };
+		lk_dsi0: dsi0-placeholder { status = "disabled"; };
+		lk_dsi_te: dsi_te-placeholder { status = "disabled"; };
+		lk_fan53870_l1: fan53870_l1-placeholder { status = "disabled"; };
+		lk_fan53870_l2: fan53870_l2-placeholder { status = "disabled"; };
+		lk_fan53870_l3: fan53870_l3-placeholder { status = "disabled"; };
+		lk_fan53870_l4: fan53870_l4-placeholder { status = "disabled"; };
+		lk_fan53870_l5: fan53870_l5-placeholder { status = "disabled"; };
+		lk_fan53870_l6: fan53870_l6-placeholder { status = "disabled"; };
+		lk_fan53870_l7: fan53870_l7-placeholder { status = "disabled"; };
+		lk_goodix_fp: goodix_fp-placeholder { status = "disabled"; };
+		lk_gpio: gpio-placeholder { status = "disabled"; };
+		lk_gpio_usage_mapping: gpio_usage_mapping-placeholder { status = "disabled"; };
+		lk_i2c0: i2c0-placeholder { status = "disabled"; };
+		lk_i2c1: i2c1-placeholder { status = "disabled"; };
+		lk_i2c2: i2c2-placeholder { status = "disabled"; };
+		lk_i2c3: i2c3-placeholder { status = "disabled"; };
+		lk_i2c4: i2c4-placeholder { status = "disabled"; };
+		lk_i2c5: i2c5-placeholder { status = "disabled"; };
+		lk_i2c6: i2c6-placeholder { status = "disabled"; };
+		lk_i2c7: i2c7-placeholder { status = "disabled"; };
+		lk_i2c8: i2c8-placeholder { status = "disabled"; };
+		lk_i2c9: i2c9-placeholder { status = "disabled"; };
+		lk_irtx_pwm: irtx_pwm-placeholder { status = "disabled"; };
+		lk_kd_camera_hw1: kd_camera_hw1-placeholder { status = "disabled"; };
+		lk_keypad: keypad-placeholder { status = "disabled"; };
+		lk_lk_charger: lk_charger-placeholder { status = "disabled"; };
+		lk_md1_sim1_hot_plug_eint: md1_sim1_hot_plug_eint-placeholder { status = "disabled"; };
+		lk_md_auxadc: md_auxadc-placeholder { status = "disabled"; };
+		lk_mrdump_ext_rst: mrdump_ext_rst-placeholder { status = "disabled"; };
+		lk_mt6360_ldo: mt6360_ldo-placeholder { status = "disabled"; };
+		lk_mt6360_pmic: mt6360_pmic-placeholder { status = "disabled"; };
+		lk_mt6360_pmu: mt6360_pmu-placeholder { status = "disabled"; };
+		lk_mt6360_typec: mt6360_typec-placeholder { status = "disabled"; };
+		lk_mt_pmic_vcamio_ldo_reg: mt_pmic_vcamio_ldo_reg-placeholder { status = "disabled"; };
+		lk_mt_pmic_vfp_ldo_reg: mt_pmic_vfp_ldo_reg-placeholder { status = "disabled"; };
+		lk_mt_pmic_vtp_ldo_reg: mt_pmic_vtp_ldo_reg-placeholder { status = "disabled"; };
+		lk_mtkfb: mtkfb-placeholder { status = "disabled"; };
+		lk_odm: odm-placeholder { status = "disabled"; };
+		lk_pd_adapter: pd_adapter-placeholder { status = "disabled"; };
+		lk_pmic_clock_buffer_ctrl: pmic_clock_buffer_ctrl-placeholder { status = "disabled"; };
+		lk_smart_pa: smart_pa-placeholder { status = "disabled"; };
+		lk_spi1: spi1-placeholder { status = "disabled"; };
+		lk_spi7: spi7-placeholder { status = "disabled"; };
+		lk_subpmic_pmu_eint: subpmic_pmu_eint-placeholder { status = "disabled"; };
+		lk_tcpc_pd: tcpc_pd-placeholder { status = "disabled"; };
+		lk_thermal_message: thermal_message-placeholder { status = "disabled"; };
+		lk_touch: touch-placeholder { status = "disabled"; };
+		lk_usb0phy: usb0phy-placeholder { status = "disabled"; };
+		lk_usbpd_pm: usbpd_pm-placeholder { status = "disabled"; };
+		lk_xiaomi_touch: xiaomi_touch-placeholder { status = "disabled"; };
+	};
+
+	/* LK post-overlay hooks look for these compatibles; handoff shims only. */
+	lk_handoff_shims: lk-handoff-shims {
+		status = "disabled";
+
+		lk_scp_shim: scp {
+			compatible = "mediatek,scp";
+			status = "okay";
+		};
+
+		lk_adsp_common_shim: adsp-common {
+			compatible = "mediatek,adsp_common";
+			status = "disabled";
 		};
 	};
 };
