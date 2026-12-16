@@ -1,0 +1,31 @@
+name: dump-vendor-dts
+on:
+  push:
+    branches: [vendor-dts-dump]
+  workflow_dispatch:
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq device-tree-compiler
+      - name: split and decompile
+        run: |
+          mkdir -p out
+          python3 - <<'PY'
+          import struct
+          b=open('vendor/vendor-dtbo.img','rb').read()
+          magic,total,hs,es,n=struct.unpack('>5I',b[:20])
+          print(hex(magic),total,hs,es,n)
+          for i in range(n):
+              sz,off=struct.unpack('>II',b[hs+i*es:hs+i*es+8])
+              open(f'out/vendor-overlay-{i}.dtb','wb').write(b[off:off+sz])
+              print(i,sz,off)
+          PY
+          for f in out/vendor-overlay-*.dtb; do dtc -I dtb -O dts -o "${f%.dtb}.dts" "$f" 2> "${f%.dtb}.dtc.err" || true; done
+          dtc -I dtb -O dts -o out/vendor-base.dts vendor/vendor-base.dtb 2> out/vendor-base.dtc.err || true
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vendor-dts
+          path: out
