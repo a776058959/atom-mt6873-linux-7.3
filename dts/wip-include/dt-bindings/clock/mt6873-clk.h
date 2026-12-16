@@ -1,0 +1,135 @@
+/* SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause) */
+/*
+ * Copyright (c) 2019 MediaTek Inc.
+ */
+
+#ifndef _DT_BINDINGS_CLK_MT6873_H
+#define _DT_BINDINGS_CLK_MT6873_H
+
+/* TOPCKGEN clock IDs needed by the minimal MT6873 bring-up clock chains. */
+#define CLK_TOP_CLK26M			138
+#define CLK_TOP_MUX_AXI			1
+#define CLK_TOP_MUX_DISP		5
+#define CLK_TOP_MUX_UART		29
+#define CLK_TOP_MUX_SPI			30
+#define CLK_TOP_MUX_USB_TOP		43
+#define CLK_TOP_MUX_SSUSB_XHCI		44
+#define CLK_TOP_MUX_I2C			45
+#define CLK_TOP_MUX_SPMI_MST		66
+#define CLK_TOP_MUX_AES_UFSFDE		54
+#define CLK_TOP_MUX_UFS			55
+#define CLK_TOP_MAINPLL_D4		72
+#define CLK_TOP_MAINPLL_D4_D2		73
+#define CLK_TOP_MAINPLL_D4_D4		74
+#define CLK_TOP_MAINPLL_D4_D8		75
+#define CLK_TOP_MAINPLL_D5_D2		78
+#define CLK_TOP_MAINPLL_D5_D4		79
+#define CLK_TOP_MAINPLL_D6		81
+#define CLK_TOP_MAINPLL_D6_D2		82
+#define CLK_TOP_MAINPLL_D6_D4		83
+#define CLK_TOP_MAINPLL_D7_D2		85
+#define CLK_TOP_UNIVPLL_D4_D2		91
+#define CLK_TOP_UNIVPLL_D4_D4		92
+#define CLK_TOP_UNIVPLL_D5_D2		95
+#define CLK_TOP_UNIVPLL_D5_D4		96
+#define CLK_TOP_UNIVPLL_D6		98
+#define CLK_TOP_UNIVPLL_D6_D2		99
+#define CLK_TOP_UNIVPLL_D6_D4		100
+#define CLK_TOP_UNIVPLL_D6_D8		101
+#define CLK_TOP_MMPLL_D5_D2		115
+#define CLK_TOP_MMPLL_D6_D2		117
+#define CLK_TOP_MMPLL_D7		118
+#define CLK_TOP_MSDCPLL_D2		129
+#define CLK_TOP_MSDCPLL_D4		130
+#define CLK_TOP_OSC_D4			133
+#define CLK_TOP_OSC_D8			134
+#define CLK_TOP_OSC_D10			135
+#define CLK_TOP_OSC_D16			136
+#define CLK_TOP_OSC_D20			137
+#define CLK_TOP_F26M_CK_D2		140
+#define CLK_TOP_NR_CLK			171
+
+/* APMIXEDSYS clock IDs. */
+#define CLK_APMIXED_MAINPLL		1
+#define CLK_APMIXED_UNIVPLL		2
+#define CLK_APMIXED_MSDCPLL		3
+#define CLK_APMIXED_MMPLL		4
+#define CLK_APMIXED_USBPLL		12
+#define CLK_APMIXED_NR_CLK		14
+
+/* INFRACFG_AO clock IDs needed by the minimal bring-up clock chains. */
+#define CLK_INFRA_AO_PMIC_CG_TMR	1
+#define CLK_INFRA_AO_PMIC_CG_AP		2
+#define CLK_INFRA_AO_GCE_CG		9
+#define CLK_INFRA_AO_I2C0_CG		12
+#define CLK_INFRA_AO_UART0_CG		22
+#define CLK_INFRA_AO_UART1_CG		23
+#define CLK_INFRA_AO_SPI0_CG		30
+#define CLK_INFRA_AO_SSUSB_CG		57
+#define CLK_INFRA_AO_SPI1_CG		62
+#define CLK_INFRA_AO_SPI2_CG		64
+#define CLK_INFRA_AO_SPI3_CG		65
+#define CLK_INFRA_AO_UNIPRO_SYSCLK_CG	66
+#define CLK_INFRA_AO_UNIPRO_TICK_CG	67
+#define CLK_INFRA_AO_UFS_MP_SAP_BCLK_CG	68
+#define CLK_INFRA_AO_SPI4_CG		80
+#define CLK_INFRA_AO_SPI5_CG		81
+#define CLK_INFRA_AO_UFS_CG		83
+#define CLK_INFRA_AO_AES_UFSFDE_CG	84
+#define CLK_INFRA_AO_UFS_TICK_CG	85
+#define CLK_INFRA_AO_SSUSB_XHCI_CG	86
+#define CLK_INFRA_AO_SPI6_CG		115
+#define CLK_INFRA_AO_SPI7_CG		116
+#define CLK_INFRA_AO_AP_DMA_PSEUDO_CG	128
+#define CLK_INFRA_AO_AP_DMA_CG		129
+#define CLK_INFRA_AO_NR_CLK		132
+
+/* IMP_IIC_WRAP_W clock IDs. */
+#define CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO	1
+#define CLK_IMP_IIC_WRAP_W_NR_CLK		2
+
+/* IMP_IIC_WRAP_N clock IDs. */
+#define CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO	1
+#define CLK_IMP_IIC_WRAP_N_NR_CLK		3
+
+/* MMSYS multimedia clock IDs from the vendor MT6873 DT ABI. */
+#define CLK_MM_DISP_MUTEX0		1
+#define CLK_MM_DISP_CONFIG		2
+#define CLK_MM_DISP_OVL0		3
+#define CLK_MM_DISP_RDMA0		4
+#define CLK_MM_DISP_OVL0_2L		5
+#define CLK_MM_DISP_WDMA0		6
+#define CLK_MM_DISP_UFBC_WDMA0		7
+#define CLK_MM_DISP_RSZ0		8
+#define CLK_MM_DISP_AAL0		9
+#define CLK_MM_DISP_CCORR0		10
+#define CLK_MM_DISP_DITHER0		11
+#define CLK_MM_SMI_INFRA		12
+#define CLK_MM_DISP_GAMMA0		13
+#define CLK_MM_DISP_POSTMASK0		14
+#define CLK_MM_DISP_DSC_WRAP0		15
+#define CLK_MM_DSI0			16
+#define CLK_MM_DISP_COLOR0		17
+#define CLK_MM_SMI_COMMON		18
+#define CLK_MM_DISP_FAKE_ENG0		19
+#define CLK_MM_DISP_FAKE_ENG1		20
+#define CLK_MM_MDP_TDSHP4		21
+#define CLK_MM_MDP_RSZ4			22
+#define CLK_MM_MDP_AAL4			23
+#define CLK_MM_MDP_HDR4			24
+#define CLK_MM_MDP_RDMA4		25
+#define CLK_MM_MDP_COLOR4		26
+#define CLK_MM_DISP_Y2R0		27
+#define CLK_MM_SMI_GALS			28
+#define CLK_MM_DISP_OVL2_2L		29
+#define CLK_MM_DISP_RDMA4		30
+#define CLK_MM_DISP_DPI0		31
+#define CLK_MM_SMI_IOMMU		32
+#define CLK_MM_DSI_DSI0			33
+#define CLK_MM_DPI_DPI0			34
+#define CLK_MM_DP_INTF			35
+#define CLK_MM_26MHZ			36
+#define CLK_MM_32KHZ			37
+#define CLK_MM_NR_CLK			38
+
+#endif /* _DT_BINDINGS_CLK_MT6873_H */
