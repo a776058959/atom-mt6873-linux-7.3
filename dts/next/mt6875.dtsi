@@ -445,6 +445,38 @@
 			status = "disabled";
 		};
 
+		mmsys: syscon@14000000 {
+			compatible = "mediatek,mt6873-mmsys", "syscon";
+			reg = <0x0 0x14000000 0x0 0x1000>;
+			#clock-cells = <1>;
+		};
+
+		mipi_tx0: mipi-tx@11e50000 {
+			compatible = "mediatek,mipi_tx_config0", "mediatek,mt6873-mipi-tx";
+			reg = <0x0 0x11e50000 0x0 0x1000>;
+			clocks = <&clk26m>;
+			#clock-cells = <0>;
+			#phy-cells = <0>;
+			clock-output-names = "mipi_tx0_pll";
+		};
+
+		/* Old tested DSI host.  Left disabled until the display pipeline
+		 * (mmsys gates, DIS power domain, panel) is enabled together. */
+		dsi0: dsi@14010000 {
+			compatible = "mediatek,mt6873-dsi";
+			reg = <0x0 0x14010000 0x0 0x1000>;
+			interrupts = <GIC_SPI 265 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&mmsys CLK_MM_DSI0>,
+				 <&mmsys CLK_MM_DSI_DSI0>,
+				 <&mipi_tx0>;
+			clock-names = "engine", "digital", "hs";
+			phys = <&mipi_tx0>;
+			phy-names = "dphy";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
 		ufs_mphy: ufs-phy@11fa0000 {
 			compatible = "mediatek,mt6873-ufsphy", "mediatek,mt8183-ufsphy";
 			reg = <0x0 0x11fa0000 0x0 0xc000>;
