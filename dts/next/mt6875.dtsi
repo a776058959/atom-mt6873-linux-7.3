@@ -199,6 +199,43 @@
 		};
 
 		/*
+		 * USB 3 / MTU3 / T-PHY and UFS: reg/irq from vendor-base.dts.
+		 * Disabled placeholders until the mt6875 clock IDs (SSUSB_CG 0x39,
+		 * XHCI_CG 0x56, UFS gates), T-PHY driver and UFS host glue are wired.
+		 */
+		usbphy0: usb-phy@11e40000 {
+			compatible = "mediatek,mt6875-tphy";
+			reg = <0x0 0x11e40000 0x0 0x10000>,
+			      <0x0 0x11203e00 0x0 0x100>;
+			reg-names = "sif_base", "ippc";
+			#phy-cells = <1>;
+			status = "disabled";
+		};
+
+		mtu3: usb@11201000 {
+			compatible = "mediatek,mt6873-mtu3", "mediatek,mtu3";
+			reg = <0x0 0x11201000 0x0 0x3000>,
+			      <0x0 0x11203e00 0x0 0x100>;
+			reg-names = "mac", "ippc";
+			interrupts = <GIC_SPI 0x60 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "ssusb_mac";
+			status = "disabled";
+		};
+
+		ufs_mphy: ufs-phy@11fa0000 {
+			compatible = "mediatek,mt6875-ufs-mphy";
+			reg = <0x0 0x11fa0000 0x0 0xc000>;
+			status = "disabled";
+		};
+
+		ufshci: ufshci@11270000 {
+			compatible = "mediatek,mt6875-ufshci";
+			reg = <0x0 0x11270000 0x0 0x2300>;
+			interrupts = <GIC_SPI 0x69 IRQ_TYPE_LEVEL_HIGH>;
+			status = "disabled";
+		};
+
+		/*
 		 * AP UART0: vendor has compatible "mediatek,mt6577-uart", baud clock
 		 * from topckgen and bus gate from infracfg_ao.  Kept disabled until
 		 * those two clock IDs are provided by the mt6875 clock driver.
