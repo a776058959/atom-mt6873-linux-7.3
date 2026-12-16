@@ -78,6 +78,17 @@
 		 * intentionally not copied until the corresponding mainline drivers
 		 * are ported.
 		 */
+
+		/*
+		 * Harmless probe marker: overlaps a 4 KiB slice of the framebuffer
+		 * region LK already reserves, so it costs no extra memory.  If the
+		 * kernel was really passed our DTB, early boot prints an
+		 * "OF: reserved mem: ... dtb-marker" line.
+		 */
+		dtb_probe_marker: dtb-marker@7ae10000 {
+			reg = <0 0x7ae10000 0 0x1000>;
+			no-map;
+		};
 	};
 };
 
