@@ -15,6 +15,7 @@ jobs:
           cpp -nostdinc -I dts/next -I dts/wip-include -undef -x assembler-with-cpp dts/next/mt6875-atom-usb.dts build/mt6875-atom-usb.pre.dts
           dtc -I dts -O dtb -o build/mt6875-atom-usb.dtb build/mt6875-atom-usb.pre.dts 2> build/dtc.log
           cat build/dtc.log
+          ! grep -iE "warning" build/dtc.log
           ls -l build/mt6875-atom-usb.dtb
       - uses: actions/upload-artifact@v4
         if: always()
