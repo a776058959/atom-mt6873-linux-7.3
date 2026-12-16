@@ -193,7 +193,7 @@
 			#gpio-cells = <2>;
 			interrupt-controller;
 			#interrupt-cells = <2>;
-			interrupts = <GIC_SPI 0xd4 IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 0xd4 IRQ_TYPE_LEVEL_HIGH>;
 		};
 
 		/*
@@ -270,7 +270,7 @@
 			reg = <0x0 0x10026000 0x0 0x1000>,
 			      <0x0 0x10028000 0x0 0x1000>;
 			reg-names = "pwrap", "spi_mst";
-			interrupts = <GIC_SPI 0xdc IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 0xdc IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&infracfg_ao CLK_INFRA_AO_PMIC_CG_AP>,
 				 <&infracfg_ao CLK_INFRA_AO_PMIC_CG_TMR>;
 			clock-names = "spi", "wrap";
@@ -284,7 +284,7 @@
 			      <0x0 0x10027f00 0x0 0x8c>,
 			      <0x0 0x10029000 0x0 0x100>;
 			reg-names = "pmif", "pmifmpu", "spmimst";
-			interrupts = <GIC_SPI 0xdd IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 0xdd IRQ_TYPE_LEVEL_HIGH>;
 			#address-cells = <2>;
 			#size-cells = <0>;
 			status = "disabled";
@@ -300,7 +300,7 @@
 			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
 			reg = <0x0 0x11f00000 0x0 0x1000>,
 			      <0x0 0x10217080 0x0 0x80>;
-			interrupts = <GIC_SPI 0x70 IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 0x70 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&imp_iic_wrap_n CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO>,
 				 <&infracfg_ao CLK_INFRA_AO_AP_DMA_CG>;
 			clock-names = "main", "dma";
@@ -314,7 +314,7 @@
 			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
 			reg = <0x0 0x11d20000 0x0 0x1000>,
 			      <0x0 0x10217100 0x0 0x80>;
-			interrupts = <GIC_SPI 0x71 IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 0x71 IRQ_TYPE_LEVEL_HIGH>;
 			clock-div = <3>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -325,7 +325,7 @@
 			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
 			reg = <0x0 0x11d21000 0x0 0x1000>,
 			      <0x0 0x10217180 0x0 0x180>;
-			interrupts = <GIC_SPI 0x72 IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 0x72 IRQ_TYPE_LEVEL_HIGH>;
 			clock-div = <3>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -336,7 +336,7 @@
 			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
 			reg = <0x0 0x11cb0000 0x0 0x1000>,
 			      <0x0 0x10217300 0x0 0x80>;
-			interrupts = <GIC_SPI 0x73 IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 0x73 IRQ_TYPE_LEVEL_HIGH>;
 			clock-div = <3>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -347,7 +347,7 @@
 			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
 			reg = <0x0 0x11d22000 0x0 0x1000>,
 			      <0x0 0x10217380 0x0 0x180>;
-			interrupts = <GIC_SPI 0x74 IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 0x74 IRQ_TYPE_LEVEL_HIGH>;
 			clock-div = <3>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -358,7 +358,7 @@
 			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
 			reg = <0x0 0x11e00000 0x0 0x1000>,
 			      <0x0 0x10217500 0x0 0x80>;
-			interrupts = <GIC_SPI 0x75 IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 0x75 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&imp_iic_wrap_w CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO>,
 				 <&infracfg_ao CLK_INFRA_AO_AP_DMA_CG>;
 			clock-names = "main", "dma";
@@ -372,7 +372,7 @@
 			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
 			reg = <0x0 0x11f01000 0x0 0x1000>,
 			      <0x0 0x10217580 0x0 0x80>;
-			interrupts = <GIC_SPI 0x76 IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 0x76 IRQ_TYPE_LEVEL_HIGH>;
 			clock-div = <3>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -383,7 +383,7 @@
 			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
 			reg = <0x0 0x11d00000 0x0 0x1000>,
 			      <0x0 0x10217600 0x0 0x180>;
-			interrupts = <GIC_SPI 0x77 IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 0x77 IRQ_TYPE_LEVEL_HIGH>;
 			clock-div = <3>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -394,7 +394,7 @@
 			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
 			reg = <0x0 0x11d01000 0x0 0x1000>,
 			      <0x0 0x10217780 0x0 0x180>;
-			interrupts = <GIC_SPI 0x78 IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 0x78 IRQ_TYPE_LEVEL_HIGH>;
 			clock-div = <3>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -405,7 +405,7 @@
 			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
 			reg = <0x0 0x11d02000 0x0 0x1000>,
 			      <0x0 0x10217900 0x0 0x180>;
-			interrupts = <GIC_SPI 0x79 IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 0x79 IRQ_TYPE_LEVEL_HIGH>;
 			clock-div = <3>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -415,7 +415,7 @@
 		atom_i2c10: i2c@11015000 {
 			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
 			reg = <0x0 0x11015000 0x0 0x1000>;
-			interrupts = <GIC_SPI 0x7a IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 0x7a IRQ_TYPE_LEVEL_HIGH>;
 			clock-div = <3>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -425,7 +425,7 @@
 		atom_i2c11: i2c@11017000 {
 			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
 			reg = <0x0 0x11017000 0x0 0x1000>;
-			interrupts = <GIC_SPI 0x7b IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 0x7b IRQ_TYPE_LEVEL_HIGH>;
 			clock-div = <3>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -528,7 +528,7 @@
 		uart0: serial@11002000 {
 			compatible = "mediatek,mt6577-uart";
 			reg = <0x0 0x11002000 0x0 0x1000>;
-			interrupts = <GIC_SPI 0x6d IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 0x6d IRQ_TYPE_LEVEL_HIGH>;
 			/* Old mt6873-atom draft used clk26m as baud clock and this gate. */
 			clocks = <&clk26m>,
 				 <&infracfg_ao CLK_INFRA_AO_UART0_CG>;
