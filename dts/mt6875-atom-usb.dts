@@ -237,3 +237,28 @@
 		};
 	};
 };
+
+/* Display panel topology from the old tested atom draft.  DSI itself stays
+ * disabled until the display pipeline is brought up together. */
+&dsi0 {
+	port {
+		dsi_out: endpoint {
+			remote-endpoint = <&panel_in>;
+		};
+	};
+
+	panel@0 {
+		compatible = "samsung,s6e8fc01";
+		reg = <0>;
+		power-supply = <&mt6359_vibr_ldo_reg>;
+		enable-gpios = <&pio 29 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&pio 42 GPIO_ACTIVE_HIGH>;
+		status = "okay";
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&dsi_out>;
+			};
+		};
+	};
+};

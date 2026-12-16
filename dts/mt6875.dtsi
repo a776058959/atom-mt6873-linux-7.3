@@ -9,6 +9,7 @@
 
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/clock/mt6873-clk.h>
+#include <dt-bindings/input/input.h>
 
 / {
 	#address-cells = <2>;
@@ -194,6 +195,19 @@
 		 * System power controller (scpsys).  Domain ids follow our mt6875
 		 * scpsys data: CONN=2, MFG0..6=3..9, DIS=17.  All default-off.
 		 */
+		/* Hardware keypad matrix (volume up/down), from old atom draft. */
+		keypad: keyboard@10010000 {
+			compatible = "mediatek,mt6873-keypad", "mediatek,mt6779-keypad";
+			reg = <0x0 0x10010000 0x0 0x1000>;
+			interrupts = <GIC_SPI 74 IRQ_TYPE_EDGE_RISING>;
+			clocks = <&clk26m>;
+			clock-names = "kpd";
+			keypad,num-rows = <8>;
+			keypad,num-columns = <9>;
+			linux,keymap = <MATRIX_KEY(0, 0, KEY_VOLUMEUP)
+					MATRIX_KEY(0, 1, KEY_VOLUMEDOWN)>;
+		};
+
 		scpsys: syscon@10006000 {
 			compatible = "mediatek,mt6875-scpsys", "syscon", "simple-mfd";
 			reg = <0x0 0x10006000 0x0 0x1000>;
@@ -442,6 +456,38 @@
 			clocks = <&infracfg_ao CLK_INFRA_AO_SSUSB_CG>,
 				 <&infracfg_ao CLK_INFRA_AO_SSUSB_XHCI_CG>;
 			clock-names = "sys_ck", "ref_ck";
+			status = "disabled";
+		};
+
+		mmsys: syscon@14000000 {
+			compatible = "mediatek,mt6873-mmsys", "syscon";
+			reg = <0x0 0x14000000 0x0 0x1000>;
+			#clock-cells = <1>;
+		};
+
+		mipi_tx0: mipi-tx@11e50000 {
+			compatible = "mediatek,mipi_tx_config0", "mediatek,mt6873-mipi-tx";
+			reg = <0x0 0x11e50000 0x0 0x1000>;
+			clocks = <&clk26m>;
+			#clock-cells = <0>;
+			#phy-cells = <0>;
+			clock-output-names = "mipi_tx0_pll";
+		};
+
+		/* Old tested DSI host.  Left disabled until the display pipeline
+		 * (mmsys gates, DIS power domain, panel) is enabled together. */
+		dsi0: dsi@14010000 {
+			compatible = "mediatek,mt6873-dsi";
+			reg = <0x0 0x14010000 0x0 0x1000>;
+			interrupts = <GIC_SPI 265 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&mmsys CLK_MM_DSI0>,
+				 <&mmsys CLK_MM_DSI_DSI0>,
+				 <&mipi_tx0>;
+			clock-names = "engine", "digital", "hs";
+			phys = <&mipi_tx0>;
+			phy-names = "dphy";
+			#address-cells = <1>;
+			#size-cells = <0>;
 			status = "disabled";
 		};
 
