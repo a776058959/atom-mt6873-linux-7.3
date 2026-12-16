@@ -54,6 +54,13 @@ jobs:
             exit 1
           fi
       - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: kernel-7.3.8
+          path: |
+            linux/arch/arm64/boot/Image.gz
+            linux/arch/arm64/boot/dts/mediatek/mt6873-atom-usb.dtb
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: build-7.3-log
