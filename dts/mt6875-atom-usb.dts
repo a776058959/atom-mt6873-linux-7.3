@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/dts-v1/;
+#include "mt6875.dtsi"
+
+/*
+ * Xiaomi Redmi 10X 5G (atom), MT6875.
+ * Work in progress: currently contains the verified-from-vendor core only
+ * (CPUs / PSCI / GICv3 / arch timer). SoC peripherals and board nodes are
+ * being moved block by block from dts/vendor/vendor-base.dts and overlays.
+ */
+/ {
+	model = "Xiaomi Redmi 10X 5G (atom)";
+	compatible = "xiaomi,atom", "mediatek,mt6875";
+};
