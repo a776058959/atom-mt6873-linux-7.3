@@ -382,6 +382,13 @@
 			reg-names = "mac", "ippc";
 			interrupts = <GIC_SPI 0x60 IRQ_TYPE_LEVEL_HIGH>;
 			interrupt-names = "ssusb_mac";
+			/*
+			 * Vendor IDs: sys_ck = infracfg_ao 0x39 (SSUSB_CG),
+			 * ref_ck = infracfg_ao 0x56 (SSUSB_XHCI_CG).
+			 */
+			clocks = <&infracfg_ao CLK_INFRA_AO_SSUSB_CG>,
+				 <&infracfg_ao CLK_INFRA_AO_SSUSB_XHCI_CG>;
+			clock-names = "sys_ck", "ref_ck";
 			status = "disabled";
 		};
 
