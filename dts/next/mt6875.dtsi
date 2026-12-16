@@ -9,6 +9,7 @@
 
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/clock/mt6873-clk.h>
+#include <dt-bindings/input/input.h>
 
 / {
 	#address-cells = <2>;
@@ -194,6 +195,19 @@
 		 * System power controller (scpsys).  Domain ids follow our mt6875
 		 * scpsys data: CONN=2, MFG0..6=3..9, DIS=17.  All default-off.
 		 */
+		/* Hardware keypad matrix (volume up/down), from old atom draft. */
+		keypad: keyboard@10010000 {
+			compatible = "mediatek,mt6873-keypad", "mediatek,mt6779-keypad";
+			reg = <0x0 0x10010000 0x0 0x1000>;
+			interrupts = <GIC_SPI 74 IRQ_TYPE_EDGE_RISING>;
+			clocks = <&clk26m>;
+			clock-names = "kpd";
+			keypad,num-rows = <8>;
+			keypad,num-columns = <9>;
+			linux,keymap = <MATRIX_KEY(0, 0, KEY_VOLUMEUP)
+					MATRIX_KEY(0, 1, KEY_VOLUMEDOWN)>;
+		};
+
 		scpsys: syscon@10006000 {
 			compatible = "mediatek,mt6875-scpsys", "syscon", "simple-mfd";
 			reg = <0x0 0x10006000 0x0 0x1000>;
