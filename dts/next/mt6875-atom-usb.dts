@@ -46,6 +46,19 @@
 			bias-pull-up;
 		};
 	};
+	atom_mtu3_usb_pins: mtu3-usbc-reverse-pins {
+		pins-switch-sel {
+			/* old draft: GPIO111/113 output-high (USBC mux selection) */
+			pinmux = <(111 << 8) (113 << 8)>;
+			output-high;
+		};
+		pins-c2-highz {
+			/* old draft: GPIO112 input, schmitt, no bias */
+			pinmux = <(112 << 8)>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+	};
 };
 
 &i2c0 {
@@ -74,4 +87,9 @@
 	pinctrl-0 = <&atom_i2c5_pins>;
 	clock-frequency = <400000>;
 	status = "okay";
+};
+
+&mtu3 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&atom_mtu3_usb_pins>;
 };
