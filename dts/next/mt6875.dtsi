@@ -109,4 +109,55 @@
 			     <GIC_PPI 10 IRQ_TYPE_LEVEL_HIGH>;
 		clock-frequency = <0xc65d40>; /* 13 MHz, vendor value */
 	};
+	/*
+	 * Low-speed / always-on bus.  Register windows taken from vendor-base.dts.
+	 * Clock and reset providers are attached block by block as the mt6875
+	 * drivers are ported; consumers stay disabled until their clocks exist.
+	 */
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		topckgen: syscon@10000000 {
+			compatible = "mediatek,mt6875-topckgen", "syscon";
+			reg = <0x0 0x10000000 0x0 0x1000>;
+			#clock-cells = <1>;
+		};
+
+		infracfg_ao: syscon@10001000 {
+			compatible = "mediatek,mt6875-infracfg", "syscon";
+			reg = <0x0 0x10001000 0x0 0x1000>;
+			#clock-cells = <1>;
+		};
+
+		apmixed: syscon@1000c000 {
+			compatible = "mediatek,mt6875-apmixed", "syscon";
+			reg = <0x0 0x1000c000 0x0 0xe00>;
+			#clock-cells = <1>;
+		};
+
+		pericfg: syscon@10003000 {
+			compatible = "mediatek,mt6875-pericfg", "syscon";
+			reg = <0x0 0x10003000 0x0 0x1000>;
+		};
+
+		gpio: gpio@10005000 {
+			compatible = "mediatek,mt6875-gpio";
+			reg = <0x0 0x10005000 0x0 0x1000>;
+		};
+
+		/*
+		 * AP UART0: vendor has compatible "mediatek,mt6577-uart", baud clock
+		 * from topckgen and bus gate from infracfg_ao.  Kept disabled until
+		 * those two clock IDs are provided by the mt6875 clock driver.
+		 */
+		uart0: serial@11002000 {
+			compatible = "mediatek,mt6577-uart";
+			reg = <0x0 0x11002000 0x0 0x1000>;
+			interrupts = <GIC_SPI 0x6d IRQ_TYPE_LEVEL_LOW>;
+			status = "disabled";
+		};
+	};
 };
