@@ -310,7 +310,7 @@
  * disabled placeholders (not our real mainline devices, which use atom_*).
  */
 &{/} {
-	overlay_targets: lk-overlay-targets {
+	lk_overlay_targets: lk-overlay-targets {
 		status = "disabled";
 		accdet: accdet-placeholder { status = "disabled"; };
 		auxadc: auxadc-placeholder { status = "disabled"; };
