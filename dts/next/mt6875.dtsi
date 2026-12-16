@@ -13,6 +13,7 @@
 / {
 	#address-cells = <2>;
 	#size-cells = <2>;
+	interrupt-parent = <&gic>;
 
 	clk26m: clk26m {
 		compatible = "fixed-clock";
