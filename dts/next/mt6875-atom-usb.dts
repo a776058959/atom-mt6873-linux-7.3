@@ -16,6 +16,33 @@
 	aliases {
 		serial0 = &uart0;
 	};
+
+	chosen {
+		/*
+		 * LK asserts unless this property exists; keep it empty, LK appends
+		 * the final command line itself.  Old tested draft value.
+		 */
+		bootargs = "";
+		stdout-path = "serial0:921600n8";
+	};
+
+	memory@40000000 {
+		device_type = "memory";
+		/* 2 GiB window used by the tested atom boot path. */
+		reg = <0 0x40000000 0 0x80000000>;
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+		/*
+		 * LK creates the pstore mblock itself; do not claim its range here.
+		 * Vendor ion/sspm/scp carveouts depend on vendor allocators and are
+		 * intentionally not copied until the corresponding mainline drivers
+		 * are ported.
+		 */
+	};
 };
 
 &pio {
