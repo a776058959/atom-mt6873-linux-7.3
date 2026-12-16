@@ -199,6 +199,143 @@
 		};
 
 		/*
+		 * I2C controllers 0..11.  Reg windows (controller + DMA) and GIC SPIs
+		 * come from vendor-base.dts.  Compatible uses the mainline mt8192
+		 * fallback understood by i2c-mt65xx.  Clocks are still vendor IDs, so
+		 * every controller stays disabled until the mt6875 clock provider exists.
+		 */
+		i2c0: i2c@11f00000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11f00000 0x0 0x1000>,
+			      <0x0 0x10217080 0x0 0x80>;
+			interrupts = <GIC_SPI 0x70 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c1: i2c@11d20000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11d20000 0x0 0x1000>,
+			      <0x0 0x10217100 0x0 0x80>;
+			interrupts = <GIC_SPI 0x71 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c2: i2c@11d21000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11d21000 0x0 0x1000>,
+			      <0x0 0x10217180 0x0 0x180>;
+			interrupts = <GIC_SPI 0x72 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c3: i2c@11cb0000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11cb0000 0x0 0x1000>,
+			      <0x0 0x10217300 0x0 0x80>;
+			interrupts = <GIC_SPI 0x73 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c4: i2c@11d22000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11d22000 0x0 0x1000>,
+			      <0x0 0x10217380 0x0 0x180>;
+			interrupts = <GIC_SPI 0x74 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c5: i2c@11e00000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11e00000 0x0 0x1000>,
+			      <0x0 0x10217500 0x0 0x80>;
+			interrupts = <GIC_SPI 0x75 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c6: i2c@11f01000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11f01000 0x0 0x1000>,
+			      <0x0 0x10217580 0x0 0x80>;
+			interrupts = <GIC_SPI 0x76 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c7: i2c@11d00000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11d00000 0x0 0x1000>,
+			      <0x0 0x10217600 0x0 0x180>;
+			interrupts = <GIC_SPI 0x77 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c8: i2c@11d01000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11d01000 0x0 0x1000>,
+			      <0x0 0x10217780 0x0 0x180>;
+			interrupts = <GIC_SPI 0x78 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c9: i2c@11d02000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11d02000 0x0 0x1000>,
+			      <0x0 0x10217900 0x0 0x180>;
+			interrupts = <GIC_SPI 0x79 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c10: i2c@11015000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11015000 0x0 0x1000>;
+			interrupts = <GIC_SPI 0x7a IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c11: i2c@11017000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11017000 0x0 0x1000>;
+			interrupts = <GIC_SPI 0x7b IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+
+		/*
 		 * USB 3 / MTU3 / T-PHY and UFS: reg/irq from vendor-base.dts.
 		 * Disabled placeholders until the mt6875 clock IDs (SSUSB_CG 0x39,
 		 * XHCI_CG 0x56, UFS gates), T-PHY driver and UFS host glue are wired.
