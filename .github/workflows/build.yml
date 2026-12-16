@@ -35,18 +35,11 @@ jobs:
           git -C linux diff --check
       - name: Install formal DTS
         run: |
-          if [ "${GITHUB_REF##*/}" = "mt6875-dts" ]; then
-            cp dts/mt6875.dtsi linux/arch/arm64/boot/dts/mediatek/mt6875.dtsi
-            cp dts/mt6875-atom-usb.dts linux/arch/arm64/boot/dts/mediatek/mt6875-atom-usb.dts
-            cd linux/arch/arm64/boot/dts/mediatek
-            grep -q 'mt6875-atom-usb.dtb' Makefile || echo 'dtb-$(CONFIG_ARCH_MEDIATEK) += mt6875-atom-usb.dtb' >> Makefile
-            grep -q 'DTC_FLAGS_mt6875-atom-usb' Makefile || echo 'DTC_FLAGS_mt6875-atom-usb := -@' >> Makefile
-          else
-            cp dts/mt6873-atom-usb.dts linux/arch/arm64/boot/dts/mediatek/mt6873-atom-usb.dts
-            cd linux/arch/arm64/boot/dts/mediatek
-            grep -q 'mt6873-atom-usb.dtb' Makefile || echo 'dtb-$(CONFIG_ARCH_MEDIATEK) += mt6873-atom-usb.dtb' >> Makefile
-            grep -q 'DTC_FLAGS_mt6873-atom-usb' Makefile || echo 'DTC_FLAGS_mt6873-atom-usb := -@' >> Makefile
-          fi
+          cp dts/mt6875.dtsi linux/arch/arm64/boot/dts/mediatek/mt6875.dtsi
+          cp dts/mt6875-atom-usb.dts linux/arch/arm64/boot/dts/mediatek/mt6875-atom-usb.dts
+          cd linux/arch/arm64/boot/dts/mediatek
+          grep -q 'mt6875-atom-usb.dtb' Makefile || echo 'dtb-$(CONFIG_ARCH_MEDIATEK) += mt6875-atom-usb.dtb' >> Makefile
+          grep -q 'DTC_FLAGS_mt6875-atom-usb' Makefile || echo 'DTC_FLAGS_mt6875-atom-usb := -@' >> Makefile
       - name: Configure kernel
         run: |
           cd linux
@@ -57,8 +50,7 @@ jobs:
       - name: Build Image.gz and atom DTB
         run: |
           set -o pipefail
-          if [ "${GITHUB_REF##*/}" = "mt6875-dts" ]; then DTB=mediatek/mt6875-atom-usb.dtb; else DTB=mediatek/mt6873-atom-usb.dtb; fi
-          make -C linux -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- Image.gz "$DTB" 2>&1 | tee build-mainline-7.3.log
+          make -C linux -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- Image.gz mediatek/mt6875-atom-usb.dtb 2>&1 | tee build-mainline-7.3.log
           if grep -Eiq '(^|: )(warning|error):' build-mainline-7.3.log; then
             echo '[FATAL] compiler warning or error found'
             exit 1
@@ -69,7 +61,6 @@ jobs:
           name: kernel-7.3.8
           path: |
             linux/arch/arm64/boot/Image.gz
-            linux/arch/arm64/boot/dts/mediatek/mt6873-atom-usb.dtb
             linux/arch/arm64/boot/dts/mediatek/mt6875-atom-usb.dtb
       - uses: actions/upload-artifact@v4
         if: always()
