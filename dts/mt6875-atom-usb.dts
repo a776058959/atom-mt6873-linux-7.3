@@ -1,14 +1,239 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /dts-v1/;
 #include "mt6875.dtsi"
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
 
 /*
  * Xiaomi Redmi 10X 5G (atom), MT6875.
- * Work in progress: currently contains the verified-from-vendor core only
- * (CPUs / PSCI / GICv3 / arch timer). SoC peripherals and board nodes are
- * being moved block by block from dts/vendor/vendor-base.dts and overlays.
+ * Native mainline DTS rebuilt from the official V13.0.8.0 vendor tree
+ * (dts/vendor/vendor-base.dts + vendor-overlay-0.dts) and verified against
+ * the old mt8192-derived draft only for pin mux values tested on this board.
  */
 / {
 	model = "Xiaomi Redmi 10X 5G (atom)";
 	compatible = "xiaomi,atom", "mediatek,mt6875";
+
+	aliases {
+		serial0 = &uart0;
+	};
+
+	chosen {
+		/*
+		 * LK asserts unless this property exists; keep it empty, LK appends
+		 * the final command line itself.  Old tested draft value.
+		 */
+		bootargs = "";
+		stdout-path = "serial0:921600n8";
+	};
+
+	memory@40000000 {
+		device_type = "memory";
+		/* 2 GiB window used by the tested atom boot path. */
+		reg = <0 0x40000000 0 0x80000000>;
+	};
+
+
+	/* UFS VCC: legacy fixed always-on supply from the tested atom draft. */
+	atom_ufs_vcc: regulator-ufs-vcc {
+		compatible = "regulator-fixed";
+		regulator-name = "atom-ufs-vcc";
+		regulator-min-microvolt = <3000000>;
+		regulator-max-microvolt = <3000000>;
+		regulator-boot-on;
+		regulator-always-on;
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+		/*
+		 * LK creates the pstore mblock itself; do not claim its range here.
+		 * Vendor ion/sspm/scp carveouts depend on vendor allocators and are
+		 * intentionally not copied until the corresponding mainline drivers
+		 * are ported.
+		 */
+	};
+};
+
+&pio {
+	atom_i2c0_pins: i2c0-pins {
+		pins-bus {
+			/* old draft: ATOM_MT6873_PINMUX_GPIO204_SCL0/205_SDA0 */
+			pinmux = <((204 << 8) | 1) ((205 << 8) | 1)>;
+			bias-pull-up;
+		};
+	};
+
+	atom_i2c5_pins: i2c5-pins {
+		pins-bus {
+			/* old draft: ATOM_MT6873_PINMUX_GPIO202_SCL5/203_SDA5 */
+			pinmux = <((202 << 8) | 1) ((203 << 8) | 1)>;
+			bias-pull-up;
+		};
+	};
+	atom_touch_pins: touch-pins {
+		pins-int {
+			/* GPIO21 EINT21, mode GPIO */
+			pinmux = <(21 << 8)>;
+			bias-pull-up;
+			input-enable;
+		};
+		pins-reset {
+			pinmux = <(20 << 8)>;
+			bias-pull-up;
+		};
+	};
+	atom_mtu3_usb_pins: mtu3-usbc-reverse-pins {
+		pins-switch-sel {
+			/* old draft: GPIO111/113 output-high (USBC mux selection) */
+			pinmux = <(111 << 8) (113 << 8)>;
+			output-high;
+		};
+		pins-c2-highz {
+			/* old draft: GPIO112 input, schmitt, no bias */
+			pinmux = <(112 << 8)>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+	};
+};
+
+&i2c0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&atom_i2c0_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	/* FocalTech FT3518 touchscreen on I2C0.  avdd-supply (mt6360 ldo2)
+	 * is attached when the PMIC regulator node is added. */
+	touchscreen@38 {
+		compatible = "focaltech,ft3518";
+		reg = <0x38>;
+		interrupt-parent = <&pio>;
+		interrupts = <21 IRQ_TYPE_EDGE_FALLING>;
+		reset-gpios = <&pio 20 GPIO_ACTIVE_LOW>;
+		avdd-supply = <&mt6360_ldo2>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&atom_touch_pins>;
+		touchscreen-size-x = <1080>;
+		touchscreen-size-y = <2400>;
+	};
+};
+
+&i2c5 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&atom_i2c5_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+};
+
+&mtu3 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&atom_mtu3_usb_pins>;
+};
+
+&pwrap {
+	mt6359: pmic {
+		compatible = "mediatek,mt6359";
+		interrupt-parent = <&pio>;
+		interrupts = <214 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-controller;
+		#interrupt-cells = <2>;
+
+		mt6359_adc: adc {
+			compatible = "mediatek,mt6359-auxadc";
+			#io-channel-cells = <1>;
+		};
+
+		regulators {
+			compatible = "mediatek,mt6359-regulator";
+
+			mt6359_vusb: ldo_vusb {
+				regulator-name = "vusb";
+				regulator-min-microvolt = <3000000>;
+				regulator-max-microvolt = <3000000>;
+				regulator-enable-ramp-delay = <960>;
+			};
+
+			mt6359_vibr_ldo_reg: ldo_vibr {
+				regulator-name = "vibr";
+				regulator-min-microvolt = <1200000>;
+				regulator-max-microvolt = <3300000>;
+				regulator-enable-ramp-delay = <240>;
+			};
+
+			mt6359_vsram_others_ldo_reg: ldo_vsram_others {
+				regulator-name = "vsram_others";
+				regulator-min-microvolt = <500000>;
+				regulator-max-microvolt = <1293750>;
+				regulator-enable-ramp-delay = <240>;
+			};
+		};
+
+		rtc {
+			compatible = "mediatek,mt6358-rtc";
+		};
+
+		keys {
+			compatible = "mediatek,mt6359-keys";
+
+			power {
+				linux,keycodes = <KEY_POWER>;
+				wakeup-source;
+			};
+		};
+	};
+};
+
+&i2c5 {
+	mt6360: pmic@34 {
+		compatible = "mediatek,mt6360";
+		reg = <0x34>;
+		wakeup-source;
+		interrupt-parent = <&pio>;
+		interrupts = <24 IRQ_TYPE_EDGE_FALLING>;
+		interrupt-names = "IRQB";
+		interrupt-controller;
+		#interrupt-cells = <1>;
+
+		mt6360_adc: adc {
+			compatible = "mediatek,mt6360-adc";
+			#io-channel-cells = <1>;
+		};
+
+		regulator {
+			compatible = "mediatek,mt6360-regulator";
+
+			mt6360_ldo2: ldo2 {
+				regulator-name = "vtp";
+				regulator-min-microvolt = <3300000>;
+				regulator-max-microvolt = <3300000>;
+				regulator-always-on;
+				regulator-boot-on;
+			};
+		};
+
+		mt6360_charger: charger {
+			compatible = "mediatek,mt6360-chg";
+
+			usb-otg-vbus-regulator {
+				regulator-name = "usb-otg-vbus";
+				regulator-min-microvolt = <4425000>;
+				regulator-max-microvolt = <5825000>;
+			};
+		};
+
+		tcpc {
+			compatible = "mediatek,mt6360-tcpc";
+			interrupt-parent = <&pio>;
+			interrupts = <25 IRQ_TYPE_EDGE_FALLING>;
+			interrupt-names = "PD_IRQB";
+
+			connector {
+				compatible = "usb-c-connector";
+			};
+		};
+	};
 };

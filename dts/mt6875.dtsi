@@ -8,10 +8,18 @@
  */
 
 #include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/clock/mt6873-clk.h>
 
 / {
 	#address-cells = <2>;
 	#size-cells = <2>;
+	interrupt-parent = <&gic>;
+
+	clk26m: clk26m {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <26000000>;
+	};
 
 	cpus {
 		#address-cells = <1>;
@@ -108,5 +116,373 @@
 			     <GIC_PPI 11 IRQ_TYPE_LEVEL_HIGH>,
 			     <GIC_PPI 10 IRQ_TYPE_LEVEL_HIGH>;
 		clock-frequency = <0xc65d40>; /* 13 MHz, vendor value */
+	};
+	/*
+	 * Low-speed / always-on bus.  Register windows taken from vendor-base.dts.
+	 * Clock and reset providers are attached block by block as the mt6875
+	 * drivers are ported; consumers stay disabled until their clocks exist.
+	 */
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		topckgen: syscon@10000000 {
+			compatible = "mediatek,mt6873-topckgen", "syscon";
+			reg = <0x0 0x10000000 0x0 0x1000>;
+			#clock-cells = <1>;
+			clocks = <&clk26m>;
+		};
+
+		infracfg_ao: syscon@10001000 {
+			compatible = "mediatek,mt6873-infracfg_ao", "syscon";
+			reg = <0x0 0x10001000 0x0 0x1000>;
+			#clock-cells = <1>;
+		};
+
+		apmixed: syscon@1000c000 {
+			compatible = "mediatek,mt6873-apmixedsys", "syscon";
+			reg = <0x0 0x1000c000 0x0 0xe00>;
+			#clock-cells = <1>;
+		};
+
+		imp_iic_wrap_n: clock-controller@11f02000 {
+			compatible = "mediatek,mt6873-imp_iic_wrap_n";
+			reg = <0x0 0x11f02000 0x0 0x1000>;
+			#clock-cells = <1>;
+		};
+
+		imp_iic_wrap_w: clock-controller@11e01000 {
+			compatible = "mediatek,mt6873-imp_iic_wrap_w";
+			reg = <0x0 0x11e01000 0x0 0x1000>;
+			#clock-cells = <1>;
+		};
+
+		pericfg: syscon@10003000 {
+			compatible = "mediatek,mt6875-pericfg", "syscon";
+			reg = <0x0 0x10003000 0x0 0x1000>;
+		};
+
+
+		/*
+		 * Pinctrl + EINT.  Register order matches mt6873_pinctrl_register_base_names
+		 * (iocfg0=iocfg_io 0x10005000, rm, bm, bl, br, lm, lb, rt, lt, tl) followed
+		 * by the EINT base 0x1000b000.  Values taken from vendor-base.dts.
+		 */
+		pio: pinctrl@10005000 {
+			compatible = "mediatek,mt6873-pinctrl";
+			reg = <0x0 0x10005000 0x0 0x1000>,
+			      <0x0 0x11c20000 0x0 0x1000>,
+			      <0x0 0x11d10000 0x0 0x1000>,
+			      <0x0 0x11d30000 0x0 0x1000>,
+			      <0x0 0x11d40000 0x0 0x1000>,
+			      <0x0 0x11e20000 0x0 0x1000>,
+			      <0x0 0x11e70000 0x0 0x1000>,
+			      <0x0 0x11ea0000 0x0 0x1000>,
+			      <0x0 0x11f20000 0x0 0x1000>,
+			      <0x0 0x11f30000 0x0 0x1000>,
+			      <0x0 0x1000b000 0x0 0x1000>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			interrupts = <GIC_SPI 0xd4 IRQ_TYPE_LEVEL_LOW>;
+		};
+
+		/*
+		 * System power controller (scpsys).  Domain ids follow our mt6875
+		 * scpsys data: CONN=2, MFG0..6=3..9, DIS=17.  All default-off.
+		 */
+		scpsys: syscon@10006000 {
+			compatible = "mediatek,mt6875-scpsys", "syscon", "simple-mfd";
+			reg = <0x0 0x10006000 0x0 0x1000>;
+
+			spm: power-controller {
+				compatible = "mediatek,mt6875-power-controller";
+				access-controllers = <&infracfg_ao>;
+				mediatek,infracfg = <&infracfg_ao>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+				#power-domain-cells = <1>;
+
+				atom_conn_power: power-domain@2 {
+					reg = <2>;
+					#power-domain-cells = <0>;
+				};
+
+				atom_mfg0_power: power-domain@3 {
+					reg = <3>;
+					#address-cells = <1>;
+					#size-cells = <0>;
+					#power-domain-cells = <1>;
+
+					atom_mfg1_power: power-domain@4 {
+						reg = <4>;
+						#address-cells = <1>;
+						#size-cells = <0>;
+						#power-domain-cells = <1>;
+
+						atom_mfg2_power: power-domain@5 { reg = <5>; #power-domain-cells = <0>; };
+						atom_mfg3_power: power-domain@6 { reg = <6>; #power-domain-cells = <0>; };
+						atom_mfg4_power: power-domain@7 { reg = <7>; #power-domain-cells = <0>; };
+						atom_mfg5_power: power-domain@8 { reg = <8>; #power-domain-cells = <0>; };
+						atom_mfg6_power: power-domain@9 { reg = <9>; #power-domain-cells = <0>; };
+					};
+				};
+
+				atom_disp_power: power-domain@17 {
+					reg = <17>;
+					mediatek,infracfg = <&infracfg_ao>;
+					#power-domain-cells = <0>;
+				};
+			};
+		};
+
+		/*
+		 * PMIC wrapper (PWRAP).  Register windows and IRQ from vendor-base.dts.
+		 * Clock IDs ("spi","wrap","ulposc","ulposc_osc") still come from the
+		 * vendor topckgen/infracfg numbering; disabled until the mt6875 clock
+		 * provider exposes them.  PMIC children (mt6359/mt6315/mt6360) are added
+		 * together with this node once the SPMI/PWRAP mainline driver is wired.
+		 */
+		pwrap: pwrap@10026000 {
+			compatible = "mediatek,mt6873-pwrap";
+			reg = <0x0 0x10026000 0x0 0x1000>,
+			      <0x0 0x10028000 0x0 0x1000>;
+			reg-names = "pwrap", "spi_mst";
+			interrupts = <GIC_SPI 0xdc IRQ_TYPE_LEVEL_LOW>;
+			clocks = <&infracfg_ao CLK_INFRA_AO_PMIC_CG_AP>,
+				 <&infracfg_ao CLK_INFRA_AO_PMIC_CG_TMR>;
+			clock-names = "spi", "wrap";
+			status = "okay";
+		};
+
+		/* SPMI master (vendor reg-names pmif/pmifmpu/spmimst); WIP placeholder. */
+		spmi: spmi@10027000 {
+			compatible = "mediatek,mt6875-spmi";
+			reg = <0x0 0x10027000 0x0 0xe00>,
+			      <0x0 0x10027f00 0x0 0x8c>,
+			      <0x0 0x10029000 0x0 0x100>;
+			reg-names = "pmif", "pmifmpu", "spmimst";
+			interrupts = <GIC_SPI 0xdd IRQ_TYPE_LEVEL_LOW>;
+			#address-cells = <2>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		/*
+		 * I2C controllers 0..11.  Reg windows (controller + DMA) and GIC SPIs
+		 * come from vendor-base.dts.  Compatible uses the mainline mt8192
+		 * fallback understood by i2c-mt65xx.  Clocks are still vendor IDs, so
+		 * every controller stays disabled until the mt6875 clock provider exists.
+		 */
+		i2c0: i2c@11f00000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11f00000 0x0 0x1000>,
+			      <0x0 0x10217080 0x0 0x80>;
+			interrupts = <GIC_SPI 0x70 IRQ_TYPE_LEVEL_LOW>;
+			clocks = <&imp_iic_wrap_n CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO>,
+				 <&infracfg_ao CLK_INFRA_AO_AP_DMA_CG>;
+			clock-names = "main", "dma";
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c1: i2c@11d20000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11d20000 0x0 0x1000>,
+			      <0x0 0x10217100 0x0 0x80>;
+			interrupts = <GIC_SPI 0x71 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c2: i2c@11d21000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11d21000 0x0 0x1000>,
+			      <0x0 0x10217180 0x0 0x180>;
+			interrupts = <GIC_SPI 0x72 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c3: i2c@11cb0000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11cb0000 0x0 0x1000>,
+			      <0x0 0x10217300 0x0 0x80>;
+			interrupts = <GIC_SPI 0x73 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c4: i2c@11d22000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11d22000 0x0 0x1000>,
+			      <0x0 0x10217380 0x0 0x180>;
+			interrupts = <GIC_SPI 0x74 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c5: i2c@11e00000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11e00000 0x0 0x1000>,
+			      <0x0 0x10217500 0x0 0x80>;
+			interrupts = <GIC_SPI 0x75 IRQ_TYPE_LEVEL_LOW>;
+			clocks = <&imp_iic_wrap_w CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO>,
+				 <&infracfg_ao CLK_INFRA_AO_AP_DMA_CG>;
+			clock-names = "main", "dma";
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c6: i2c@11f01000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11f01000 0x0 0x1000>,
+			      <0x0 0x10217580 0x0 0x80>;
+			interrupts = <GIC_SPI 0x76 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c7: i2c@11d00000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11d00000 0x0 0x1000>,
+			      <0x0 0x10217600 0x0 0x180>;
+			interrupts = <GIC_SPI 0x77 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c8: i2c@11d01000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11d01000 0x0 0x1000>,
+			      <0x0 0x10217780 0x0 0x180>;
+			interrupts = <GIC_SPI 0x78 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c9: i2c@11d02000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11d02000 0x0 0x1000>,
+			      <0x0 0x10217900 0x0 0x180>;
+			interrupts = <GIC_SPI 0x79 IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c10: i2c@11015000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11015000 0x0 0x1000>;
+			interrupts = <GIC_SPI 0x7a IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c11: i2c@11017000 {
+			compatible = "mediatek,mt6875-i2c", "mediatek,mt8192-i2c";
+			reg = <0x0 0x11017000 0x0 0x1000>;
+			interrupts = <GIC_SPI 0x7b IRQ_TYPE_LEVEL_LOW>;
+			clock-div = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+
+		/*
+		 * USB 3 / MTU3 / T-PHY and UFS: reg/irq from vendor-base.dts.
+		 * Disabled placeholders until the mt6875 clock IDs (SSUSB_CG 0x39,
+		 * XHCI_CG 0x56, UFS gates), T-PHY driver and UFS host glue are wired.
+		 */
+		usbphy0: usb-phy@11e40000 {
+			compatible = "mediatek,mt6875-tphy";
+			reg = <0x0 0x11e40000 0x0 0x10000>,
+			      <0x0 0x11203e00 0x0 0x100>;
+			reg-names = "sif_base", "ippc";
+			#phy-cells = <1>;
+			status = "disabled";
+		};
+
+		mtu3: usb@11201000 {
+			compatible = "mediatek,mt6873-mtu3", "mediatek,mtu3";
+			reg = <0x0 0x11201000 0x0 0x3000>,
+			      <0x0 0x11203e00 0x0 0x100>;
+			reg-names = "mac", "ippc";
+			interrupts = <GIC_SPI 0x60 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "ssusb_mac";
+			/*
+			 * Vendor IDs: sys_ck = infracfg_ao 0x39 (SSUSB_CG),
+			 * ref_ck = infracfg_ao 0x56 (SSUSB_XHCI_CG).
+			 */
+			clocks = <&infracfg_ao CLK_INFRA_AO_SSUSB_CG>,
+				 <&infracfg_ao CLK_INFRA_AO_SSUSB_XHCI_CG>;
+			clock-names = "sys_ck", "ref_ck";
+			status = "disabled";
+		};
+
+		ufs_mphy: ufs-phy@11fa0000 {
+			compatible = "mediatek,mt6873-ufsphy", "mediatek,mt8183-ufsphy";
+			reg = <0x0 0x11fa0000 0x0 0xc000>;
+			clocks = <&infracfg_ao CLK_INFRA_AO_UNIPRO_SYSCLK_CG>,
+				 <&infracfg_ao CLK_INFRA_AO_UFS_MP_SAP_BCLK_CG>;
+			clock-names = "unipro", "mp";
+			#phy-cells = <0>;
+			status = "okay";
+		};
+
+		ufshci: ufshci@11270000 {
+			compatible = "mediatek,mt6873-ufshci", "mediatek,mt8183-ufshci";
+			reg = <0x0 0x11270000 0x0 0x2300>;
+			interrupts = <GIC_SPI 105 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&infracfg_ao CLK_INFRA_AO_UFS_CG>;
+			clock-names = "ufs";
+			freq-table-hz = <0 0>;
+			mediatek,ufs-disable-mcq;
+			phys = <&ufs_mphy>;
+			vcc-supply = <&atom_ufs_vcc>;
+			lanes-per-direction = <2>;
+			status = "okay";
+		};
+
+		/*
+		 * AP UART0: vendor has compatible "mediatek,mt6577-uart", baud clock
+		 * from topckgen and bus gate from infracfg_ao.  Kept disabled until
+		 * those two clock IDs are provided by the mt6875 clock driver.
+		 */
+		uart0: serial@11002000 {
+			compatible = "mediatek,mt6577-uart";
+			reg = <0x0 0x11002000 0x0 0x1000>;
+			interrupts = <GIC_SPI 0x6d IRQ_TYPE_LEVEL_LOW>;
+			/* Old mt6873-atom draft used clk26m as baud clock and this gate. */
+			clocks = <&clk26m>,
+				 <&infracfg_ao CLK_INFRA_AO_UART0_CG>;
+			clock-names = "baud", "bus";
+			status = "okay";
+		};
 	};
 };
