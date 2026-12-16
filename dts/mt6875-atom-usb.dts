@@ -13,7 +13,8 @@
  */
 / {
 	model = "Xiaomi Redmi 10X 5G (atom)";
-	compatible = "xiaomi,atom", "mediatek,mt6875";
+	/* Upstream mt6873 drivers and LK board matching expect mediatek,mt6873; mt6875 is our own fallback. */
+	compatible = "xiaomi,atom", "mediatek,mt6873", "mediatek,mt6875";
 
 	aliases {
 		serial0 = &uart0;
