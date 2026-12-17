@@ -9,6 +9,7 @@
 
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/clock/mt6873-clk.h>
+#include <dt-bindings/power/mediatek,mt6875-power.h>
 #include <dt-bindings/input/input.h>
 
 / {
@@ -472,6 +473,44 @@
 				 <&infracfg_ao CLK_INFRA_AO_SSUSB_XHCI_CG>;
 			clock-names = "sys_ck", "ref_ck";
 			status = "disabled";
+		};
+
+		/*
+		 * GPU MFG configuration gate at 0x13fbf000.  mfgcfg consumes the
+		 * top-level MFG mux so its assigned-clock-parents parks mfg_ref_sel on
+		 * the 26 MHz crystal before any GPU clock consumer enables.  Stage 1
+		 * keeps the bootloader-selected MFGPLL rate (no DVFS).
+		 */
+		mfgcfg: clock-controller@13fbf000 {
+			compatible = "mediatek,mt6875-mfgcfg";
+			reg = <0x0 0x13fbf000 0x0 0x1000>;
+			#clock-cells = <1>;
+			clocks = <&topckgen CLK_TOP_MUX_MFG_PLL>;
+			assigned-clocks = <&topckgen CLK_TOP_MUX_MFG_REF>;
+			assigned-clock-parents = <&clk26m>;
+		};
+
+		/*
+		 * Mali-G57 GPU on the MFG2..MFG6 core domains.  Stage 1 uses the
+		 * LK-enabled fixed supply proxy and no OPP table: Panfrost probes and
+		 * renders at the inherited clock without DVFS until MT6315 is ported.
+		 */
+		gpu: gpu@13000000 {
+			compatible = "mediatek,mt6875-mali", "arm,mali-valhall-jm";
+			reg = <0x0 0x13000000 0x0 0x4000>;
+			interrupts = <GIC_SPI 365 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 364 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 363 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "job", "mmu", "gpu";
+			clocks = <&mfgcfg CLK_MFG_BG3D>;
+			power-domains = <&spm MT6875_POWER_DOMAIN_MFG2>,
+					<&spm MT6875_POWER_DOMAIN_MFG3>,
+					<&spm MT6875_POWER_DOMAIN_MFG4>,
+					<&spm MT6875_POWER_DOMAIN_MFG5>,
+					<&spm MT6875_POWER_DOMAIN_MFG6>;
+			power-domain-names = "core0", "core1", "core2", "core3", "core4";
+			mali-supply = <&atom_vgpu_on>;
+			status = "okay";
 		};
 
 		/*
