@@ -1,0 +1,151 @@
+From 16f5d15640347b4e240f5c79568b4c8506048cce Mon Sep 17 00:00:00 2001
+From: atom-build <atom-build@localhost>
+Date: Thu, 17 Dec 2026 17:44:19 +0800
+Subject: [PATCH] drm/mediatek: add bounded bring-up diagnostics for OVL/RDMA
+ vblank and CRTC commits
+
+---
+ drivers/gpu/drm/mediatek/mtk_crtc.c      | 11 +++++++++++
+ drivers/gpu/drm/mediatek/mtk_disp_ovl.c  | 18 ++++++++++++++++++
+ drivers/gpu/drm/mediatek/mtk_disp_rdma.c | 20 ++++++++++++++++++++
+ 3 files changed, 49 insertions(+)
+
+diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_crtc.c
+index 97e3ff412..f75ccde69 100644
+--- a/drivers/gpu/drm/mediatek/mtk_crtc.c
++++ b/drivers/gpu/drm/mediatek/mtk_crtc.c
+@@ -68,6 +68,8 @@ struct mtk_crtc {
+ 	/* lock for display hardware access */
+ 	struct mutex			hw_lock;
+ 	bool				config_updating;
++	unsigned int			diag_updates;
++	unsigned int			diag_irqs;
+ 	/* lock for config_updating to cmd buffer */
+ 	spinlock_t			config_lock;
+ 
+@@ -571,6 +573,10 @@ static void mtk_crtc_update_config(struct mtk_crtc *mtk_crtc, bool needs_vblank)
+ 	spin_lock_irqsave(&mtk_crtc->config_lock, flags);
+ 	mtk_crtc->config_updating = true;
+ 	spin_unlock_irqrestore(&mtk_crtc->config_lock, flags);
++	if (mtk_crtc->diag_updates < 4) {
++		mtk_crtc->diag_updates++;
++		pr_info("ATOM-DIAG-CRTC update#%u needs_vblank=%d shadow=%d cmdq=%d layers=%u enabled=%d\n", mtk_crtc->diag_updates, needs_vblank, priv->data->shadow_register, IS_ENABLED(CONFIG_MTK_CMDQ) && !!mtk_crtc->cmdq_client.chan, mtk_crtc->layer_nr, mtk_crtc->enabled);
++	}
+ 
+ 	if (needs_vblank)
+ 		mtk_crtc->pending_needs_vblank = true;
+@@ -649,6 +655,11 @@ static void mtk_crtc_ddp_irq(void *data)
+ 	struct mtk_crtc *mtk_crtc = to_mtk_crtc(crtc);
+ 	struct mtk_drm_private *priv = crtc->dev->dev_private;
+ 
++	if (mtk_crtc->diag_irqs < 4) {
++		mtk_crtc->diag_irqs++;
++		pr_info("ATOM-DIAG-CRTC ddp_irq#%u event=%d pending=%d shadow=%d\n", mtk_crtc->diag_irqs, !!mtk_crtc->event, mtk_crtc->pending_needs_vblank, priv->data->shadow_register);
++	}
++
+ #if IS_REACHABLE(CONFIG_MTK_CMDQ)
+ 	struct drm_device *dev = mtk_crtc->base.dev;
+ 	if (!priv->data->shadow_register && !mtk_crtc->cmdq_client.chan)
+diff --git a/drivers/gpu/drm/mediatek/mtk_disp_ovl.c b/drivers/gpu/drm/mediatek/mtk_disp_ovl.c
+index 3fa8d69b2..b7f8aff0e 100644
+--- a/drivers/gpu/drm/mediatek/mtk_disp_ovl.c
++++ b/drivers/gpu/drm/mediatek/mtk_disp_ovl.c
+@@ -182,11 +182,21 @@ struct mtk_disp_ovl {
+ 	const struct mtk_disp_ovl_data	*data;
+ 	void				(*vblank_cb)(void *data);
+ 	void				*vblank_cb_data;
++	unsigned int			diag_irq;
++	unsigned int			diag_vblank;
++	unsigned int			diag_start;
+ };
+ 
+ static irqreturn_t mtk_disp_ovl_irq_handler(int irq, void *dev_id)
+ {
+ 	struct mtk_disp_ovl *priv = dev_id;
++	u32 diag_sta = readl(priv->regs + DISP_REG_OVL_INTSTA);
++	u32 diag_en = readl(priv->regs + DISP_REG_OVL_INTEN);
++
++	if (priv->diag_irq < 4) {
++		priv->diag_irq++;
++		pr_info("ATOM-DIAG-OVL irq#%u intsta=0x%08x inten=0x%08x cb=%d\n", priv->diag_irq, diag_sta, diag_en, !!priv->vblank_cb);
++	}
+ 
+ 	/* Clear frame completion interrupt */
+ 	writel(0x0, priv->regs + DISP_REG_OVL_INTSTA);
+@@ -223,6 +233,10 @@ void mtk_ovl_enable_vblank(struct device *dev)
+ 
+ 	writel(0x0, ovl->regs + DISP_REG_OVL_INTSTA);
+ 	writel_relaxed(OVL_FME_CPL_INT, ovl->regs + DISP_REG_OVL_INTEN);
++	if (ovl->diag_vblank < 3) {
++		ovl->diag_vblank++;
++		pr_info("ATOM-DIAG-OVL enable_vblank#%u intsta=0x%08x inten=0x%08x en=0x%08x\n", ovl->diag_vblank, readl(ovl->regs + DISP_REG_OVL_INTSTA), readl(ovl->regs + DISP_REG_OVL_INTEN), readl(ovl->regs + DISP_REG_OVL_EN));
++	}
+ }
+ 
+ void mtk_ovl_disable_vblank(struct device *dev)
+@@ -331,6 +345,10 @@ void mtk_ovl_start(struct device *dev)
+ 			       ovl->regs + DISP_REG_OVL_EN);
+ 	else
+ 		writel_relaxed(OVL_EN, ovl->regs + DISP_REG_OVL_EN);
++	if (ovl->diag_start < 2) {
++		ovl->diag_start++;
++		pr_info("ATOM-DIAG-OVL start#%u en=0x%08x src=0x%08x dp=0x%08x inten=0x%08x intsta=0x%08x\n", ovl->diag_start, readl(ovl->regs + DISP_REG_OVL_EN), readl(ovl->regs + DISP_REG_OVL_SRC_CON), readl(ovl->regs + DISP_REG_OVL_DATAPATH_CON), readl(ovl->regs + DISP_REG_OVL_INTEN), readl(ovl->regs + DISP_REG_OVL_INTSTA));
++	}
+ }
+ 
+ void mtk_ovl_stop(struct device *dev)
+diff --git a/drivers/gpu/drm/mediatek/mtk_disp_rdma.c b/drivers/gpu/drm/mediatek/mtk_disp_rdma.c
+index 518fac877..743f59178 100644
+--- a/drivers/gpu/drm/mediatek/mtk_disp_rdma.c
++++ b/drivers/gpu/drm/mediatek/mtk_disp_rdma.c
+@@ -87,11 +87,21 @@ struct mtk_disp_rdma {
+ 	void				(*vblank_cb)(void *data);
+ 	void				*vblank_cb_data;
+ 	u32				fifo_size;
++	unsigned int			diag_irq;
++	unsigned int			diag_enable;
++	unsigned int			diag_start;
+ };
+ 
+ static irqreturn_t mtk_disp_rdma_irq_handler(int irq, void *dev_id)
+ {
+ 	struct mtk_disp_rdma *priv = dev_id;
++	u32 diag_sta = readl(priv->regs + DISP_REG_RDMA_INT_STATUS);
++	u32 diag_en = readl(priv->regs + DISP_REG_RDMA_INT_ENABLE);
++
++	if (priv->diag_irq < 4) {
++		priv->diag_irq++;
++		pr_info("ATOM-DIAG-RDMA irq#%u status=0x%08x inten=0x%08x global=0x%08x fifo=0x%08x cb=%d\n", priv->diag_irq, diag_sta, diag_en, readl(priv->regs + DISP_REG_RDMA_GLOBAL_CON), readl(priv->regs + DISP_REG_RDMA_FIFO_CON), !!priv->vblank_cb);
++	}
+ 
+ 	/* Clear frame completion interrupt */
+ 	writel(0x0, priv->regs + DISP_REG_RDMA_INT_STATUS);
+@@ -136,6 +146,10 @@ void mtk_rdma_enable_vblank(struct device *dev)
+ {
+ 	rdma_update_bits(dev, DISP_REG_RDMA_INT_ENABLE, RDMA_FRAME_END_INT,
+ 			 RDMA_FRAME_END_INT);
++	if (rdma->diag_enable < 3) {
++		rdma->diag_enable++;
++		pr_info("ATOM-DIAG-RDMA enable_vblank#%u inten=0x%08x status=0x%08x global=0x%08x fifo=0x%08x size=%ux%u start=0x%08x\n", rdma->diag_enable, readl(rdma->regs + DISP_REG_RDMA_INT_ENABLE), readl(rdma->regs + DISP_REG_RDMA_INT_STATUS), readl(rdma->regs + DISP_REG_RDMA_GLOBAL_CON), readl(rdma->regs + DISP_REG_RDMA_FIFO_CON), readl(rdma->regs + DISP_REG_RDMA_SIZE_CON_0) & 0xfff, readl(rdma->regs + DISP_REG_RDMA_SIZE_CON_1) & 0xfffff, readl(rdma->regs + DISP_RDMA_MEM_START_ADDR));
++	}
+ }
+ 
+ void mtk_rdma_disable_vblank(struct device *dev)
+@@ -173,8 +187,14 @@ void mtk_rdma_clk_disable(struct device *dev)
+ 
+ void mtk_rdma_start(struct device *dev)
+ {
++	struct mtk_disp_rdma *rdma = dev_get_drvdata(dev);
++
+ 	rdma_update_bits(dev, DISP_REG_RDMA_GLOBAL_CON, RDMA_ENGINE_EN,
+ 			 RDMA_ENGINE_EN);
++	if (rdma->diag_start < 2) {
++		rdma->diag_start++;
++		pr_info("ATOM-DIAG-RDMA start#%u global=0x%08x fifo=0x%08x inten=0x%08x status=0x%08x\n", rdma->diag_start, readl(rdma->regs + DISP_REG_RDMA_GLOBAL_CON), readl(rdma->regs + DISP_REG_RDMA_FIFO_CON), readl(rdma->regs + DISP_REG_RDMA_INT_ENABLE), readl(rdma->regs + DISP_REG_RDMA_INT_STATUS));
++	}
+ }
+ 
+ void mtk_rdma_stop(struct device *dev)
+-- 
+2.55.0.windows.5
+
