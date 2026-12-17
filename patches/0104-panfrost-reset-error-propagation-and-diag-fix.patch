@@ -1,0 +1,150 @@
+From d4716d5ddfafc340c654361fdf91924b4e4e9250 Mon Sep 17 00:00:00 2001
+From: atom-build <atom-build@localhost>
+Date: Thu, 17 Dec 2026 17:59:18 +0800
+Subject: [PATCH] drm/panfrost: propagate reset failures and deduplicate
+ pending reset; fix RDMA diag local
+
+---
+ drivers/gpu/drm/mediatek/mtk_disp_rdma.c   |  2 ++
+ drivers/gpu/drm/panfrost/panfrost_device.c | 14 +++++++++++---
+ drivers/gpu/drm/panfrost/panfrost_device.h |  6 +++---
+ drivers/gpu/drm/panfrost/panfrost_job.c    | 16 ++++++++++++----
+ 4 files changed, 28 insertions(+), 10 deletions(-)
+
+diff --git a/drivers/gpu/drm/mediatek/mtk_disp_rdma.c b/drivers/gpu/drm/mediatek/mtk_disp_rdma.c
+index 743f59178..9422c41a9 100644
+--- a/drivers/gpu/drm/mediatek/mtk_disp_rdma.c
++++ b/drivers/gpu/drm/mediatek/mtk_disp_rdma.c
+@@ -144,6 +144,8 @@ void mtk_rdma_unregister_vblank_cb(struct device *dev)
+ 
+ void mtk_rdma_enable_vblank(struct device *dev)
+ {
++	struct mtk_disp_rdma *rdma = dev_get_drvdata(dev);
++
+ 	rdma_update_bits(dev, DISP_REG_RDMA_INT_ENABLE, RDMA_FRAME_END_INT,
+ 			 RDMA_FRAME_END_INT);
+ 	if (rdma->diag_enable < 3) {
+diff --git a/drivers/gpu/drm/panfrost/panfrost_device.c b/drivers/gpu/drm/panfrost/panfrost_device.c
+index 6318d5f3a..bcd0f1b24 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_device.c
++++ b/drivers/gpu/drm/panfrost/panfrost_device.c
+@@ -415,11 +415,15 @@ bool panfrost_exception_needs_reset(const struct panfrost_device *pfdev,
+ 	return false;
+ }
+ 
+-void panfrost_device_reset(struct panfrost_device *pfdev, bool enable_job_int)
++int panfrost_device_reset(struct panfrost_device *pfdev, bool enable_job_int)
+ {
++	int ret;
++
+ 	guard(rwsem_write)(&pfdev->reset.lock);
+ 
+-	panfrost_gpu_soft_reset(pfdev);
++	ret = panfrost_gpu_soft_reset(pfdev);
++	if (ret)
++		return ret;
+ 
+ 	panfrost_gpu_power_on(pfdev);
+ 	panfrost_mmu_reset(pfdev);
+@@ -429,6 +433,8 @@ void panfrost_device_reset(struct panfrost_device *pfdev, bool enable_job_int)
+ 		panfrost_jm_enable_interrupts(pfdev);
+ 
+ 	panfrost_perfcnt_reset(pfdev);
++
++	return 0;
+ }
+ 
+ static int panfrost_device_runtime_resume(struct device *dev)
+@@ -454,7 +460,9 @@ static int panfrost_device_runtime_resume(struct device *dev)
+ 			goto err_bus_ace_clk;
+ 	}
+ 
+-	panfrost_device_reset(pfdev, true);
++	ret = panfrost_device_reset(pfdev, true);
++	if (ret)
++		goto err_bus_ace_clk;
+ 	panfrost_devfreq_resume(pfdev);
+ 
+ 	return 0;
+diff --git a/drivers/gpu/drm/panfrost/panfrost_device.h b/drivers/gpu/drm/panfrost/panfrost_device.h
+index dec4a7a8b..9f15290d8 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_device.h
++++ b/drivers/gpu/drm/panfrost/panfrost_device.h
+@@ -251,7 +251,7 @@ int panfrost_unstable_ioctl_check(void);
+ 
+ int panfrost_device_init(struct panfrost_device *pfdev);
+ void panfrost_device_fini(struct panfrost_device *pfdev);
+-void panfrost_device_reset(struct panfrost_device *pfdev, bool enable_job_int);
++int panfrost_device_reset(struct panfrost_device *pfdev, bool enable_job_int);
+ 
+ extern const struct dev_pm_ops panfrost_pm_ops;
+ 
+@@ -338,8 +338,8 @@ bool panfrost_exception_needs_reset(const struct panfrost_device *pfdev,
+ static inline void
+ panfrost_device_schedule_reset(struct panfrost_device *pfdev)
+ {
+-	atomic_set(&pfdev->reset.pending, 1);
+-	queue_work(pfdev->reset.wq, &pfdev->reset.work);
++	if (atomic_cmpxchg(&pfdev->reset.pending, 0, 1) == 0)
++		queue_work(pfdev->reset.wq, &pfdev->reset.work);
+ }
+ 
+ #endif
+diff --git a/drivers/gpu/drm/panfrost/panfrost_job.c b/drivers/gpu/drm/panfrost/panfrost_job.c
+index ab83f8f7c..05994dce5 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_job.c
++++ b/drivers/gpu/drm/panfrost/panfrost_job.c
+@@ -653,7 +653,7 @@ static u32 panfrost_active_slots(struct panfrost_device *pfdev,
+ 	return js_state & *js_state_mask;
+ }
+ 
+-static void
++static int
+ panfrost_reset(struct panfrost_device *pfdev,
+ 	       struct drm_sched_job *bad)
+ {
+@@ -663,7 +663,7 @@ panfrost_reset(struct panfrost_device *pfdev,
+ 	int ret;
+ 
+ 	if (!atomic_read(&pfdev->reset.pending))
+-		return;
++		return 0;
+ 
+ 	/* Stop the schedulers.
+ 	 *
+@@ -730,7 +730,13 @@ panfrost_reset(struct panfrost_device *pfdev,
+ 	spin_unlock(&pfdev->js->job_lock);
+ 
+ 	/* Proceed with reset now. */
+-	panfrost_device_reset(pfdev, false);
++	ret = panfrost_device_reset(pfdev, false);
++	if (ret) {
++		atomic_set(&pfdev->reset.pending, 0);
++		dma_fence_end_signalling(cookie);
++		dev_err(pfdev->base.dev, "GPU reset failed (%d), schedulers remain stopped\n", ret);
++		return ret;
++	}
+ 
+ 	/* GPU has been reset, we can clear the reset pending bit. */
+ 	atomic_set(&pfdev->reset.pending, 0);
+@@ -755,6 +761,7 @@ panfrost_reset(struct panfrost_device *pfdev,
+ 	panfrost_jm_enable_interrupts(pfdev);
+ 
+ 	dma_fence_end_signalling(cookie);
++	return 0;
+ }
+ 
+ static enum drm_gpu_sched_stat panfrost_job_timedout(struct drm_sched_job
+@@ -798,7 +805,8 @@ static enum drm_gpu_sched_stat panfrost_job_timedout(struct drm_sched_job
+ 	panfrost_core_dump(job);
+ 
+ 	atomic_set(&pfdev->reset.pending, 1);
+-	panfrost_reset(pfdev, sched_job);
++	if (panfrost_reset(pfdev, sched_job))
++		return DRM_GPU_SCHED_STAT_ENODEV;
+ 
+ 	return DRM_GPU_SCHED_STAT_RESET;
+ }
+-- 
+2.55.0.windows.5
+
