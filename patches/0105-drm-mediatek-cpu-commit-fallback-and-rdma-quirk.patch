@@ -1,0 +1,47 @@
+From 16e6bc9e2b874bd8627d44ee7912d823f1d282dd Mon Sep 17 00:00:00 2001
+From: atom-build <atom-build@localhost>
+Date: Thu, 17 Dec 2026 18:00:27 +0800
+Subject: [PATCH] drm/mediatek: CPU-commit planes when CMDQ client is
+ unavailable; prefer mt6873 RDMA data
+
+---
+ drivers/gpu/drm/mediatek/mtk_crtc.c      | 5 +++++
+ drivers/gpu/drm/mediatek/mtk_disp_rdma.c | 4 ++--
+ 2 files changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_crtc.c
+index f75ccde69..318c63a64 100644
+--- a/drivers/gpu/drm/mediatek/mtk_crtc.c
++++ b/drivers/gpu/drm/mediatek/mtk_crtc.c
+@@ -606,6 +606,11 @@ static void mtk_crtc_update_config(struct mtk_crtc *mtk_crtc, bool needs_vblank)
+ 		mtk_crtc_ddp_config(crtc, NULL);
+ 		mtk_mutex_release(mtk_crtc->mutex);
+ 	}
++#if IS_REACHABLE(CONFIG_MTK_CMDQ)
++	/* No CMDQ client (e.g. missing mboxes) must still commit via CPU writes. */
++	if (!priv->data->shadow_register && !mtk_crtc->cmdq_client.chan)
++		mtk_crtc_ddp_config(crtc, NULL);
++#endif
+ #if IS_REACHABLE(CONFIG_MTK_CMDQ)
+ 	if (mtk_crtc->cmdq_client.chan) {
+ 		mbox_flush(mtk_crtc->cmdq_client.chan, 2000);
+diff --git a/drivers/gpu/drm/mediatek/mtk_disp_rdma.c b/drivers/gpu/drm/mediatek/mtk_disp_rdma.c
+index 9422c41a9..4030d336e 100644
+--- a/drivers/gpu/drm/mediatek/mtk_disp_rdma.c
++++ b/drivers/gpu/drm/mediatek/mtk_disp_rdma.c
+@@ -438,10 +438,10 @@ static const struct of_device_id mtk_disp_rdma_driver_dt_match[] = {
+ 	  .data = &mt2701_rdma_driver_data},
+ 	{ .compatible = "mediatek,mt8173-disp-rdma",
+ 	  .data = &mt8173_rdma_driver_data},
+-	{ .compatible = "mediatek,mt8183-disp-rdma",
+-	  .data = &mt8183_rdma_driver_data},
+ 	{ .compatible = "mediatek,mt6873-disp-rdma",
+ 	  .data = &mt6873_rdma_driver_data},
++	{ .compatible = "mediatek,mt8183-disp-rdma",
++	  .data = &mt8183_rdma_driver_data},
+ 	{ .compatible = "mediatek,mt8195-disp-rdma",
+ 	  .data = &mt8195_rdma_driver_data},
+ 	{},
+-- 
+2.55.0.windows.5
+
