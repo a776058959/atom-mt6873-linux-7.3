@@ -563,8 +563,7 @@
 					<&spm MT6875_POWER_DOMAIN_MFG5>,
 					<&spm MT6875_POWER_DOMAIN_MFG6>;
 			power-domain-names = "core0", "core1", "core2", "core3", "core4";
-			mali-supply = <&mt6315_7_vbuck1>;
-			operating-points-v2 = <&atom_gpu_opp_table>;
+			mali-supply = <&atom_vgpu_on>;
 			status = "okay";
 		};
 
