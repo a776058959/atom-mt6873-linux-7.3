@@ -1,0 +1,34 @@
+From 4db3d97ddc7dd14a00cc1e9d6700f50072c16732 Mon Sep 17 00:00:00 2001
+From: atom-build <atom-build@localhost>
+Date: Thu, 17 Dec 2026 22:40:56 +0800
+Subject: [PATCH] spmi: mediatek: extend cold-boot WFVLDCLR timeout to 50ms
+
+---
+ drivers/spmi/spmi-mtk-pmif.c | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/spmi/spmi-mtk-pmif.c b/drivers/spmi/spmi-mtk-pmif.c
+index 833c2b30d..5c3bdae8c 100644
+--- a/drivers/spmi/spmi-mtk-pmif.c
++++ b/drivers/spmi/spmi-mtk-pmif.c
+@@ -30,6 +30,8 @@
+ 
+ #define PMIF_DELAY_US   2
+ #define PMIF_TIMEOUT_US (10 * 1000)
++/* Cold-boot PMIF may stay busy longer than the normal command timeout. */
++#define PMIF_WFVLDCLR_TIMEOUT_US (50 * 1000)
+ 
+ #define PMIF_CHAN_OFFSET 0x5
+ #define PMIF_RCS_IRQ_MASK	GENMASK(7, 0)
+@@ -404,7 +406,7 @@ static int pmif_spmi_read_cmd(struct spmi_controller *ctrl, u8 opc, u8 sid,
+ 						data,
+ 						GET_SWINF(data) == SWINF_WFVLDCLR ||
+ 						GET_SWINFERR(data),
+-						PMIF_DELAY_US, PMIF_TIMEOUT_US / 2);
++						PMIF_DELAY_US, PMIF_WFVLDCLR_TIMEOUT_US);
+ 		if (ret < 0)
+ 			continue;
+ 
+-- 
+2.55.0.windows.5
+
