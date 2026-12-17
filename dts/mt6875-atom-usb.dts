@@ -37,18 +37,17 @@
 
 
 	/*
-	 * GPU rail proxy during bring-up.  The stock LK leaves the MT6315
-	 * 7_vbuck1 GPU rail enabled; model that inherited state as a fixed,
-	 * always-on supply so the scpsys MFG0 domain can request/retain its
-	 * supply before the SPMI MT6315 regulator driver is ported.
+	 * Bring-up OPP for the bootloader-selected 358 MHz MFG rate. The vendor
+	 * segment-3/1 table gives 562500 uV for this rate; MT6315 7_vbuck1 is the
+	 * real VGPU rail. Keep a single OPP until DVFS is validated on 7.3.
 	 */
-	atom_vgpu_on: regulator-vgpu-bringup {
-		compatible = "regulator-fixed";
-		regulator-name = "atom-vgpu-bringup";
-		regulator-min-microvolt = <800000>;
-		regulator-max-microvolt = <800000>;
-		regulator-boot-on;
-		regulator-always-on;
+	atom_gpu_opp_table: opp-table-gpu {
+		compatible = "operating-points-v2";
+
+		opp-358000000 {
+			opp-hz = /bits/ 64 <358000000>;
+			opp-microvolt = <562500>;
+		};
 	};
 
 	/* UFS VCC: legacy fixed always-on supply from the tested atom draft. */
@@ -104,14 +103,43 @@
 
 /* scpsys MFG domains need a supply when the DOMAIN_SUPPLY cap is set. */
 &atom_mfg0_power {
-	/* Keep the MFG mux running while MTCMOS/SRAM power transitions. */
 	clocks = <&topckgen CLK_TOP_MUX_MFG_PLL>;
 	clock-names = "mfg";
-	domain-supply = <&atom_vgpu_on>;
+	domain-supply = <&mt6315_7_vbuck1>;
 };
 
 &atom_mfg1_power {
 	domain-supply = <&mt6359_vsram_others_ldo_reg>;
+};
+
+/*
+ * Real MT6315 VGPU rail. The mainline mt6873 PMIF driver and MT6315 regulator
+ * driver are built-in; describe only VBUCK1 at USID 7, which supplies VGPU
+ * and the MFG0 parent domain. Leave USID 6 CPU rails untouched.
+ */
+&spmi {
+	compatible = "mediatek,mt6873-spmi";
+	clocks = <&infracfg_ao CLK_INFRA_AO_PMIC_CG_AP>,
+		 <&infracfg_ao CLK_INFRA_AO_PMIC_CG_TMR>,
+		 <&topckgen CLK_TOP_MUX_SPMI_MST>;
+	clock-names = "pmif_sys_ck", "pmif_tmr_ck", "spmimst_clk_mux";
+	assigned-clocks = <&topckgen CLK_TOP_MUX_SPMI_MST>;
+	assigned-clock-parents = <&clk26m>;
+	status = "okay";
+
+	mt6315_7: pmic@7 {
+		compatible = "mediatek,mt6315-regulator";
+		reg = <0x7 0x0>; /* SPMI_USID */
+
+		regulators {
+			mt6315_7_vbuck1: vbuck1 {
+				regulator-name = "Vgpu";
+				regulator-min-microvolt = <300000>;
+				regulator-max-microvolt = <1193750>;
+				regulator-enable-ramp-delay = <256>;
+			};
+		};
+	};
 };
 
 &pio {
