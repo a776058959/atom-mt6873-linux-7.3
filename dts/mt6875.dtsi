@@ -577,8 +577,6 @@
 				     "mediatek,mt6873-mmsys";
 			reg = <0x0 0x14000000 0x0 0x1000>;
 			#clock-cells = <1>;
-			iommus = <&iommu0 0x22>;
-			mediatek,larb = <&smi_larb1>;
 		};
 
 		/*
