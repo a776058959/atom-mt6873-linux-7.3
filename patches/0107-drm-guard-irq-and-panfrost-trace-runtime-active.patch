@@ -1,0 +1,82 @@
+From afe757e97c8b9db3c986225821b4ecb324d24842 Mon Sep 17 00:00:00 2001
+From: atom-build <atom-build@localhost>
+Date: Thu, 17 Dec 2026 20:39:38 +0800
+Subject: [PATCH] drm/mediatek, panfrost: guard pre-commit IRQ and trace first
+ MMU hang under forced runtime-active
+
+---
+ drivers/gpu/drm/mediatek/mtk_crtc.c        | 4 ++++
+ drivers/gpu/drm/panfrost/panfrost_device.h | 1 +
+ drivers/gpu/drm/panfrost/panfrost_drv.c    | 4 ++++
+ drivers/gpu/drm/panfrost/panfrost_mmu.c    | 6 ++++++
+ 4 files changed, 15 insertions(+)
+
+diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_crtc.c
+index 5717a92c0..0fac418a6 100644
+--- a/drivers/gpu/drm/mediatek/mtk_crtc.c
++++ b/drivers/gpu/drm/mediatek/mtk_crtc.c
+@@ -660,6 +660,10 @@ static void mtk_crtc_ddp_irq(void *data)
+ 	struct mtk_crtc *mtk_crtc = to_mtk_crtc(crtc);
+ 	struct mtk_drm_private *priv = crtc->dev->dev_private;
+ 
++	/* Firmware may leave display IRQs asserted until the first atomic commit. */
++	if (!READ_ONCE(crtc->state))
++		return;
++
+ 	if (mtk_crtc->diag_irqs < 4) {
+ 		mtk_crtc->diag_irqs++;
+ 		pr_info("ATOM-DIAG-CRTC ddp_irq#%u event=%d pending=%d shadow=%d\n", mtk_crtc->diag_irqs, !!mtk_crtc->event, mtk_crtc->pending_needs_vblank, priv->data->shadow_register);
+diff --git a/drivers/gpu/drm/panfrost/panfrost_device.h b/drivers/gpu/drm/panfrost/panfrost_device.h
+index 9f15290d8..d1d314fcd 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_device.h
++++ b/drivers/gpu/drm/panfrost/panfrost_device.h
+@@ -168,6 +168,7 @@ struct panfrost_device {
+ 		struct rw_semaphore lock;
+ 		atomic_t pending;
+ 	} reset;
++	bool trace_armed;
+ 
+ 	struct mutex shrinker_lock;
+ 	struct list_head shrinker_list;
+diff --git a/drivers/gpu/drm/panfrost/panfrost_drv.c b/drivers/gpu/drm/panfrost/panfrost_drv.c
+index 14a404749..88cfe811f 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_drv.c
++++ b/drivers/gpu/drm/panfrost/panfrost_drv.c
+@@ -993,6 +993,10 @@ static int panfrost_probe(struct platform_device *pdev)
+ 	pm_runtime_enable(pfdev->base.dev);
+ 	pm_runtime_set_autosuspend_delay(pfdev->base.dev, 50); /* ~3 frames */
+ 	pm_runtime_use_autosuspend(pfdev->base.dev);
++	/* Temporary Stage8B A/B: keep GPU runtime-active while keeping the fixed rail. */
++	pm_runtime_forbid(pfdev->base.dev);
++	pfdev->trace_armed = true;
++	dev_info(&pdev->dev, "PANFROST_TRACE forced runtime active (power/control=on)\n");
+ 
+ 	/*
+ 	 * Register the DRM device with the core and the connectors with
+diff --git a/drivers/gpu/drm/panfrost/panfrost_mmu.c b/drivers/gpu/drm/panfrost/panfrost_mmu.c
+index 60042d707..2a7de731b 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_mmu.c
++++ b/drivers/gpu/drm/panfrost/panfrost_mmu.c
+@@ -6,6 +6,7 @@
+ 
+ #include <linux/atomic.h>
+ #include <linux/bitfield.h>
++#include <linux/clk.h>
+ #include <linux/delay.h>
+ #include <linux/dma-mapping.h>
+ #include <linux/interrupt.h>
+@@ -80,6 +81,11 @@ static int wait_ready(struct panfrost_device *pfdev, u32 as_nr)
+ 		val, !(val & AS_STATUS_AS_ACTIVE), 10, 100000);
+ 
+ 	if (ret) {
++		if (pfdev->trace_armed) {
++			pfdev->trace_armed = false;
++			dev_err(pfdev->base.dev, "PANFROST_TRACE wait_ready fail as=%u AS_STATUS=%#x GPU_INT_RAWSTAT=%#x JOB_INT_RAWSTAT=%#x JOB_INT_JS_STATE=%#x JS0_STATUS=%#x JS0_HEAD=%#x JS0_TAIL=%#x JS1_STATUS=%#x JS1_HEAD=%#x JS1_TAIL=%#x clk=%lu reg_uv=%d pm=%d usage=%d\n",
++				as_nr, mmu_read(pfdev, AS_STATUS(as_nr)), gpu_read(pfdev, GPU_INT_RAWSTAT), readl(pfdev->iomem + JOB_INT_RAWSTAT), readl(pfdev->iomem + JOB_INT_JS_STATE), readl(pfdev->iomem + JS_STATUS(0)), readl(pfdev->iomem + JS_HEAD_LO(0)), readl(pfdev->iomem + JS_TAIL_LO(0)), readl(pfdev->iomem + JS_STATUS(1)), readl(pfdev->iomem + JS_HEAD_LO(1)), readl(pfdev->iomem + JS_TAIL_LO(1)), clk_get_rate(pfdev->clock), pfdev->regulators ? regulator_get_voltage(pfdev->regulators[0].consumer) : -1, pm_runtime_active(pfdev->base.dev), atomic_read(&pfdev->base.dev->power.usage_count));
++		}
+ 		/* The GPU hung, let's trigger a reset */
+ 		panfrost_device_schedule_reset(pfdev);
+ 		dev_err(pfdev->base.dev, "AS_ACTIVE bit stuck\n");
+-- 
+2.55.0.windows.5
+
