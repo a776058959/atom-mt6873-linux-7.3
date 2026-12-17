@@ -474,10 +474,29 @@
 			status = "disabled";
 		};
 
-		mmsys: syscon@14000000 {
-			compatible = "mediatek,mt6873-mmsys", "syscon";
+		/*
+		 * Keep the vendor node name and leading compatible strings so the
+		 * vendor LK display handoff recognises its own MMIO node.  The
+		 * trailing mediatek,mt6873-mmsys matches the mainline clock/DRM glue.
+		 */
+		mmsys: dispsys_config@14000000 {
+			compatible = "mediatek,dispsys_config", "syscon",
+				     "mediatek,mt6873-mmsys";
 			reg = <0x0 0x14000000 0x0 0x1000>;
 			#clock-cells = <1>;
+		};
+
+		/*
+		 * Single incremental display node in vendor-base.dts shape: same
+		 * node name, leading vendor compatible and clock gate.  DSI stays
+		 * disabled in this experiment.
+		 */
+		disp_mutex0: disp_mutex@14001000 {
+			compatible = "mediatek,disp_mutex0",
+				     "mediatek,mt6873-disp-mutex";
+			reg = <0x0 0x14001000 0x0 0x1000>;
+			interrupts = <GIC_SPI 252 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&mmsys CLK_MM_DISP_MUTEX0>;
 		};
 
 		mipi_tx0: mipi-tx@11e50000 {
