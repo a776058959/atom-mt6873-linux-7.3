@@ -476,6 +476,60 @@
 		};
 
 		/*
+		 * Vendor-shaped display SMI/IOMMU blocks.  The mainline MediaTek DRM
+		 * uses DRM_GEM_DMA helpers for scanout buffers; its DMA must go through
+		 * this M4U so 1080x2400 buffers are mapped rather than failing a large
+		 * contiguous allocation with -ENOMEM.
+		 */
+		smi_common0: disp_smi_common@14002000 {
+			compatible = "mediatek,disp_smi_common",
+				     "mediatek,smi_common",
+				     "mediatek,mt6873-smi-common";
+			reg = <0x0 0x14002000 0x0 0x1000>;
+			clocks = <&mmsys CLK_MM_SMI_COMMON>,
+				 <&mmsys CLK_MM_SMI_INFRA>,
+				 <&mmsys CLK_MM_SMI_GALS>,
+				 <&mmsys CLK_MM_SMI_GALS>;
+			clock-names = "apb", "smi", "gals0", "gals1";
+			power-domains = <&spm MT6875_POWER_DOMAIN_DIS>;
+		};
+
+		smi_larb0: smi_larb0@14003000 {
+			compatible = "mediatek,smi_larb0",
+				     "mediatek,smi_larb",
+				     "mediatek,mt6873-smi-larb";
+			reg = <0x0 0x14003000 0x0 0x1000>;
+			mediatek,larb-id = <0>;
+			mediatek,smi = <&smi_common0>;
+			clocks = <&clk26m>, <&clk26m>;
+			clock-names = "apb", "smi";
+			power-domains = <&spm MT6875_POWER_DOMAIN_DIS>;
+		};
+
+		smi_larb1: smi_larb1@14004000 {
+			compatible = "mediatek,smi_larb1",
+				     "mediatek,smi_larb",
+				     "mediatek,mt6873-smi-larb";
+			reg = <0x0 0x14004000 0x0 0x1000>;
+			mediatek,larb-id = <1>;
+			mediatek,smi = <&smi_common0>;
+			clocks = <&clk26m>, <&clk26m>;
+			clock-names = "apb", "smi";
+			power-domains = <&spm MT6875_POWER_DOMAIN_DIS>;
+		};
+
+		iommu0: m4u@1401d000 {
+			compatible = "mediatek,iommu_v0", "mediatek,mt6873-m4u";
+			reg = <0x0 0x1401d000 0x0 0x1000>;
+			interrupts = <GIC_SPI 277 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&mmsys CLK_MM_SMI_IOMMU>;
+			clock-names = "bclk";
+			mediatek,larbs = <&smi_larb0>, <&smi_larb1>;
+			power-domains = <&spm MT6875_POWER_DOMAIN_DIS>;
+			#iommu-cells = <1>;
+		};
+
+		/*
 		 * GPU MFG configuration gate at 0x13fbf000.  mfgcfg consumes the
 		 * top-level MFG mux so its assigned-clock-parents parks mfg_ref_sel on
 		 * the 26 MHz crystal before any GPU clock consumer enables.  Stage 1
@@ -523,6 +577,8 @@
 				     "mediatek,mt6873-mmsys";
 			reg = <0x0 0x14000000 0x0 0x1000>;
 			#clock-cells = <1>;
+			iommus = <&iommu0 0x22>;
+			mediatek,larb = <&smi_larb1>;
 		};
 
 		/*
@@ -546,6 +602,9 @@
 			reg = <0x0 0x14005000 0x0 0x1000>;
 			interrupts = <GIC_SPI 254 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&mmsys CLK_MM_DISP_OVL0>;
+			mediatek,larb = <&smi_larb0>;
+			mediatek,smi-id = <0>;
+			iommus = <&iommu0 2>, <&iommu0 1>;
 		};
 
 		/* Vendor-shaped RDMA0: main DDP path link after OVL0. */
@@ -557,6 +616,9 @@
 			interrupts = <GIC_SPI 256 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&mmsys CLK_MM_DISP_RDMA0>;
 			mediatek,rdma-fifo-size = <35840>;
+			mediatek,larb = <&smi_larb0>;
+			mediatek,smi-id = <0>;
+			iommus = <&iommu0 3>;
 		};
 
 		mipi_tx0: mipi-tx@11e50000 {
