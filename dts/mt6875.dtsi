@@ -9,6 +9,7 @@
 
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/clock/mt6873-clk.h>
+#include <dt-bindings/power/mediatek,mt6875-power.h>
 #include <dt-bindings/input/input.h>
 
 / {
@@ -480,6 +481,81 @@
 			#clock-cells = <1>;
 		};
 
+		/*
+		 * Minimal MT6875 display pipeline for the mainline DRM driver:
+		 * OVL0 -> RDMA0 -> DSI0.  Register windows and interrupts are from
+		 * vendor-base.dts; mtk-mmsys provides the MM clock gates and the DIS
+		 * power domain.  PQ stages are intentionally left out for now.
+		 */
+		disp_mutex0: mutex@14001000 {
+			compatible = "mediatek,mt6873-disp-mutex";
+			reg = <0x0 0x14001000 0x0 0x1000>;
+			interrupts = <GIC_SPI 252 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&mmsys CLK_MM_DISP_MUTEX0>;
+			power-domains = <&spm MT6875_POWER_DOMAIN_DIS>;
+		};
+
+		smi_common: smi@14002000 {
+			compatible = "mediatek,mt6873-smi-common";
+			reg = <0x0 0x14002000 0x0 0x1000>;
+			clocks = <&mmsys CLK_MM_SMI_COMMON>,
+				 <&mmsys CLK_MM_SMI_INFRA>,
+				 <&mmsys CLK_MM_SMI_GALS>,
+				 <&mmsys CLK_MM_SMI_GALS>;
+			clock-names = "apb", "smi", "gals0", "gals1";
+			power-domains = <&spm MT6875_POWER_DOMAIN_DIS>;
+		};
+
+		larb0: larb@14003000 {
+			compatible = "mediatek,mt6873-smi-larb";
+			reg = <0x0 0x14003000 0x0 0x1000>;
+			mediatek,larb-id = <0>;
+			mediatek,smi = <&smi_common>;
+			clocks = <&clk26m>, <&clk26m>;
+			clock-names = "apb", "smi";
+			power-domains = <&spm MT6875_POWER_DOMAIN_DIS>;
+		};
+
+		larb1: larb@14004000 {
+			compatible = "mediatek,mt6873-smi-larb";
+			reg = <0x0 0x14004000 0x0 0x1000>;
+			mediatek,larb-id = <1>;
+			mediatek,smi = <&smi_common>;
+			clocks = <&clk26m>, <&clk26m>;
+			clock-names = "apb", "smi";
+			power-domains = <&spm MT6875_POWER_DOMAIN_DIS>;
+		};
+
+		ovl0: ovl@14005000 {
+			compatible = "mediatek,mt6873-disp-ovl";
+			reg = <0x0 0x14005000 0x0 0x1000>;
+			interrupts = <GIC_SPI 254 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&mmsys CLK_MM_DISP_OVL0>;
+			iommus = <&iommu0 2>, <&iommu0 1>;
+			power-domains = <&spm MT6875_POWER_DOMAIN_DIS>;
+		};
+
+		rdma0: rdma@14007000 {
+			compatible = "mediatek,mt6873-disp-rdma";
+			reg = <0x0 0x14007000 0x0 0x1000>;
+			interrupts = <GIC_SPI 256 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&mmsys CLK_MM_DISP_RDMA0>;
+			iommus = <&iommu0 3>;
+			mediatek,rdma-fifo-size = <35840>;
+			power-domains = <&spm MT6875_POWER_DOMAIN_DIS>;
+		};
+
+		iommu0: iommu@1401d000 {
+			compatible = "mediatek,mt6873-m4u";
+			reg = <0x0 0x1401d000 0x0 0x1000>;
+			interrupts = <GIC_SPI 277 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&mmsys CLK_MM_SMI_IOMMU>;
+			clock-names = "bclk";
+			mediatek,larbs = <&larb0>, <&larb1>;
+			power-domains = <&spm MT6875_POWER_DOMAIN_DIS>;
+			#iommu-cells = <1>;
+		};
+
 		mipi_tx0: mipi-tx@11e50000 {
 			compatible = "mediatek,mipi_tx_config0", "mediatek,mt6873-mipi-tx";
 			reg = <0x0 0x11e50000 0x0 0x1000>;
@@ -501,9 +577,10 @@
 			clock-names = "engine", "digital", "hs";
 			phys = <&mipi_tx0>;
 			phy-names = "dphy";
+			power-domains = <&spm MT6875_POWER_DOMAIN_DIS>;
 			#address-cells = <1>;
 			#size-cells = <0>;
-			status = "disabled";
+			status = "okay";
 		};
 
 		ufs_mphy: ufs-phy@11fa0000 {
