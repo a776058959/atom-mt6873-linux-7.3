@@ -4,7 +4,6 @@
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/input/input.h>
 #include <dt-bindings/iio/adc/mediatek,mt6359-auxadc.h>
-#include <dt-bindings/spmi/spmi.h>
 
 /*
  * Xiaomi Redmi 10X 5G (atom), MT6875.
@@ -130,7 +129,7 @@
 
 	mt6315_7: pmic@7 {
 		compatible = "mediatek,mt6315-regulator";
-		reg = <0x7 SPMI_USID>;
+		reg = <0x7 0x0>; /* SPMI_USID */
 
 		regulators {
 			mt6315_7_vbuck1: vbuck1 {
