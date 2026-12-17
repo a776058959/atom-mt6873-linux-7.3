@@ -509,6 +509,17 @@
 			clocks = <&mmsys CLK_MM_DISP_OVL0>;
 		};
 
+		/* Vendor-shaped RDMA0: main DDP path link after OVL0. */
+		disp_rdma0: disp_rdma0@14007000 {
+			compatible = "mediatek,disp_rdma0",
+				     "mediatek,mt6873-disp-rdma",
+				     "mediatek,mt8183-disp-rdma";
+			reg = <0x0 0x14007000 0x0 0x1000>;
+			interrupts = <GIC_SPI 256 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&mmsys CLK_MM_DISP_RDMA0>;
+			mediatek,rdma-fifo-size = <35840>;
+		};
+
 		mipi_tx0: mipi-tx@11e50000 {
 			compatible = "mediatek,mipi_tx_config0", "mediatek,mt6873-mipi-tx";
 			reg = <0x0 0x11e50000 0x0 0x1000>;
