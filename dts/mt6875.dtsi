@@ -499,6 +499,15 @@
 			clocks = <&mmsys CLK_MM_DISP_MUTEX0>;
 		};
 
+		/* Vendor-shaped OVL0 so DRM has a non-NULL component match. */
+		disp_ovl0: disp_ovl0@14005000 {
+			compatible = "mediatek,disp_ovl0",
+				     "mediatek,mt6873-disp-ovl";
+			reg = <0x0 0x14005000 0x0 0x1000>;
+			interrupts = <GIC_SPI 254 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&mmsys CLK_MM_DISP_OVL0>;
+		};
+
 		mipi_tx0: mipi-tx@11e50000 {
 			compatible = "mediatek,mipi_tx_config0", "mediatek,mt6873-mipi-tx";
 			reg = <0x0 0x11e50000 0x0 0x1000>;
