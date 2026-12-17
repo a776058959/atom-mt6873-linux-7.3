@@ -1,0 +1,50 @@
+From 43cc3f1b058321e94376a6442e2cd24f453389c7 Mon Sep 17 00:00:00 2001
+From: atom-build <atom-build@localhost>
+Date: Thu, 17 Dec 2026 18:27:31 +0800
+Subject: [PATCH] drm/mediatek: use RDMA0 frame-end as vblank source on mt6873
+ main path
+
+---
+ drivers/gpu/drm/mediatek/mtk_crtc.c | 14 ++++++++++++--
+ 1 file changed, 12 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_crtc.c
+index 318c63a64..5717a92c0 100644
+--- a/drivers/gpu/drm/mediatek/mtk_crtc.c
++++ b/drivers/gpu/drm/mediatek/mtk_crtc.c
+@@ -679,12 +679,22 @@ static void mtk_crtc_ddp_irq(void *data)
+ 	mtk_drm_finish_page_flip(mtk_crtc);
+ }
+ 
++static struct mtk_ddp_comp *mtk_crtc_vblank_comp(struct mtk_crtc *mtk_crtc)
++{
++	/* MT6873 main path is OVL0 -> RDMA0 -> DSI0; FRAME_END comes from RDMA0. */
++	if (mtk_crtc->ddp_comp_nr > 1)
++		return mtk_crtc->ddp_comp[1];
++
++	return mtk_crtc->ddp_comp[0];
++}
++
+ static int mtk_crtc_enable_vblank(struct drm_crtc *crtc)
+ {
+ 	struct mtk_crtc *mtk_crtc = to_mtk_crtc(crtc);
+-	struct mtk_ddp_comp *comp = mtk_crtc->ddp_comp[0];
++	struct mtk_ddp_comp *comp = mtk_crtc_vblank_comp(mtk_crtc);
+ 
+ 	mtk_ddp_comp_enable_vblank(comp);
++	pr_info("ATOM-DIAG-CRTC enable_vblank comp_index=%u\n", mtk_crtc->ddp_comp_nr > 1 ? 1 : 0);
+ 
+ 	return 0;
+ }
+@@ -692,7 +702,7 @@ static int mtk_crtc_enable_vblank(struct drm_crtc *crtc)
+ static void mtk_crtc_disable_vblank(struct drm_crtc *crtc)
+ {
+ 	struct mtk_crtc *mtk_crtc = to_mtk_crtc(crtc);
+-	struct mtk_ddp_comp *comp = mtk_crtc->ddp_comp[0];
++	struct mtk_ddp_comp *comp = mtk_crtc_vblank_comp(mtk_crtc);
+ 
+ 	mtk_ddp_comp_disable_vblank(comp);
+ }
+-- 
+2.55.0.windows.5
+
