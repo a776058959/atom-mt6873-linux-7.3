@@ -1,0 +1,26 @@
+From 31a1e148b24afd993b45476d882f6199204bea5f Mon Sep 17 00:00:00 2001
+From: atom-build <atom-build@localhost>
+Date: Thu, 17 Dec 2026 21:41:38 +0800
+Subject: [PATCH] panel: s6e8fc01 - use BACKLIGHT_POWER_ON constant for Stage9
+ A/B
+
+---
+ drivers/gpu/drm/panel/panel-samsung-s6e8fc01.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/panel/panel-samsung-s6e8fc01.c b/drivers/gpu/drm/panel/panel-samsung-s6e8fc01.c
+index 56ea0afb4..bb553565e 100644
+--- a/drivers/gpu/drm/panel/panel-samsung-s6e8fc01.c
++++ b/drivers/gpu/drm/panel/panel-samsung-s6e8fc01.c
+@@ -111,7 +111,7 @@ static int s6e8fc01_on(struct s6e8fc01 *ctx)
+ 	S6E8FC01_WRITE_SEQ(dsi_ctx, 0x53, 0x20);
+ 	/* Stage9 A/B: force maximum panel brightness, ignoring saved user value. */
+ 	ctx->backlight->props.brightness = ctx->backlight->props.max_brightness;
+-	ctx->backlight->props.power = FB_BLANK_UNBLANK;
++	ctx->backlight->props.power = BACKLIGHT_POWER_ON;
+ 	dev_info(&ctx->dsi->dev, "PANEL_TRACE on force brightness=%d max=%d power=%d\n",
+ 		 ctx->backlight->props.brightness, ctx->backlight->props.max_brightness, ctx->backlight->props.power);
+ 	ret = s6e8fc01_write_brightness(ctx, ctx->backlight->props.brightness);
+-- 
+2.55.0.windows.5
+
