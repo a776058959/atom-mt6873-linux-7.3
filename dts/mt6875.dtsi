@@ -197,6 +197,16 @@
 		};
 
 		/*
+		 * TOPRGU watchdog at 0x10007000.  Use the generic mt6589-wdt binding:
+		 * the mainline mtk_wdt driver then registers /dev/watchdog and can
+		 * service the running watchdog inherited from LK during bring-up.
+		 */
+		watchdog@10007000 {
+			compatible = "mediatek,mt6589-wdt";
+			reg = <0x0 0x10007000 0x0 0x1000>;
+		};
+
+		/*
 		 * System power controller (scpsys).  Domain ids follow our mt6875
 		 * scpsys data: CONN=2, MFG0..6=3..9, DIS=17.  All default-off.
 		 */
