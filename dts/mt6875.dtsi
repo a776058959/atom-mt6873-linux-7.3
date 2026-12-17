@@ -532,7 +532,7 @@
 		/* Old tested DSI host.  Left disabled until the display pipeline
 		 * (mmsys gates, DIS power domain, panel) is enabled together. */
 		atom_dsi0: dsi@14010000 {
-			compatible = "mediatek,mt6873-dsi";
+			compatible = "mediatek,dsi0", "mediatek,mt6873-dsi";
 			reg = <0x0 0x14010000 0x0 0x1000>;
 			interrupts = <GIC_SPI 265 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&mmsys CLK_MM_DSI0>,
@@ -543,7 +543,7 @@
 			phy-names = "dphy";
 			#address-cells = <1>;
 			#size-cells = <0>;
-			status = "disabled";
+			status = "okay";
 		};
 
 		ufs_mphy: ufs-phy@11fa0000 {
