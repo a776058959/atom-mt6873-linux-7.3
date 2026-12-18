@@ -163,15 +163,15 @@
 	clock-frequency = <400000>;
 	status = "okay";
 
-	/* FocalTech FT3518 touchscreen on I2C0.  avdd-supply (mt6360 ldo2)
-	 * is attached when the PMIC regulator node is added. */
+	/* FocalTech FT3518 touchscreen on I2C0. The edt-ft5x06 driver enables
+	 * its main rail through the generic "vcc" supply name. */
 	touchscreen@38 {
 		compatible = "focaltech,ft3518";
 		reg = <0x38>;
 		interrupt-parent = <&pio>;
 		interrupts = <21 IRQ_TYPE_EDGE_FALLING>;
 		reset-gpios = <&pio 20 GPIO_ACTIVE_LOW>;
-		avdd-supply = <&mt6360_ldo2>;
+		vcc-supply = <&mt6360_ldo2>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&atom_touch_pins>;
 		touchscreen-size-x = <1080>;
