@@ -1,5 +1,5 @@
 diff --git a/drivers/input/touchscreen/edt-ft5x06.c b/drivers/input/touchscreen/edt-ft5x06.c
-index d6c3d033b..9d7f54c5e 100644
+index d6c3d033b..b967a6686 100644
 --- a/drivers/input/touchscreen/edt-ft5x06.c
 +++ b/drivers/input/touchscreen/edt-ft5x06.c
 @@ -16,7 +16,9 @@
@@ -114,10 +114,44 @@ index d6c3d033b..9d7f54c5e 100644
  
  	struct edt_reg_addr reg_addr;
  	enum edt_ver version;
-@@ -295,6 +364,43 @@ static const struct regmap_config edt_M06_i2c_regmap_config = {
+@@ -295,6 +364,77 @@ static const struct regmap_config edt_M06_i2c_regmap_config = {
  	.write = edt_M06_i2c_write,
  };
  
++/*
++ * Stage10F-B diagnostic comparison: two independent single-message transfers
++ * give the controller a real STOP between the register write and data read.
++ * The normal regmap path combines them into one MTK WRRD/APDMA transaction.
++ */
++static int edt_ft5x06_diag_split_read(struct edt_ft5x06_ts_data *tsdata,
++				      u8 *buf)
++{
++	struct i2c_client *client = tsdata->client;
++	struct i2c_msg msg;
++	u8 reg = tsdata->tdata_cmd;
++	int ret;
++
++	memset(&msg, 0, sizeof(msg));
++	msg.addr = client->addr;
++	msg.flags = 0;
++	msg.len = 1;
++	msg.buf = &reg;
++	ret = i2c_transfer(client->adapter, &msg, 1);
++	if (ret != 1)
++		return ret < 0 ? ret : -EIO;
++
++	memset(&msg, 0, sizeof(msg));
++	msg.addr = client->addr;
++	msg.flags = I2C_M_RD;
++	msg.len = tsdata->tdata_len;
++	msg.buf = buf;
++	ret = i2c_transfer(client->adapter, &msg, 1);
++	if (ret != 1)
++		return ret < 0 ? ret : -EIO;
++
++	return 0;
++}
++
 +static irqreturn_t edt_ft5x06_diag_primary(int irq, void *dev_id)
 +{
 +	struct edt_ft5x06_ts_data *tsdata = dev_id;
@@ -158,7 +192,7 @@ index d6c3d033b..9d7f54c5e 100644
  static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
  {
  	struct edt_ft5x06_ts_data *tsdata = dev_id;
-@@ -302,20 +408,57 @@ static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
+@@ -302,20 +442,61 @@ static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
  	u8 rdbuf[63];
  	int i, type, x, y, id;
  	int error;
@@ -176,8 +210,14 @@ index d6c3d033b..9d7f54c5e 100644
 +	spin_unlock_irqrestore(&tsdata->diag.lock, flags);
  
  	memset(rdbuf, 0, sizeof(rdbuf));
- 	error = regmap_bulk_read(tsdata->regmap, tsdata->tdata_cmd, rdbuf,
- 				 tsdata->tdata_len);
+-	error = regmap_bulk_read(tsdata->regmap, tsdata->tdata_cmd, rdbuf,
+-				 tsdata->tdata_len);
++	if (tsdata->version == GENERIC_FT && tsdata->tdata_cmd == 0x00 &&
++	    tsdata->tdata_len == 63)
++		error = edt_ft5x06_diag_split_read(tsdata, rdbuf);
++	else
++		error = regmap_bulk_read(tsdata->regmap, tsdata->tdata_cmd,
++					 rdbuf, tsdata->tdata_len);
  	if (error) {
 +		spin_lock_irqsave(&tsdata->diag.lock, flags);
 +		tsdata->diag.counters.read_err++;
@@ -216,7 +256,7 @@ index d6c3d033b..9d7f54c5e 100644
  		/* ignore Reserved events */
  		if (type == TOUCH_EVENT_RESERVED)
  			continue;
-@@ -331,8 +474,17 @@ static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
+@@ -331,8 +512,17 @@ static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
  			swap(x, y);
  
  		id = (buf[2] >> 4) & 0x0f;
@@ -235,7 +275,7 @@ index d6c3d033b..9d7f54c5e 100644
  
  		input_mt_slot(tsdata->input, id);
  		if (input_mt_report_slot_state(tsdata->input, MT_TOOL_FINGER,
-@@ -343,11 +495,218 @@ static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
+@@ -343,11 +533,218 @@ static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
  
  	input_mt_report_pointer_emulation(tsdata->input, true);
  	input_sync(tsdata->input);
@@ -364,7 +404,7 @@ index d6c3d033b..9d7f54c5e 100644
 +	avg_ns = counters->irq_calls ?
 +		 counters->thread_ns_sum / counters->irq_calls : 0;
 +	len += scnprintf(buf + len, size - len,
-+			 "diag2 hw_irq=%llu hw_gap_ms_lt1/2/4/8/16/33/100/ge=%llu/%llu/%llu/%llu/%llu/%llu/%llu/%llu thread_avg_us=%llu thread_max_us=%llu shadow_mask=0x%03x edges_press=%llu repeat=%llu release=%llu stray=%llu duplicates=%llu\n",
++			 "diag2 hw_irq=%llu hw_gap_ms_lt1/2/4/8/16/33/100/ge=%llu/%llu/%llu/%llu/%llu/%llu/%llu/%llu thread_avg_us=%llu thread_max_us=%llu shadow_mask=0x%03x edges_press=%llu repeat=%llu release=%llu stray=%llu duplicates=%llu read=split-stop\n",
 +			 counters->hw_irq, counters->hw_gap[0],
 +			 counters->hw_gap[1], counters->hw_gap[2],
 +			 counters->hw_gap[3], counters->hw_gap[4],
@@ -454,7 +494,7 @@ index d6c3d033b..9d7f54c5e 100644
  struct edt_ft5x06_attribute {
  	struct device_attribute dattr;
  	size_t field_offset;
-@@ -791,6 +1150,32 @@ static const struct file_operations debugfs_raw_data_fops = {
+@@ -791,6 +1188,32 @@ static const struct file_operations debugfs_raw_data_fops = {
  	.read = edt_ft5x06_debugfs_raw_data_read,
  };
  
@@ -487,7 +527,7 @@ index d6c3d033b..9d7f54c5e 100644
  static void edt_ft5x06_ts_prepare_debugfs(struct edt_ft5x06_ts_data *tsdata)
  {
  	struct dentry *debug_dir = tsdata->client->debugfs;
-@@ -802,6 +1187,8 @@ static void edt_ft5x06_ts_prepare_debugfs(struct edt_ft5x06_ts_data *tsdata)
+@@ -802,6 +1225,8 @@ static void edt_ft5x06_ts_prepare_debugfs(struct edt_ft5x06_ts_data *tsdata)
  			    debug_dir, tsdata, &debugfs_mode_fops);
  	debugfs_create_file("raw_data", S_IRUSR,
  			    debug_dir, tsdata, &debugfs_raw_data_fops);
@@ -496,7 +536,7 @@ index d6c3d033b..9d7f54c5e 100644
  }
  
  static void edt_ft5x06_ts_teardown_debugfs(struct edt_ft5x06_ts_data *tsdata)
-@@ -1132,6 +1519,9 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
+@@ -1132,6 +1557,9 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
  		return -ENOMEM;
  	}
  
@@ -506,7 +546,7 @@ index d6c3d033b..9d7f54c5e 100644
  	tsdata->regmap = regmap_init_i2c(client, &edt_ft5x06_i2c_regmap_config);
  	if (IS_ERR(tsdata->regmap)) {
  		dev_err(&client->dev, "regmap allocation failed\n");
-@@ -1314,7 +1704,8 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
+@@ -1314,7 +1742,8 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
  	irq_flags |= IRQF_ONESHOT;
  
  	error = devm_request_threaded_irq(&client->dev, client->irq,
@@ -516,7 +556,7 @@ index d6c3d033b..9d7f54c5e 100644
  					  client->name, tsdata);
  	if (error) {
  		dev_err(&client->dev, "Unable to request touchscreen IRQ.\n");
-@@ -1326,6 +1717,7 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
+@@ -1326,6 +1755,7 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
  		return error;
  
  	edt_ft5x06_ts_prepare_debugfs(tsdata);
@@ -524,7 +564,7 @@ index d6c3d033b..9d7f54c5e 100644
  
  	dev_dbg(&client->dev,
  		"EDT FT5x06 initialized: IRQ %d, WAKE pin %d, Reset pin %d.\n",
-@@ -1340,10 +1732,11 @@ static void edt_ft5x06_ts_remove(struct i2c_client *client)
+@@ -1340,10 +1770,11 @@ static void edt_ft5x06_ts_remove(struct i2c_client *client)
  {
  	struct edt_ft5x06_ts_data *tsdata = i2c_get_clientdata(client);
  
@@ -537,7 +577,7 @@ index d6c3d033b..9d7f54c5e 100644
  {
  	struct i2c_client *client = to_i2c_client(dev);
  	struct edt_ft5x06_ts_data *tsdata = i2c_get_clientdata(client);
-@@ -1386,7 +1779,7 @@ static int edt_ft5x06_ts_suspend(struct device *dev)
+@@ -1386,7 +1817,7 @@ static int edt_ft5x06_ts_suspend(struct device *dev)
  	return 0;
  }
  
@@ -546,7 +586,7 @@ index d6c3d033b..9d7f54c5e 100644
  {
  	struct i2c_client *client = to_i2c_client(dev);
  	struct edt_ft5x06_ts_data *tsdata = i2c_get_clientdata(client);
-@@ -1448,6 +1841,38 @@ static int edt_ft5x06_ts_resume(struct device *dev)
+@@ -1448,6 +1879,38 @@ static int edt_ft5x06_ts_resume(struct device *dev)
  	return ret;
  }
  
