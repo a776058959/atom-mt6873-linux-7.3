@@ -1,0 +1,398 @@
+diff --git a/drivers/input/touchscreen/edt-ft5x06.c b/drivers/input/touchscreen/edt-ft5x06.c
+index d6c3d033b..abb28fb27 100644
+--- a/drivers/input/touchscreen/edt-ft5x06.c
++++ b/drivers/input/touchscreen/edt-ft5x06.c
+@@ -16,6 +16,7 @@
+ 
+ #include <linux/debugfs.h>
+ #include <linux/delay.h>
++#include <linux/bitops.h>
+ #include <linux/gpio/consumer.h>
+ #include <linux/i2c.h>
+ #include <linux/interrupt.h>
+@@ -29,8 +30,10 @@
+ #include <linux/ratelimit.h>
+ #include <linux/regmap.h>
+ #include <linux/regulator/consumer.h>
++#include <linux/spinlock.h>
+ #include <linux/slab.h>
+ #include <linux/uaccess.h>
++#include <linux/workqueue.h>
+ 
+ #include <linux/unaligned.h>
+ 
+@@ -76,6 +79,7 @@
+ 
+ #define EDT_DEFAULT_NUM_X		1024
+ #define EDT_DEFAULT_NUM_Y		1024
++#define EDT_DIAG_BUF_SIZE		2048
+ 
+ #define M06_REG_CMD(factory) ((factory) ? 0xf3 : 0xfc)
+ #define M06_REG_ADDR(factory, addr) ((factory) ? (addr) & 0x7f : (addr) & 0x3f)
+@@ -105,6 +109,47 @@ struct edt_reg_addr {
+ 	int reg_num_y;
+ };
+ 
++/*
++ * Temporary Stage10C field telemetry. Keep the fast path silent: the IRQ
++ * thread only updates counters and a small preallocated snapshot. A delayed
++ * work item emits at most one summary per second, and only after a change.
++ */
++struct edt_diag_counters {
++	u64 irq_calls;
++	u64 read_ok;
++	u64 read_err;
++	int last_errno;
++	u64 reports_zero;
++	u64 reports_nonzero;
++	u64 types[4];
++	u64 invalid_ids;
++	u64 slot_changes;
++	u32 active_mask;
++	u64 syncs;
++	u64 pm_suspend;
++	u64 pm_resume;
++	int pm_suspend_last;
++	int pm_resume_last;
++	u8 last_raw[63];
++	u8 first_zero[63];
++	u8 first_active[63];
++	u8 first_up[63];
++	u8 first_multi[63];
++	bool have_zero;
++	bool have_active;
++	bool have_up;
++	bool have_multi;
++};
++
++struct edt_diag {
++	spinlock_t lock;
++	struct edt_diag_counters counters;
++	struct delayed_work work;
++	u64 logged_irq_calls;
++	u64 logged_pm_suspend;
++	u64 logged_pm_resume;
++};
++
+ struct edt_ft5x06_ts_data {
+ 	struct i2c_client *client;
+ 	struct input_dev *input;
+@@ -141,6 +186,7 @@ struct edt_ft5x06_ts_data {
+ 
+ 	char name[EDT_NAME_LEN];
+ 	char fw_version[EDT_NAME_LEN];
++	struct edt_diag diag;
+ 
+ 	struct edt_reg_addr reg_addr;
+ 	enum edt_ver version;
+@@ -302,20 +348,55 @@ static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
+ 	u8 rdbuf[63];
+ 	int i, type, x, y, id;
+ 	int error;
++	unsigned long flags;
++	u64 local_types[4] = { 0 };
++	u64 invalid_ids = 0;
++	u32 old_mask, new_mask;
++	bool any_up = false;
++	bool all_zero = true;
++
++	spin_lock_irqsave(&tsdata->diag.lock, flags);
++	tsdata->diag.counters.irq_calls++;
++	spin_unlock_irqrestore(&tsdata->diag.lock, flags);
+ 
+ 	memset(rdbuf, 0, sizeof(rdbuf));
+ 	error = regmap_bulk_read(tsdata->regmap, tsdata->tdata_cmd, rdbuf,
+ 				 tsdata->tdata_len);
+ 	if (error) {
++		spin_lock_irqsave(&tsdata->diag.lock, flags);
++		tsdata->diag.counters.read_err++;
++		tsdata->diag.counters.last_errno = error;
++		spin_unlock_irqrestore(&tsdata->diag.lock, flags);
+ 		dev_err_ratelimited(dev, "Unable to fetch data, error: %d\n",
+ 				    error);
+ 		goto out;
+ 	}
+ 
++	for (i = 0; i < tsdata->tdata_len; i++)
++		if (rdbuf[i])
++			all_zero = false;
++	spin_lock_irqsave(&tsdata->diag.lock, flags);
++	tsdata->diag.counters.read_ok++;
++	memcpy(tsdata->diag.counters.last_raw, rdbuf, tsdata->tdata_len);
++	old_mask = tsdata->diag.counters.active_mask;
++	if (all_zero) {
++		tsdata->diag.counters.reports_zero++;
++		if (!tsdata->diag.counters.have_zero) {
++			memcpy(tsdata->diag.counters.first_zero, rdbuf,
++			       tsdata->tdata_len);
++			tsdata->diag.counters.have_zero = true;
++		}
++	} else {
++		tsdata->diag.counters.reports_nonzero++;
++	}
++	spin_unlock_irqrestore(&tsdata->diag.lock, flags);
++	new_mask = old_mask;
++
+ 	for (i = 0; i < tsdata->max_support_points; i++) {
+ 		u8 *buf = &rdbuf[i * tsdata->point_len + tsdata->tdata_offset];
+ 
+ 		type = buf[0] >> 6;
++		local_types[type]++;
+ 		/* ignore Reserved events */
+ 		if (type == TOUCH_EVENT_RESERVED)
+ 			continue;
+@@ -331,8 +412,17 @@ static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
+ 			swap(x, y);
+ 
+ 		id = (buf[2] >> 4) & 0x0f;
+-		if (id >= tsdata->max_support_points)
++		if (id >= tsdata->max_support_points) {
++			invalid_ids++;
+ 			continue;
++		}
++
++		if (type == TOUCH_EVENT_UP) {
++			new_mask &= ~BIT(id);
++			any_up = true;
++		} else {
++			new_mask |= BIT(id);
++		}
+ 
+ 		input_mt_slot(tsdata->input, id);
+ 		if (input_mt_report_slot_state(tsdata->input, MT_TOOL_FINGER,
+@@ -343,11 +433,114 @@ static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
+ 
+ 	input_mt_report_pointer_emulation(tsdata->input, true);
+ 	input_sync(tsdata->input);
++	spin_lock_irqsave(&tsdata->diag.lock, flags);
++	for (i = 0; i < ARRAY_SIZE(local_types); i++)
++		tsdata->diag.counters.types[i] += local_types[i];
++	tsdata->diag.counters.invalid_ids += invalid_ids;
++	tsdata->diag.counters.slot_changes += hweight32(new_mask ^ old_mask);
++	tsdata->diag.counters.active_mask = new_mask;
++	tsdata->diag.counters.syncs++;
++	if (new_mask && !tsdata->diag.counters.have_active) {
++		memcpy(tsdata->diag.counters.first_active, rdbuf,
++		       tsdata->tdata_len);
++		tsdata->diag.counters.have_active = true;
++	}
++	if (new_mask && hweight32(new_mask) > 1 &&
++	    !tsdata->diag.counters.have_multi) {
++		memcpy(tsdata->diag.counters.first_multi, rdbuf,
++		       tsdata->tdata_len);
++		tsdata->diag.counters.have_multi = true;
++	}
++	if (any_up && !tsdata->diag.counters.have_up) {
++		memcpy(tsdata->diag.counters.first_up, rdbuf, tsdata->tdata_len);
++		tsdata->diag.counters.have_up = true;
++	}
++	spin_unlock_irqrestore(&tsdata->diag.lock, flags);
+ 
+ out:
+ 	return IRQ_HANDLED;
+ }
+ 
++static void edt_ft5x06_diag_snapshot(struct edt_ft5x06_ts_data *tsdata,
++				    struct edt_diag_counters *snapshot)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&tsdata->diag.lock, flags);
++	*snapshot = tsdata->diag.counters;
++	spin_unlock_irqrestore(&tsdata->diag.lock, flags);
++}
++
++static int edt_ft5x06_diag_format(struct edt_ft5x06_ts_data *tsdata,
++				  char *buf, size_t size,
++				  const struct edt_diag_counters *counters)
++{
++	size_t len;
++	char hex[127];
++
++	len = scnprintf(buf, size,
++			"FTDIAG v=1 cmd=0x%02x len=%u points=%d irq=%llu i2c_ok=%llu i2c_err=%llu last_errno=%d reports_zero=%llu reports_nonzero=%llu syncs=%llu types=%llu/%llu/%llu/%llu invalid_ids=%llu slot_changes=%llu active_mask=0x%03x pm_suspend=%llu(last=%d) pm_resume=%llu(last=%d)\n",
++			tsdata->tdata_cmd, tsdata->tdata_len,
++			tsdata->max_support_points,
++			counters->irq_calls, counters->read_ok,
++			counters->read_err, counters->last_errno,
++			counters->reports_zero, counters->reports_nonzero,
++			counters->syncs, counters->types[0], counters->types[1],
++			counters->types[2], counters->types[3],
++			counters->invalid_ids, counters->slot_changes,
++			counters->active_mask, counters->pm_suspend,
++			counters->pm_suspend_last, counters->pm_resume,
++			counters->pm_resume_last);
++	if (len >= size)
++		return len;
++#define EDT_DIAG_RAW(name, raw, present)					\
++	do {									\
++		if (present && len < size) {					\
++			bin2hex(hex, raw, tsdata->tdata_len);			\
++			hex[tsdata->tdata_len * 2] = '\0';			\
++			len += scnprintf(buf + len, size - len,			\
++					 name "=%s\n", hex);			\
++		}								\
++	} while (0)
++	EDT_DIAG_RAW("last_raw", counters->last_raw, true);
++	EDT_DIAG_RAW("first_zero", counters->first_zero, counters->have_zero);
++	EDT_DIAG_RAW("first_active", counters->first_active,
++		     counters->have_active);
++	EDT_DIAG_RAW("first_up", counters->first_up, counters->have_up);
++	EDT_DIAG_RAW("first_multi", counters->first_multi, counters->have_multi);
++#undef EDT_DIAG_RAW
++	return len;
++}
++
++static void edt_ft5x06_diag_work(struct work_struct *work)
++{
++	struct edt_diag *diag = container_of(work, struct edt_diag, work.work);
++	struct edt_ft5x06_ts_data *tsdata =
++		container_of(diag, struct edt_ft5x06_ts_data, diag);
++	struct edt_diag_counters snapshot;
++	char *buf;
++
++	edt_ft5x06_diag_snapshot(tsdata, &snapshot);
++	if (snapshot.irq_calls == diag->logged_irq_calls &&
++	    snapshot.pm_suspend == diag->logged_pm_suspend &&
++	    snapshot.pm_resume == diag->logged_pm_resume)
++		goto reschedule;
++
++	buf = kzalloc(EDT_DIAG_BUF_SIZE, GFP_KERNEL);
++	if (!buf)
++		goto reschedule;
++
++	edt_ft5x06_diag_format(tsdata, buf, EDT_DIAG_BUF_SIZE, &snapshot);
++	dev_info(&tsdata->client->dev, "%s", buf);
++	kfree(buf);
++	diag->logged_irq_calls = snapshot.irq_calls;
++	diag->logged_pm_suspend = snapshot.pm_suspend;
++	diag->logged_pm_resume = snapshot.pm_resume;
++
++reschedule:
++	schedule_delayed_work(&diag->work, msecs_to_jiffies(1000));
++}
++
+ struct edt_ft5x06_attribute {
+ 	struct device_attribute dattr;
+ 	size_t field_offset;
+@@ -791,6 +984,32 @@ static const struct file_operations debugfs_raw_data_fops = {
+ 	.read = edt_ft5x06_debugfs_raw_data_read,
+ };
+ 
++static ssize_t edt_ft5x06_debugfs_diag_read(struct file *file,
++					    char __user *userbuf, size_t count,
++					    loff_t *off)
++{
++	struct edt_ft5x06_ts_data *tsdata = file->private_data;
++	struct edt_diag_counters snapshot;
++	char *buf;
++	int len;
++	ssize_t ret;
++
++	buf = kzalloc(EDT_DIAG_BUF_SIZE, GFP_KERNEL);
++	if (!buf)
++		return -ENOMEM;
++	edt_ft5x06_diag_snapshot(tsdata, &snapshot);
++	len = edt_ft5x06_diag_format(tsdata, buf, EDT_DIAG_BUF_SIZE, &snapshot);
++	ret = simple_read_from_buffer(userbuf, count, off, buf, len);
++	kfree(buf);
++
++	return ret;
++}
++
++static const struct file_operations debugfs_diag_fops = {
++	.open = simple_open,
++	.read = edt_ft5x06_debugfs_diag_read,
++};
++
+ static void edt_ft5x06_ts_prepare_debugfs(struct edt_ft5x06_ts_data *tsdata)
+ {
+ 	struct dentry *debug_dir = tsdata->client->debugfs;
+@@ -802,6 +1021,8 @@ static void edt_ft5x06_ts_prepare_debugfs(struct edt_ft5x06_ts_data *tsdata)
+ 			    debug_dir, tsdata, &debugfs_mode_fops);
+ 	debugfs_create_file("raw_data", S_IRUSR,
+ 			    debug_dir, tsdata, &debugfs_raw_data_fops);
++	debugfs_create_file("diag", S_IRUSR, debug_dir, tsdata,
++			    &debugfs_diag_fops);
+ }
+ 
+ static void edt_ft5x06_ts_teardown_debugfs(struct edt_ft5x06_ts_data *tsdata)
+@@ -1132,6 +1353,9 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
+ 		return -ENOMEM;
+ 	}
+ 
++	spin_lock_init(&tsdata->diag.lock);
++	INIT_DELAYED_WORK(&tsdata->diag.work, edt_ft5x06_diag_work);
++
+ 	tsdata->regmap = regmap_init_i2c(client, &edt_ft5x06_i2c_regmap_config);
+ 	if (IS_ERR(tsdata->regmap)) {
+ 		dev_err(&client->dev, "regmap allocation failed\n");
+@@ -1326,6 +1550,7 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
+ 		return error;
+ 
+ 	edt_ft5x06_ts_prepare_debugfs(tsdata);
++	schedule_delayed_work(&tsdata->diag.work, msecs_to_jiffies(1000));
+ 
+ 	dev_dbg(&client->dev,
+ 		"EDT FT5x06 initialized: IRQ %d, WAKE pin %d, Reset pin %d.\n",
+@@ -1340,10 +1565,11 @@ static void edt_ft5x06_ts_remove(struct i2c_client *client)
+ {
+ 	struct edt_ft5x06_ts_data *tsdata = i2c_get_clientdata(client);
+ 
++	cancel_delayed_work_sync(&tsdata->diag.work);
+ 	edt_ft5x06_ts_teardown_debugfs(tsdata);
+ }
+ 
+-static int edt_ft5x06_ts_suspend(struct device *dev)
++static int edt_ft5x06_ts_suspend_impl(struct device *dev)
+ {
+ 	struct i2c_client *client = to_i2c_client(dev);
+ 	struct edt_ft5x06_ts_data *tsdata = i2c_get_clientdata(client);
+@@ -1386,7 +1612,7 @@ static int edt_ft5x06_ts_suspend(struct device *dev)
+ 	return 0;
+ }
+ 
+-static int edt_ft5x06_ts_resume(struct device *dev)
++static int edt_ft5x06_ts_resume_impl(struct device *dev)
+ {
+ 	struct i2c_client *client = to_i2c_client(dev);
+ 	struct edt_ft5x06_ts_data *tsdata = i2c_get_clientdata(client);
+@@ -1448,6 +1674,38 @@ static int edt_ft5x06_ts_resume(struct device *dev)
+ 	return ret;
+ }
+ 
++static int edt_ft5x06_ts_suspend(struct device *dev)
++{
++	struct edt_ft5x06_ts_data *tsdata =
++		i2c_get_clientdata(to_i2c_client(dev));
++	unsigned long flags;
++	int ret;
++
++	ret = edt_ft5x06_ts_suspend_impl(dev);
++	spin_lock_irqsave(&tsdata->diag.lock, flags);
++	tsdata->diag.counters.pm_suspend++;
++	tsdata->diag.counters.pm_suspend_last = ret;
++	spin_unlock_irqrestore(&tsdata->diag.lock, flags);
++
++	return ret;
++}
++
++static int edt_ft5x06_ts_resume(struct device *dev)
++{
++	struct edt_ft5x06_ts_data *tsdata =
++		i2c_get_clientdata(to_i2c_client(dev));
++	unsigned long flags;
++	int ret;
++
++	ret = edt_ft5x06_ts_resume_impl(dev);
++	spin_lock_irqsave(&tsdata->diag.lock, flags);
++	tsdata->diag.counters.pm_resume++;
++	tsdata->diag.counters.pm_resume_last = ret;
++	spin_unlock_irqrestore(&tsdata->diag.lock, flags);
++
++	return ret;
++}
++
+ static DEFINE_SIMPLE_DEV_PM_OPS(edt_ft5x06_ts_pm_ops,
+ 				edt_ft5x06_ts_suspend, edt_ft5x06_ts_resume);
+ 
