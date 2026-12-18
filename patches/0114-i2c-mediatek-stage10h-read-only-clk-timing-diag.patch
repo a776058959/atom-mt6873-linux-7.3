@@ -1,0 +1,61 @@
+diff --git a/drivers/i2c/busses/i2c-mt65xx.c b/drivers/i2c/busses/i2c-mt65xx.c
+index 090b6eae2..d9a47e353 100644
+--- a/drivers/i2c/busses/i2c-mt65xx.c
++++ b/drivers/i2c/busses/i2c-mt65xx.c
+@@ -872,14 +872,15 @@ static int mtk_i2c_calculate_speed(struct mtk_i2c *i2c, unsigned int clk_src,
+ 
+ static void mtk_i2c_set_speed(struct mtk_i2c *i2c, unsigned int parent_clk)
+ {
+-	unsigned int clk_src;
+-	unsigned int step_cnt;
+-	unsigned int sample_cnt;
+-	unsigned int l_step_cnt;
+-	unsigned int l_sample_cnt;
++	unsigned int clk_src = 0;
++	unsigned int step_cnt = 0;
++	unsigned int sample_cnt = 0;
++	unsigned int l_step_cnt = 0;
++	unsigned int l_sample_cnt = 0;
+ 	unsigned int target_speed;
+ 	unsigned int clk_div;
+ 	unsigned int max_clk_div;
++	unsigned int raw_parent_clk = parent_clk;
+ 	int ret;
+ 
+ 	target_speed = i2c->speed_hz;
+@@ -940,6 +941,18 @@ static void mtk_i2c_set_speed(struct mtk_i2c *i2c, unsigned int parent_clk)
+ 
+ 		break;
+ 	}
++
++	dev_info(i2c->dev,
++		 "MTKCLK set_speed target=%u parent_raw=%u parent_div=%u clk_src=%u clk_src_div=%u inter_clk_div=%u sample=%u step=%u l_sample=%u l_step=%u timing_reg=0x%04x ltiming_reg=0x%04x high_speed_reg=0x%04x\n",
++		 target_speed, raw_parent_clk, parent_clk, clk_src,
++		 i2c->clk_src_div, i2c->ac_timing.inter_clk_div,
++		 sample_cnt, step_cnt, l_sample_cnt, l_step_cnt,
++		 i2c->timing_reg, i2c->ltiming_reg, i2c->high_speed_reg);
++	dev_info(i2c->dev,
++		 "MTKCLK ac_timing ext=0x%04x htiming=0x%04x ltiming=0x%04x hs=0x%04x sda=0x%04x\n",
++		 i2c->ac_timing.ext, i2c->ac_timing.htiming,
++		 i2c->ac_timing.ltiming, i2c->ac_timing.hs,
++		 i2c->ac_timing.sda_timing);
+ }
+ 
+ static void i2c_dump_register(struct mtk_i2c *i2c)
+@@ -1487,6 +1500,16 @@ static int mtk_i2c_probe(struct platform_device *pdev)
+ 		return ret;
+ 	}
+ 	mtk_i2c_init_hw(i2c);
++	dev_info(i2c->dev,
++		 "MTKCLK probe main_rate=%lu dma_rate=%lu speed_hz=%u clk_src_div=%u readback TIMING=0x%04x LTIMING=0x%04x HS=0x%04x EXT_CONF=0x%04x CLOCK_DIV=0x%04x\n",
++		 clk_get_rate(i2c->clocks[I2C_MT65XX_CLK_MAIN].clk),
++		 clk_get_rate(i2c->clocks[I2C_MT65XX_CLK_DMA].clk),
++		 i2c->speed_hz, i2c->clk_src_div,
++		 mtk_i2c_readw(i2c, OFFSET_TIMING),
++		 mtk_i2c_readw(i2c, OFFSET_LTIMING),
++		 mtk_i2c_readw(i2c, OFFSET_HS),
++		 mtk_i2c_readw(i2c, OFFSET_EXT_CONF),
++		 mtk_i2c_readw(i2c, OFFSET_CLOCK_DIV));
+ 	clk_bulk_disable(I2C_MT65XX_CLK_MAX, i2c->clocks);
+ 
+ 	ret = devm_request_irq(&pdev->dev, irq, mtk_i2c_irq,
