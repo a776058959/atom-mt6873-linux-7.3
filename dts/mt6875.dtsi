@@ -315,7 +315,7 @@
 			clocks = <&imp_iic_wrap_n CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO>,
 				 <&infracfg_ao CLK_INFRA_AO_AP_DMA_CG>;
 			clock-names = "main", "dma";
-			clock-div = <3>;
+			clock-div = <1>;
 			#address-cells = <1>;
 			#size-cells = <0>;
 			status = "disabled";
