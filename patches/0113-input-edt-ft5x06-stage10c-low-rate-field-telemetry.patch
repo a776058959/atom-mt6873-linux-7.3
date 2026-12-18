@@ -1,16 +1,18 @@
 diff --git a/drivers/input/touchscreen/edt-ft5x06.c b/drivers/input/touchscreen/edt-ft5x06.c
-index d6c3d033b..abb28fb27 100644
+index d6c3d033b..033d61ffa 100644
 --- a/drivers/input/touchscreen/edt-ft5x06.c
 +++ b/drivers/input/touchscreen/edt-ft5x06.c
-@@ -16,6 +16,7 @@
+@@ -16,7 +16,9 @@
  
  #include <linux/debugfs.h>
  #include <linux/delay.h>
 +#include <linux/bitops.h>
  #include <linux/gpio/consumer.h>
++#include <linux/hex.h>
  #include <linux/i2c.h>
  #include <linux/interrupt.h>
-@@ -29,8 +30,10 @@
+ #include <linux/input.h>
+@@ -29,8 +31,10 @@
  #include <linux/ratelimit.h>
  #include <linux/regmap.h>
  #include <linux/regulator/consumer.h>
@@ -21,7 +23,7 @@ index d6c3d033b..abb28fb27 100644
  
  #include <linux/unaligned.h>
  
-@@ -76,6 +79,7 @@
+@@ -76,6 +80,7 @@
  
  #define EDT_DEFAULT_NUM_X		1024
  #define EDT_DEFAULT_NUM_Y		1024
@@ -29,7 +31,7 @@ index d6c3d033b..abb28fb27 100644
  
  #define M06_REG_CMD(factory) ((factory) ? 0xf3 : 0xfc)
  #define M06_REG_ADDR(factory, addr) ((factory) ? (addr) & 0x7f : (addr) & 0x3f)
-@@ -105,6 +109,47 @@ struct edt_reg_addr {
+@@ -105,6 +110,47 @@ struct edt_reg_addr {
  	int reg_num_y;
  };
  
@@ -77,7 +79,7 @@ index d6c3d033b..abb28fb27 100644
  struct edt_ft5x06_ts_data {
  	struct i2c_client *client;
  	struct input_dev *input;
-@@ -141,6 +186,7 @@ struct edt_ft5x06_ts_data {
+@@ -141,6 +187,7 @@ struct edt_ft5x06_ts_data {
  
  	char name[EDT_NAME_LEN];
  	char fw_version[EDT_NAME_LEN];
@@ -85,7 +87,7 @@ index d6c3d033b..abb28fb27 100644
  
  	struct edt_reg_addr reg_addr;
  	enum edt_ver version;
-@@ -302,20 +348,55 @@ static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
+@@ -302,20 +349,55 @@ static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
  	u8 rdbuf[63];
  	int i, type, x, y, id;
  	int error;
@@ -141,7 +143,7 @@ index d6c3d033b..abb28fb27 100644
  		/* ignore Reserved events */
  		if (type == TOUCH_EVENT_RESERVED)
  			continue;
-@@ -331,8 +412,17 @@ static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
+@@ -331,8 +413,17 @@ static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
  			swap(x, y);
  
  		id = (buf[2] >> 4) & 0x0f;
@@ -160,7 +162,7 @@ index d6c3d033b..abb28fb27 100644
  
  		input_mt_slot(tsdata->input, id);
  		if (input_mt_report_slot_state(tsdata->input, MT_TOOL_FINGER,
-@@ -343,11 +433,114 @@ static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
+@@ -343,11 +434,114 @@ static irqreturn_t edt_ft5x06_ts_isr(int irq, void *dev_id)
  
  	input_mt_report_pointer_emulation(tsdata->input, true);
  	input_sync(tsdata->input);
@@ -275,7 +277,7 @@ index d6c3d033b..abb28fb27 100644
  struct edt_ft5x06_attribute {
  	struct device_attribute dattr;
  	size_t field_offset;
-@@ -791,6 +984,32 @@ static const struct file_operations debugfs_raw_data_fops = {
+@@ -791,6 +985,32 @@ static const struct file_operations debugfs_raw_data_fops = {
  	.read = edt_ft5x06_debugfs_raw_data_read,
  };
  
@@ -308,7 +310,7 @@ index d6c3d033b..abb28fb27 100644
  static void edt_ft5x06_ts_prepare_debugfs(struct edt_ft5x06_ts_data *tsdata)
  {
  	struct dentry *debug_dir = tsdata->client->debugfs;
-@@ -802,6 +1021,8 @@ static void edt_ft5x06_ts_prepare_debugfs(struct edt_ft5x06_ts_data *tsdata)
+@@ -802,6 +1022,8 @@ static void edt_ft5x06_ts_prepare_debugfs(struct edt_ft5x06_ts_data *tsdata)
  			    debug_dir, tsdata, &debugfs_mode_fops);
  	debugfs_create_file("raw_data", S_IRUSR,
  			    debug_dir, tsdata, &debugfs_raw_data_fops);
@@ -317,7 +319,7 @@ index d6c3d033b..abb28fb27 100644
  }
  
  static void edt_ft5x06_ts_teardown_debugfs(struct edt_ft5x06_ts_data *tsdata)
-@@ -1132,6 +1353,9 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
+@@ -1132,6 +1354,9 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
  		return -ENOMEM;
  	}
  
@@ -327,7 +329,7 @@ index d6c3d033b..abb28fb27 100644
  	tsdata->regmap = regmap_init_i2c(client, &edt_ft5x06_i2c_regmap_config);
  	if (IS_ERR(tsdata->regmap)) {
  		dev_err(&client->dev, "regmap allocation failed\n");
-@@ -1326,6 +1550,7 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
+@@ -1326,6 +1551,7 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
  		return error;
  
  	edt_ft5x06_ts_prepare_debugfs(tsdata);
@@ -335,7 +337,7 @@ index d6c3d033b..abb28fb27 100644
  
  	dev_dbg(&client->dev,
  		"EDT FT5x06 initialized: IRQ %d, WAKE pin %d, Reset pin %d.\n",
-@@ -1340,10 +1565,11 @@ static void edt_ft5x06_ts_remove(struct i2c_client *client)
+@@ -1340,10 +1566,11 @@ static void edt_ft5x06_ts_remove(struct i2c_client *client)
  {
  	struct edt_ft5x06_ts_data *tsdata = i2c_get_clientdata(client);
  
@@ -348,7 +350,7 @@ index d6c3d033b..abb28fb27 100644
  {
  	struct i2c_client *client = to_i2c_client(dev);
  	struct edt_ft5x06_ts_data *tsdata = i2c_get_clientdata(client);
-@@ -1386,7 +1612,7 @@ static int edt_ft5x06_ts_suspend(struct device *dev)
+@@ -1386,7 +1613,7 @@ static int edt_ft5x06_ts_suspend(struct device *dev)
  	return 0;
  }
  
@@ -357,7 +359,7 @@ index d6c3d033b..abb28fb27 100644
  {
  	struct i2c_client *client = to_i2c_client(dev);
  	struct edt_ft5x06_ts_data *tsdata = i2c_get_clientdata(client);
-@@ -1448,6 +1674,38 @@ static int edt_ft5x06_ts_resume(struct device *dev)
+@@ -1448,6 +1675,38 @@ static int edt_ft5x06_ts_resume(struct device *dev)
  	return ret;
  }
  
