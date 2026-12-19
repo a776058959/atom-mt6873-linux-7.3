@@ -1,0 +1,28 @@
+diff --git a/drivers/pmdomain/mediatek/mt6875-pm-domains.h b/drivers/pmdomain/mediatek/mt6875-pm-domains.h
+index 5d51e64..ae5e2c4 100644
+--- a/drivers/pmdomain/mediatek/mt6875-pm-domains.h
++++ b/drivers/pmdomain/mediatek/mt6875-pm-domains.h
+@@ -46,6 +46,23 @@ static const struct scpsys_domain_data scpsys_domain_data_mt6875[] = {
+ 		},
+ 		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
+ 	},
++	[MT6875_POWER_DOMAIN_AUDIO] = {
++		.name = "audio",
++		.sta_mask = BIT(21),
++		.ctl_offs = 0x0354,
++		.pwr_sta_offs = 0x016c,
++		.pwr_sta2nd_offs = 0x0170,
++		.sram_pdn_bits = GENMASK(8, 8),
++		.sram_pdn_ack_bits = GENMASK(12, 12),
++		.bp_cfg = {
++			BUS_PROT_WR(INFRA,
++				    MT8192_TOP_AXI_PROT_EN_2_AUDIO,
++				    MT8192_TOP_AXI_PROT_EN_2_SET,
++				    MT8192_TOP_AXI_PROT_EN_2_CLR,
++				    MT8192_TOP_AXI_PROT_EN_2_STA1),
++		},
++		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
++	},
+ 	[MT6875_POWER_DOMAIN_MFG0] = {
+ 		.name = "mfg0",
+ 		.sta_mask = BIT(2),
