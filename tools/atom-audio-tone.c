@@ -51,42 +51,37 @@ static unsigned int ctrl_count;
 
 static int enumerate_controls(int ctlfd)
 {
-	struct snd_ctl_elem_list *list;
-	unsigned int i, count;
+	struct snd_ctl_elem_list list;
+	struct snd_ctl_elem_id *ids;
+	unsigned int count;
 
-	list = calloc(1, sizeof(*list));
-	if (!list)
-		return -1;
-	list->offset = 0;
-	list->space = 0;
-	if (ioctl(ctlfd, SNDRV_CTL_IOCTL_ELEM_LIST, list) < 0) {
+	memset(&list, 0, sizeof(list));
+	if (ioctl(ctlfd, SNDRV_CTL_IOCTL_ELEM_LIST, &list) < 0) {
 		LOG("ctl_list_count_failed errno=%d", errno);
-		free(list);
 		return -1;
 	}
-	count = list->count;
-	free(list);
-	list = calloc(1, sizeof(*list) + (count ? count : 1) * sizeof(struct snd_ctl_elem_id));
-	if (!list)
+	count = list.count;
+	ids = calloc(count ? count : 1, sizeof(*ids));
+	if (!ids)
 		return -1;
-	list->offset = 0;
-	list->space = count;
-	list->count = count;
-	if (ioctl(ctlfd, SNDRV_CTL_IOCTL_ELEM_LIST, list) < 0) {
-		LOG("ctl_list_failed errno=%d", errno);
-		free(list);
+	memset(&list, 0, sizeof(list));
+	list.offset = 0;
+	list.space = count;
+	/* uapi ABI: pids points to a userspace array filled by the kernel. */
+	list.pids = ids;
+	if (ioctl(ctlfd, SNDRV_CTL_IOCTL_ELEM_LIST, &list) < 0) {
+		LOG("ctl_list_failed count=%u errno=%d", count, errno);
+		free(ids);
 		return -1;
 	}
-	ctrl_count = list->used;
+	ctrl_count = list.used;
 	ctrl_ids = calloc(ctrl_count ? ctrl_count : 1, sizeof(*ctrl_ids));
 	if (!ctrl_ids) {
-		free(list);
+		free(ids);
 		return -1;
 	}
-	/* The kernel returns the ID array in the memory following the header. */
-	for (i = 0; i < ctrl_count; i++)
-		ctrl_ids[i] = ((struct snd_ctl_elem_id *)(list + 1))[i];
-	free(list);
+	memcpy(ctrl_ids, ids, ctrl_count * sizeof(*ctrl_ids));
+	free(ids);
 	LOG("ctl_count=%u", ctrl_count);
 	return 0;
 }
@@ -165,6 +160,53 @@ static int set_control(int ctlfd, const char *name, int value)
 			return -1;
 		}
 		LOG("ctl_set name=\"%s\" value=%d numid=%u", name, value, info.id.numid);
+		return 0;
+	}
+	LOG("ctl_missing name=\"%s\"", name);
+	return -1;
+}
+
+static int set_volume_percent(int ctlfd, const char *name, int percent)
+{
+	unsigned int i;
+
+	for (i = 0; i < ctrl_count; i++) {
+		struct snd_ctl_elem_info info;
+		struct snd_ctl_elem_value val;
+		long max, target;
+		unsigned int k, n;
+
+		if (strcmp((const char *)ctrl_ids[i].name, name) != 0)
+			continue;
+		memset(&info, 0, sizeof(info));
+		info.id = ctrl_ids[i];
+		if (ioctl(ctlfd, SNDRV_CTL_IOCTL_ELEM_INFO, &info) < 0) {
+			LOG("ctl_info_failed name=\"%s\" errno=%d", name, errno);
+			return -1;
+		}
+		if (info.type != SNDRV_CTL_ELEM_TYPE_INTEGER) {
+			LOG("ctl_volume_type_unsupported name=\"%s\" type=%u", name, info.type);
+			return -1;
+		}
+		max = info.value.integer.max;
+		target = max * percent / 100;
+		if (target < 1)
+			target = 1;
+		if (target > max)
+			target = max;
+		n = info.count;
+		if (n > 128)
+			n = 128;
+		memset(&val, 0, sizeof(val));
+		val.id = ctrl_ids[i];
+		for (k = 0; k < n; k++)
+			val.value.integer.value[k] = target;
+		if (ioctl(ctlfd, SNDRV_CTL_IOCTL_ELEM_WRITE, &val) < 0) {
+			LOG("ctl_write_failed name=\"%s\" errno=%d", name, errno);
+			return -1;
+		}
+		LOG("ctl_set name=\"%s\" value=%ld max=%ld count=%u percent=%d numid=%u",
+		    name, target, max, info.count, percent, info.id.numid);
 		return 0;
 	}
 	LOG("ctl_missing name=\"%s\"", name);
@@ -332,20 +374,30 @@ int main(void)
 		return 2;
 	}
 	LOG("control_card=%u", card);
-	if (enumerate_controls(ctlfd) == 0) {
-		dump_controls(ctlfd);
-		if (set_control(ctlfd, "Headphone Jack Switch", 1) < 0)
-			set_control(ctlfd, "Headphone Jack", 1);
-		set_control(ctlfd, "Earpiece Switch", 0);
-	}
+	if (enumerate_controls(ctlfd) < 0)
+		return 2;
+	dump_controls(ctlfd);
+	if (set_control(ctlfd, "Headphone Jack Switch", 1) < 0)
+		set_control(ctlfd, "Headphone Jack", 1);
+	set_control(ctlfd, "Earpiece Switch", 1);
+	set_volume_percent(ctlfd, "Headset Volume", 75);
+	set_volume_percent(ctlfd, "Handset Volume", 75);
 	for (dev = 0; dev < 16; dev++) {
+		int open_err;
+
 		snprintf(path, sizeof(path), "/dev/snd/pcmC%uD%up", card, dev);
 		pcmfd = open(path, O_RDWR);
-		if (pcmfd < 0)
+		if (pcmfd < 0) {
+			open_err = errno;
+			if (dev < 4)
+				LOG("pcm_open_failed device=%u errno=%d", dev, open_err);
 			continue;
+		}
 		memset(&info, 0, sizeof(info));
 		if (ioctl(pcmfd, SNDRV_PCM_IOCTL_INFO, &info) == 0)
 			LOG("pcm_open device=%u name=\"%s\" subname=\"%s\"", dev, info.id, info.subname);
+		else
+			LOG("pcm_info_failed device=%u errno=%d", dev, errno);
 		if (setup_hw_params(pcmfd, &period_size, &buffer_size) == 0)
 			break;
 		LOG("pcm_try_next device=%u", dev);
