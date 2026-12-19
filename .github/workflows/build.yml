@@ -55,6 +55,9 @@ jobs:
             echo '[FATAL] compiler warning or error found'
             exit 1
           fi
+      - name: Build static ALSA tone probe
+        run: |
+          aarch64-linux-gnu-gcc -static -O2 -Wall -Werror -o atom-audio-tone tools/atom-audio-tone.c -lm
       - uses: actions/upload-artifact@v4
         if: success()
         with:
@@ -62,6 +65,7 @@ jobs:
           path: |
             linux/arch/arm64/boot/Image.gz
             linux/arch/arm64/boot/dts/mediatek/mt6875-atom-usb.dtb
+            atom-audio-tone
       - uses: actions/upload-artifact@v4
         if: always()
         with:
