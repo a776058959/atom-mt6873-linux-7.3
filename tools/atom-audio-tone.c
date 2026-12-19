@@ -139,27 +139,52 @@ static int set_control(int ctlfd, const char *name, int value)
 	for (i = 0; i < ctrl_count; i++) {
 		struct snd_ctl_elem_info info;
 		struct snd_ctl_elem_value val;
+		unsigned int k, n;
 
 		if (strcmp((const char *)ctrl_ids[i].name, name) != 0)
 			continue;
 		memset(&info, 0, sizeof(info));
 		info.id = ctrl_ids[i];
-		if (ioctl(ctlfd, SNDRV_CTL_IOCTL_ELEM_INFO, &info) < 0)
-			continue;
+		if (ioctl(ctlfd, SNDRV_CTL_IOCTL_ELEM_INFO, &info) < 0) {
+			LOG("ctl_info_failed name=\"%s\" errno=%d", name, errno);
+			return -1;
+		}
 		memset(&val, 0, sizeof(val));
 		val.id = ctrl_ids[i];
 		if (info.type == SNDRV_CTL_ELEM_TYPE_INTEGER) {
-			val.value.integer.value[0] = value;
-			if (info.count > 1)
-				val.value.integer.value[1] = value;
+			n = info.count;
+			if (n > 128)
+				n = 128;
+			for (k = 0; k < n; k++)
+				val.value.integer.value[k] = value;
+		} else if (info.type == SNDRV_CTL_ELEM_TYPE_ENUMERATED) {
+			if (value < 0 || info.value.enumerated.items == 0 ||
+			    (unsigned int)value >= info.value.enumerated.items) {
+				LOG("ctl_enum_out_of_range name=\"%s\" value=%d items=%u",
+				    name, value, info.value.enumerated.items);
+				return -1;
+			}
+			n = info.count;
+			if (n > 128)
+				n = 128;
+			for (k = 0; k < n; k++)
+				val.value.enumerated.item[k] = value;
+		} else if (info.type == SNDRV_CTL_ELEM_TYPE_BOOLEAN) {
+			n = info.count;
+			if (n > 128)
+				n = 128;
+			for (k = 0; k < n; k++)
+				val.value.integer.value[k] = value ? 1 : 0;
 		} else {
-			val.value.integer.value[0] = value ? 1 : 0;
-		}
-		if (ioctl(ctlfd, SNDRV_CTL_IOCTL_ELEM_WRITE, &val) < 0) {
-			LOG("ctl_write_failed name=%s errno=%d", name, errno);
+			LOG("ctl_type_unsupported name=\"%s\" type=%u", name, info.type);
 			return -1;
 		}
-		LOG("ctl_set name=\"%s\" value=%d numid=%u", name, value, info.id.numid);
+		if (ioctl(ctlfd, SNDRV_CTL_IOCTL_ELEM_WRITE, &val) < 0) {
+			LOG("ctl_write_failed name=\"%s\" value=%d type=%u errno=%d",
+			    name, value, info.type, errno);
+			return -1;
+		}
+		LOG("ctl_set name=\"%s\" value=%d type=%u numid=%u", name, value, info.type, info.id.numid);
 		return 0;
 	}
 	LOG("ctl_missing name=\"%s\"", name);
@@ -295,63 +320,76 @@ static int write_chunk(int pcmfd, int16_t *buf, unsigned int frames)
 
 static int play_tone(int pcmfd, unsigned int period_size)
 {
-	const unsigned int rate = 48000, freq = 1000, chunks_per_sec = 8;
-	const unsigned int bursts = 3, gap_chunks = 6;
-	unsigned int frames_per_chunk = rate / chunks_per_sec;
-	int16_t *buf, *zero;
-	unsigned int burst, c, i, written = 0;
-	double phase = 0.0, step = 2.0 * 3.14159265358979323846 * freq / rate;
+	const unsigned int rate = 48000, cycles = 4;
+	const unsigned int cycle_frames = 3 * rate;      /* 2 s ring + 1 s silence */
+	const unsigned int on_frames = 2 * rate;
+	const unsigned int segment_frames = rate / 4;    /* 0.25 s per frequency */
+	const unsigned long long total_frames = (unsigned long long)cycles * cycle_frames;
+	unsigned int frames_per_chunk = period_size;
+	int16_t *buf;
+	unsigned long long written = 0, next_mark = 0;
+	unsigned int chunk, j, cycle = 1, last_seg = 0xffffffffU;
+	double phase = 0.0, step = 0.0, two_pi = 2.0 * 3.14159265358979323846;
 	int ret;
 
-	if (frames_per_chunk > period_size)
-		frames_per_chunk = period_size;
+	if (!frames_per_chunk || frames_per_chunk > 8192)
+		frames_per_chunk = 4096;
 	buf = malloc(frames_per_chunk * 2 * sizeof(int16_t));
-	zero = calloc(frames_per_chunk * 2, sizeof(int16_t));
-	if (!buf || !zero) {
-		free(buf);
-		free(zero);
+	if (!buf)
 		return -1;
-	}
 	ret = ioctl(pcmfd, SNDRV_PCM_IOCTL_PREPARE);
 	if (ret < 0) {
 		LOG("pcm_prepare_failed errno=%d", errno);
 		free(buf);
-		free(zero);
 		return -1;
 	}
-	LOG("pcm_playing bursts=%u chunk_frames=%u tone_chunks=%u gap_chunks=%u", bursts, frames_per_chunk, chunks_per_sec, gap_chunks);
-	for (burst = 1; burst <= bursts; burst++) {
-		LOG("pcm_burst_start burst=%u", burst);
-		for (c = 0; c < chunks_per_sec; c++) {
-			for (i = 0; i < frames_per_chunk; i++) {
-				int16_t s = (int16_t)(8192.0 * sin(phase));
-				phase += step;
-				buf[2 * i] = s;
-				buf[2 * i + 1] = s;
-			}
-			if (write_chunk(pcmfd, buf, frames_per_chunk) < 0) {
-				free(buf);
-				free(zero);
-				return -1;
-			}
-			written += frames_per_chunk;
+	LOG("pcm_ring_start cycles=%u total_frames=%llu cycle_frames=%u on_frames=%u chunk_frames=%u amp=9000",
+	    cycles, total_frames, cycle_frames, on_frames, frames_per_chunk);
+	while (written < total_frames) {
+		if (written >= next_mark) {
+			LOG("ring_cycle_start cycle=%u", cycle);
+			next_mark += cycle_frames;
 		}
-		LOG("pcm_burst_done burst=%u written_frames=%u", burst, written);
-		if (burst < bursts) {
-			for (c = 0; c < gap_chunks; c++) {
-				if (write_chunk(pcmfd, zero, frames_per_chunk) < 0) {
-					free(buf);
-					free(zero);
-					return -1;
-				}
+		chunk = frames_per_chunk;
+		if (written + chunk > total_frames)
+			chunk = (unsigned int)(total_frames - written);
+		for (j = 0; j < chunk; j++) {
+			unsigned int pos = (unsigned int)((written + j) % cycle_frames);
+			int16_t v = 0;
+
+			if (pos == 0) {
+				phase = 0.0;
+				last_seg = 0xffffffffU;
 			}
+			if (pos < on_frames) {
+				unsigned int seg = pos / segment_frames;
+				if (seg != last_seg) {
+					double freq = (seg & 1U) ? 1100.0 : 880.0;
+					step = two_pi * freq / (double)rate;
+					last_seg = seg;
+				}
+				v = (int16_t)(9000.0 * sin(phase));
+				phase += step;
+				if (phase >= two_pi)
+					phase -= two_pi;
+			}
+			buf[2 * j] = v;
+			buf[2 * j + 1] = v;
+		}
+		if (write_chunk(pcmfd, buf, chunk) < 0) {
+			free(buf);
+			return -1;
+		}
+		written += chunk;
+		if (written >= next_mark) {
+			LOG("ring_cycle_done cycle=%u written_frames=%llu", cycle, written);
+			cycle++;
 		}
 	}
 	ret = ioctl(pcmfd, SNDRV_PCM_IOCTL_DRAIN);
 	LOG("pcm_drain ret=%d errno=%d", ret, ret < 0 ? errno : 0);
 	ioctl(pcmfd, SNDRV_PCM_IOCTL_DROP);
 	free(buf);
-	free(zero);
 	return ret < 0 ? -1 : 0;
 }
 
@@ -380,6 +418,13 @@ int main(void)
 	if (set_control(ctlfd, "Headphone Jack Switch", 1) < 0)
 		set_control(ctlfd, "Headphone Jack", 1);
 	set_control(ctlfd, "Earpiece Switch", 1);
+	/* AFE DL1 -> ADDA playback matrix switches (see mt6875-dai-adda.c routes). */
+	set_control(ctlfd, "ADDA_DL_CH1 DL1_CH1", 1);
+	set_control(ctlfd, "ADDA_DL_CH2 DL1_CH2", 1);
+	/* Codec DAC input and output muxes (see mt6359.c mux maps). */
+	set_control(ctlfd, "DAC In Mux", 0);   /* Normal Path */
+	set_control(ctlfd, "HP Mux", 2);       /* Audio Playback */
+	set_control(ctlfd, "RCV Mux", 2);      /* Voice Playback */
 	set_volume_percent(ctlfd, "Headset Volume", 75);
 	set_volume_percent(ctlfd, "Handset Volume", 75);
 	for (dev = 0; dev < 16; dev++) {
