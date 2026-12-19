@@ -1,0 +1,20 @@
+--- a/sound/soc/mediatek/mt6875/mt6875-afe-pcm.c
++++ b/sound/soc/mediatek/mt6875/mt6875-afe-pcm.c
+@@ -2055,6 +2055,7 @@
+ 	unsigned int value;
+ 	int ret;
+ 
++	dev_info(afe->dev, "MT6875DIAG mt6875_afe_runtime_suspend enter\n");
+ 	if (!afe->regmap || afe_priv->pm_runtime_bypass_reg_ctl)
+ 		goto skip_regmap;
+ 
+@@ -2095,7 +2096,9 @@
+ 	struct mt6875_afe_private *afe_priv = afe->platform_priv;
+ 	int ret;
+ 
++	dev_info(afe->dev, "MT6875DIAG mt6875_afe_runtime_resume enter\n");
+ 	ret = mt6875_afe_enable_clock(afe);
++	dev_info(afe->dev, "MT6875DIAG mt6875_afe_runtime_resume enable_clock ret=%d\n", ret);
+ 	if (ret)
+ 		return ret;
+ 
