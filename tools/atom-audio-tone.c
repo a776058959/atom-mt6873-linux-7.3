@@ -8,6 +8,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -18,6 +19,18 @@
 #include <sound/asound.h>
 
 #define LOG(fmt, ...) do { printf("ATOM_AUDIO_TEST " fmt "\n", ##__VA_ARGS__); fflush(stdout); } while (0)
+
+static void params_any(struct snd_pcm_hw_params *hw)
+{
+	unsigned int i;
+
+	/* alsa-lib snd_pcm_hw_params_any(): empty masks/intervals are rejected by refine. */
+	memset(hw, 0, sizeof(*hw));
+	for (i = 0; i < sizeof(hw->masks) / sizeof(hw->masks[0]); i++)
+		memset(&hw->masks[i], 0xff, sizeof(hw->masks[i]));
+	for (i = 0; i < sizeof(hw->intervals) / sizeof(hw->intervals[0]); i++)
+		hw->intervals[i].max = UINT_MAX;
+}
 
 static int set_mask_single(struct snd_mask *m, unsigned int bit)
 {
@@ -243,12 +256,7 @@ static int setup_hw_params(int pcmfd, unsigned int *period_size, unsigned int *b
 	struct snd_pcm_hw_params hw;
 	int ret;
 
-	memset(&hw, 0, sizeof(hw));
-	ret = ioctl(pcmfd, SNDRV_PCM_IOCTL_HW_REFINE, &hw);
-	if (ret < 0) {
-		LOG("pcm_hw_refine_failed errno=%d", errno);
-		return -1;
-	}
+	params_any(&hw);
 	set_mask_single(&hw.masks[SNDRV_PCM_HW_PARAM_ACCESS - SNDRV_PCM_HW_PARAM_FIRST_MASK],
 			SNDRV_PCM_ACCESS_RW_INTERLEAVED);
 	set_mask_single(&hw.masks[SNDRV_PCM_HW_PARAM_FORMAT - SNDRV_PCM_HW_PARAM_FIRST_MASK],
