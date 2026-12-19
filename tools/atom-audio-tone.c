@@ -104,13 +104,13 @@ static void dump_controls(int ctlfd)
 		memset(&info, 0, sizeof(info));
 		info.id = ctrl_ids[i];
 		if (ioctl(ctlfd, SNDRV_CTL_IOCTL_ELEM_INFO, &info) < 0) {
-			LOG("ctl_info_failed name=%s errno=%d", ctrl_ids[i].name, errno);
+			LOG("ctl_info_failed name=%s errno=%d", (const char *)ctrl_ids[i].name, errno);
 			continue;
 		}
 		memset(&val, 0, sizeof(val));
 		val.id = ctrl_ids[i];
 		if (ioctl(ctlfd, SNDRV_CTL_IOCTL_ELEM_READ, &val) < 0) {
-			LOG("ctl_read_failed name=%s errno=%d", ctrl_ids[i].name, errno);
+			LOG("ctl_read_failed name=%s errno=%d", (const char *)ctrl_ids[i].name, errno);
 			continue;
 		}
 		switch (info.type) {
@@ -132,7 +132,7 @@ static void dump_controls(int ctlfd)
 			typ = "other"; break;
 		}
 		LOG("ctl numid=%u iface=%u name=\"%s\" index=%u type=%s val=%ld max=%ld count=%u",
-		    info.id.numid, info.id.iface, info.id.name, info.id.index, typ, v, vmax,
+		    info.id.numid, info.id.iface, (const char *)info.id.name, info.id.index, typ, v, vmax,
 		    info.count);
 	}
 }
@@ -145,7 +145,7 @@ static int set_control(int ctlfd, const char *name, int value)
 		struct snd_ctl_elem_info info;
 		struct snd_ctl_elem_value val;
 
-		if (strcmp(ctrl_ids[i].name, name) != 0)
+		if (strcmp((const char *)ctrl_ids[i].name, name) != 0)
 			continue;
 		memset(&info, 0, sizeof(info));
 		info.id = ctrl_ids[i];
