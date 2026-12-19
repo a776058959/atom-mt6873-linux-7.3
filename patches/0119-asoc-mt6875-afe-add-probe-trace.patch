@@ -1,0 +1,44 @@
+--- a/sound/soc/mediatek/mt6875/mt6875-afe-pcm.c
++++ b/sound/soc/mediatek/mt6875/mt6875-afe-pcm.c
+@@ -2173,6 +2173,7 @@
+ 	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(34));
+ 	if (ret)
+ 		return ret;
++	dev_info(dev, "probe start: dma mask ok\n");
+ 
+ 	afe = devm_kzalloc(dev, sizeof(*afe), GFP_KERNEL);
+ 	if (!afe)
+@@ -2203,6 +2204,7 @@
+ 		dev_err(dev, "init clock error\n");
+ 		return ret;
+ 	}
++	dev_info(dev, "clocks acquired\n");
+ 
+ 	ret = devm_pm_runtime_enable(dev);
+ 	if (ret)
+@@ -2220,7 +2222,9 @@
+ 
+ 	/* enable clock for regcache get default value from hw */
+ 	afe_priv->pm_runtime_bypass_reg_ctl = true;
++	dev_info(dev, "runtime resume for regcache init\n");
+ 	ret = pm_runtime_resume_and_get(dev);
++	dev_info(dev, "runtime resume ret=%d\n", ret);
+ 	if (ret) {
+ 		afe_priv->pm_runtime_bypass_reg_ctl = false;
+ 		return dev_err_probe(dev, ret, "failed to resume device\n");
+@@ -2297,6 +2301,7 @@
+ 	afe->runtime_suspend = mt6875_afe_runtime_suspend;
+ 
+ 	/* register platform */
++	dev_info(dev, "registering ASoC component\n");
+ 	ret = devm_snd_soc_register_component(dev,
+ 					      &mtk_afe_pcm_platform,
+ 					      afe->dai_drivers,
+@@ -2304,6 +2309,7 @@
+ 	if (ret)
+ 		return dev_err_probe(dev, ret, "Couldn't register AFE component\n");
+ 
++	dev_info(dev, "probe complete\n");
+ 	return 0;
+ }
+ 

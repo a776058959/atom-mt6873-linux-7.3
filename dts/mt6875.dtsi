@@ -336,6 +336,16 @@
 					mediatek,infracfg = <&infracfg_ao>;
 					#power-domain-cells = <0>;
 				};
+
+				/*
+				 * MT6875 AUDIO domain (index 18). scpsys only registers child
+				 * nodes that exist here; the AFE consumer requests id 18.
+				 */
+				atom_audio_power: power-domain@18 {
+					reg = <18>;
+					mediatek,infracfg = <&infracfg_ao>;
+					#power-domain-cells = <0>;
+				};
 			};
 		};
 

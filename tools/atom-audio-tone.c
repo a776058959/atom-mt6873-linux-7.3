@@ -227,62 +227,89 @@ static int setup_sw_params(int pcmfd, unsigned int period_size, unsigned int buf
 	return ioctl(pcmfd, SNDRV_PCM_IOCTL_SW_PARAMS, &sw);
 }
 
+static int write_chunk(int pcmfd, int16_t *buf, unsigned int frames)
+{
+	struct snd_xferi xfer;
+	unsigned int done = 0;
+	int ret;
+
+	while (done < frames) {
+		memset(&xfer, 0, sizeof(xfer));
+		xfer.buf = buf + done * 2;
+		xfer.frames = frames - done;
+		ret = ioctl(pcmfd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &xfer);
+		if (ret < 0) {
+			LOG("pcm_write_failed errno=%d", errno);
+			return -1;
+		}
+		if (!xfer.result) {
+			LOG("pcm_write_zero");
+			return -1;
+		}
+		done += xfer.result;
+	}
+	return 0;
+}
+
 static int play_tone(int pcmfd, unsigned int period_size)
 {
-	const unsigned int rate = 48000, freq = 1000, seconds = 2;
-	const unsigned int chunks_per_sec = 8;
+	const unsigned int rate = 48000, freq = 1000, chunks_per_sec = 8;
+	const unsigned int bursts = 3, gap_chunks = 6;
 	unsigned int frames_per_chunk = rate / chunks_per_sec;
-	int16_t *buf;
-	unsigned int c, i, n, done = 0;
-	const unsigned int total_chunks = seconds * chunks_per_sec;
+	int16_t *buf, *zero;
+	unsigned int burst, c, i, written = 0;
 	double phase = 0.0, step = 2.0 * 3.14159265358979323846 * freq / rate;
 	int ret;
 
 	if (frames_per_chunk > period_size)
 		frames_per_chunk = period_size;
 	buf = malloc(frames_per_chunk * 2 * sizeof(int16_t));
-	if (!buf)
+	zero = calloc(frames_per_chunk * 2, sizeof(int16_t));
+	if (!buf || !zero) {
+		free(buf);
+		free(zero);
 		return -1;
+	}
 	ret = ioctl(pcmfd, SNDRV_PCM_IOCTL_PREPARE);
 	if (ret < 0) {
 		LOG("pcm_prepare_failed errno=%d", errno);
 		free(buf);
+		free(zero);
 		return -1;
 	}
-	LOG("pcm_playing frames=%u total_frames=%u", frames_per_chunk, total_chunks * frames_per_chunk);
-	for (c = 0; c < total_chunks; c++) {
-		struct snd_xferi xfer;
-
-		for (i = 0; i < frames_per_chunk; i++) {
-			int16_t s = (int16_t)(8192.0 * sin(phase));
-			phase += step;
-			buf[2 * i] = s;
-			buf[2 * i + 1] = s;
-		}
-		n = frames_per_chunk;
-		while (n) {
-			memset(&xfer, 0, sizeof(xfer));
-			xfer.buf = buf + (frames_per_chunk - n) * 2;
-			xfer.frames = n;
-			ret = ioctl(pcmfd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &xfer);
-			if (ret < 0) {
-				LOG("pcm_write_failed chunk=%u errno=%d", c, errno);
+	LOG("pcm_playing bursts=%u chunk_frames=%u tone_chunks=%u gap_chunks=%u", bursts, frames_per_chunk, chunks_per_sec, gap_chunks);
+	for (burst = 1; burst <= bursts; burst++) {
+		LOG("pcm_burst_start burst=%u", burst);
+		for (c = 0; c < chunks_per_sec; c++) {
+			for (i = 0; i < frames_per_chunk; i++) {
+				int16_t s = (int16_t)(8192.0 * sin(phase));
+				phase += step;
+				buf[2 * i] = s;
+				buf[2 * i + 1] = s;
+			}
+			if (write_chunk(pcmfd, buf, frames_per_chunk) < 0) {
 				free(buf);
+				free(zero);
 				return -1;
 			}
-			if (!xfer.result) {
-				LOG("pcm_write_zero chunk=%u", c);
-				break;
+			written += frames_per_chunk;
+		}
+		LOG("pcm_burst_done burst=%u written_frames=%u", burst, written);
+		if (burst < bursts) {
+			for (c = 0; c < gap_chunks; c++) {
+				if (write_chunk(pcmfd, zero, frames_per_chunk) < 0) {
+					free(buf);
+					free(zero);
+					return -1;
+				}
 			}
-			n -= xfer.result;
-			done += xfer.result;
 		}
 	}
-	LOG("pcm_written frames=%u", done);
 	ret = ioctl(pcmfd, SNDRV_PCM_IOCTL_DRAIN);
 	LOG("pcm_drain ret=%d errno=%d", ret, ret < 0 ? errno : 0);
 	ioctl(pcmfd, SNDRV_PCM_IOCTL_DROP);
 	free(buf);
+	free(zero);
 	return ret < 0 ? -1 : 0;
 }
 
