@@ -155,6 +155,50 @@
 			bias-disable;
 		};
 	};
+
+	/* AFE <-> MT6359 MTKAIF pins (vendor-base.dts aud_* pinmux values). */
+	atom_aud_clk_mosi_off: aud-clk-mosi-off {
+		pins-clk {
+			pinmux = <(214 << 8) (215 << 8)>;
+			input-enable;
+			bias-pull-down;
+		};
+	};
+	atom_aud_clk_mosi_on: aud-clk-mosi-on {
+		pins-clk {
+			pinmux = <((214 << 8) | 1) ((215 << 8) | 1)>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+	};
+	atom_aud_dat_mosi_off: aud-dat-mosi-off {
+		pins-dat {
+			pinmux = <(216 << 8) (217 << 8)>;
+			input-enable;
+			bias-pull-down;
+		};
+	};
+	atom_aud_dat_mosi_on: aud-dat-mosi-on {
+		pins-dat {
+			pinmux = <((216 << 8) | 1) ((217 << 8) | 1)>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+	};
+	atom_aud_dat_miso_off: aud-dat-miso-off {
+		pins-dat {
+			pinmux = <(218 << 8) (219 << 8)>;
+			input-enable;
+			bias-pull-down;
+		};
+	};
+	atom_aud_dat_miso_on: aud-dat-miso-on {
+		pins-dat {
+			pinmux = <((218 << 8) | 1) ((219 << 8) | 1)>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+	};
 };
 
 &atom_i2c0 {
@@ -427,4 +471,16 @@
 		model = "mt6875-mt6359";
 		status = "okay";
 	};
+};
+
+&afe {
+	pinctrl-names = "aud_clk_mosi_off", "aud_clk_mosi_on",
+			"aud_dat_mosi_off", "aud_dat_mosi_on",
+			"aud_dat_miso_off", "aud_dat_miso_on";
+	pinctrl-0 = <&atom_aud_clk_mosi_off>;
+	pinctrl-1 = <&atom_aud_clk_mosi_on>;
+	pinctrl-2 = <&atom_aud_dat_mosi_off>;
+	pinctrl-3 = <&atom_aud_dat_mosi_on>;
+	pinctrl-4 = <&atom_aud_dat_miso_off>;
+	pinctrl-5 = <&atom_aud_dat_miso_on>;
 };
