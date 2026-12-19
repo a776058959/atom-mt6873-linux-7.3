@@ -1,0 +1,394 @@
+diff --git a/drivers/clk/mediatek/Makefile b/drivers/clk/mediatek/Makefile
+index caea81f30..497eb31ff 100644
+--- a/drivers/clk/mediatek/Makefile
++++ b/drivers/clk/mediatek/Makefile
+@@ -35,6 +35,7 @@ obj-$(CONFIG_COMMON_CLK_MT6797_MMSYS) += clk-mt6797-mm.o
+ obj-$(CONFIG_COMMON_CLK_MT6797_VDECSYS) += clk-mt6797-vdec.o
+ obj-$(CONFIG_COMMON_CLK_MT6797_VENCSYS) += clk-mt6797-venc.o
+ obj-$(CONFIG_COMMON_CLK_MT6873) += clk-mt6873-apmixedsys.o
++obj-$(CONFIG_COMMON_CLK_MT6873) += clk-mt6875-aud.o
+ obj-$(CONFIG_COMMON_CLK_MT6873) += clk-mt6875-mfg.o clk-mt6873-mm.o \
+ 				  clk-mt6873.o
+ obj-$(CONFIG_COMMON_CLK_MT2701) += clk-mt2701.o
+diff --git a/drivers/clk/mediatek/clk-mt6873-apmixedsys.c b/drivers/clk/mediatek/clk-mt6873-apmixedsys.c
+index a5db3b951..8da4db2f9 100644
+--- a/drivers/clk/mediatek/clk-mt6873-apmixedsys.c
++++ b/drivers/clk/mediatek/clk-mt6873-apmixedsys.c
+@@ -130,6 +130,39 @@ static const struct mtk_pll_data mt6873_plls[] = {
+ 		.pcw_chg_reg = 0,
+ 		.en_reg = 0,
+ 	},
++	/* MT6875 audio bring-up: APLL1/APLL2 (vendor clk-mt6873.c PLL rows). */
++	{
++		.id = CLK_APMIXED_APLL1,
++		.name = "apll1",
++		.reg = 0x318,
++		.pwr_reg = 0x328,
++		.en_mask = BIT(0),
++		.flags = 0,
++		.fmin = 26000000,
++		.fmax = MT6873_PLL_FMAX,
++		.pcwbits = 32,
++		.pcwibits = MT6873_INTEGER_BITS,
++		.pd_reg = 0x31c,
++		.pd_shift = 24,
++		.pcw_reg = 0x320,
++		.pcw_shift = 0,
++	},
++	{
++		.id = CLK_APMIXED_APLL2,
++		.name = "apll2",
++		.reg = 0x32c,
++		.pwr_reg = 0x33c,
++		.en_mask = BIT(0),
++		.flags = 0,
++		.fmin = 26000000,
++		.fmax = MT6873_PLL_FMAX,
++		.pcwbits = 32,
++		.pcwibits = MT6873_INTEGER_BITS,
++		.pd_reg = 0x330,
++		.pd_shift = 24,
++		.pcw_reg = 0x334,
++		.pcw_shift = 0,
++	},
+ };
+ 
+ static bool clk_mt6873_apmixed_root_is_supported(void)
+diff --git a/drivers/clk/mediatek/clk-mt6873.c b/drivers/clk/mediatek/clk-mt6873.c
+index dff3d6e30..5b3b431d6 100644
+--- a/drivers/clk/mediatek/clk-mt6873.c
++++ b/drivers/clk/mediatek/clk-mt6873.c
+@@ -73,6 +73,21 @@ static const struct mtk_fixed_factor top_divs[] = {
+ 	FACTOR(CLK_TOP_OSC_D10, "osc_d10", "ulposc", 1, 10),
+ 	FACTOR(CLK_TOP_OSC_D16, "osc_d16", "ulposc", 1, 16),
+ 	FACTOR(CLK_TOP_OSC_D20, "osc_d20", "ulposc", 1, 20),
++
++	/* MT6875 audio bring-up: APLL factors and parent dividers (vendor clk-mt6873.c). */
++	FACTOR(CLK_TOP_APLL1, "apll1_ck", "apll1", 1, 1),
++	FACTOR(CLK_TOP_APLL1_D2, "apll1_d2", "apll1", 1, 2),
++	FACTOR(CLK_TOP_APLL1_D4, "apll1_d4", "apll1", 1, 4),
++	FACTOR(CLK_TOP_APLL1_D8, "apll1_d8", "apll1", 1, 8),
++	FACTOR(CLK_TOP_APLL2, "apll2_ck", "apll2", 1, 1),
++	FACTOR(CLK_TOP_APLL2_D2, "apll2_d2", "apll2", 1, 2),
++	FACTOR(CLK_TOP_APLL2_D4, "apll2_d4", "apll2", 1, 4),
++	FACTOR(CLK_TOP_APLL2_D8, "apll2_d8", "apll2", 1, 8),
++	FACTOR(CLK_TOP_MAINPLL_D5_D8, "mainpll_d5_d8", "mainpll", 1, 40),
++	FACTOR(CLK_TOP_MAINPLL_D7_D8, "mainpll_d7_d8", "mainpll", 1, 56),
++	FACTOR(CLK_TOP_MAINPLL_D4_D16, "mainpll_d4_d16", "mainpll", 1, 64),
++	FACTOR(CLK_TOP_MAINPLL_D7_D4, "mainpll_d7_d4", "mainpll", 1, 28),
++	FACTOR(CLK_TOP_UNIVPLL_D7, "univpll_d7", "univpll", 1, 7),
+ };
+ 
+ static const char * const axi_parents[] = {
+@@ -163,6 +178,51 @@ static const char * const mfg_pll_parents[] = {
+ 	"mfgpll_ck",
+ };
+ 
++
++static const char * const audio_parents[] = {
++	"clk26m",
++	"mainpll_d5_d8",
++	"mainpll_d7_d8",
++	"mainpll_d4_d16",
++};
++
++static const char * const aud_intbus_parents[] = {
++	"clk26m",
++	"mainpll_d4_d4",
++	"mainpll_d7_d4",
++};
++
++static const char * const aud_engen1_parents[] = {
++	"clk26m",
++	"apll1_d2",
++	"apll1_d4",
++	"apll1_d8",
++};
++
++static const char * const aud_engen2_parents[] = {
++	"clk26m",
++	"apll2_d2",
++	"apll2_d4",
++	"apll2_d8",
++};
++
++static const char * const aud_1_parents[] = {
++	"clk26m",
++	"apll1_ck",
++};
++
++static const char * const aud_2_parents[] = {
++	"clk26m",
++	"apll2_ck",
++};
++
++static const char * const audio_h_parents[] = {
++	"clk26m",
++	"univpll_d7",
++	"apll1_ck",
++	"apll2_ck",
++};
++
+ static const struct mtk_mux top_muxes[] = {
+ 	MUX_CLR_SET_UPD(CLK_TOP_MUX_AXI, "axi_sel", axi_parents,
+ 			0x10, 0x14, 0x18, 0, 3, -1, -1),
+@@ -193,6 +253,22 @@ static const struct mtk_mux top_muxes[] = {
+ 	MUX_CLR_SET_UPD(CLK_TOP_MUX_SPMI_MST, "spmi_mst_sel",
+ 			spmi_mst_parents, 0x100, 0x104, 0x108, 8, 3,
+ 			0x008, 30),
++
++	/* MT6875 audio top muxes. Register/field values from vendor clk-mt6873.c. */
++	MUX_CLR_SET_UPD(CLK_TOP_AUDIO_SEL, "audio_sel", audio_parents,
++			0x80, 0x84, 0x88, 24, 2, 0x008, 0),
++	MUX_CLR_SET_UPD(CLK_TOP_AUD_INTBUS_SEL, "aud_intbus_sel",
++			aud_intbus_parents, 0x90, 0x94, 0x98, 0, 2, 0x008, 1),
++	MUX_CLR_SET_UPD(CLK_TOP_AUD_ENGEN1_SEL, "aud_engen1_sel",
++			aud_engen1_parents, 0xd0, 0xd4, 0xd8, 0, 2, 0x008, 17),
++	MUX_CLR_SET_UPD(CLK_TOP_AUD_ENGEN2_SEL, "aud_engen2_sel",
++			aud_engen2_parents, 0xd0, 0xd4, 0xd8, 8, 2, 0x008, 18),
++	MUX_CLR_SET_UPD(CLK_TOP_AUD_1_SEL, "aud_1_sel", aud_1_parents,
++			0xe0, 0xe4, 0xe8, 0, 1, 0x008, 21),
++	MUX_CLR_SET_UPD(CLK_TOP_AUD_2_SEL, "aud_2_sel", aud_2_parents,
++			0xe0, 0xe4, 0xe8, 8, 1, 0x008, 22),
++	MUX_CLR_SET_UPD(CLK_TOP_AUDIO_H_SEL, "audio_h_sel", audio_h_parents,
++			0x100, 0x104, 0x108, 0, 2, 0x008, 29),
+ };
+ 
+ static const struct mtk_gate_regs infra_ao_cg_regs = {
+@@ -226,6 +302,11 @@ static const struct mtk_gate_regs infra_ao_cg5_regs = {
+ };
+ 
+ static const struct mtk_gate infra_ao_clks[] = {
++	/* MT6875 audio bring-up: INFRA audio bus and 26 MHz bclk gates. */
++	GATE_MTK(CLK_INFRA_AO_AUDIO_CG, "infracfg_ao_audio_cg",
++		 "axi_sel", &infra_ao_cg1_regs, 25, &mtk_clk_gate_ops_setclr),
++	GATE_MTK(CLK_INFRA_AO_AUDIO_26M_CG, "infracfg_ao_audio_26m_cg",
++		 "f26m_sel", &infra_ao_cg2_regs, 4, &mtk_clk_gate_ops_setclr),
+ 	GATE_MTK(CLK_INFRA_AO_PMIC_CG_TMR, "infracfg_ao_pmic_cg_tmr",
+ 		 "f26m_sel", &infra_ao_cg_regs, 0,
+ 		 &mtk_clk_gate_ops_setclr),
+diff --git a/drivers/clk/mediatek/clk-mt6875-aud.c b/drivers/clk/mediatek/clk-mt6875-aud.c
+new file mode 100644
+index 000000000..8bcfb4eef
+--- /dev/null
++++ b/drivers/clk/mediatek/clk-mt6875-aud.c
+@@ -0,0 +1,123 @@
++// SPDX-License-Identifier: GPL-2.0-only
++//
++// Copyright (c) 2021 MediaTek Inc.
++// Author: Chun-Jie Chen <chun-jie.chen@mediatek.com>
++
++#include <linux/clk-provider.h>
++#include <linux/of_platform.h>
++#include <linux/platform_device.h>
++
++#include "clk-mtk.h"
++#include "clk-gate.h"
++
++#include <dt-bindings/clock/mt6873-clk.h>
++
++static const struct mtk_gate_regs aud0_cg_regs = {
++	.set_ofs = 0x0,
++	.clr_ofs = 0x0,
++	.sta_ofs = 0x0,
++};
++
++static const struct mtk_gate_regs aud1_cg_regs = {
++	.set_ofs = 0x4,
++	.clr_ofs = 0x4,
++	.sta_ofs = 0x4,
++};
++
++static const struct mtk_gate_regs aud2_cg_regs = {
++	.set_ofs = 0x8,
++	.clr_ofs = 0x8,
++	.sta_ofs = 0x8,
++};
++
++#define GATE_AUD0(_id, _name, _parent, _shift)	\
++	GATE_MTK(_id, _name, _parent, &aud0_cg_regs, _shift, &mtk_clk_gate_ops_no_setclr)
++
++#define GATE_AUD1(_id, _name, _parent, _shift)	\
++	GATE_MTK(_id, _name, _parent, &aud1_cg_regs, _shift, &mtk_clk_gate_ops_no_setclr)
++
++#define GATE_AUD2(_id, _name, _parent, _shift)	\
++	GATE_MTK(_id, _name, _parent, &aud2_cg_regs, _shift, &mtk_clk_gate_ops_no_setclr)
++
++static const struct mtk_gate aud_clks[] = {
++	/* AUD0 */
++	GATE_AUD0(CLK_AUD_AFE, "aud_afe", "audio_sel", 2),
++	GATE_AUD0(CLK_AUD_22M, "aud_22m", "aud_engen1_sel", 8),
++	GATE_AUD0(CLK_AUD_24M, "aud_24m", "aud_engen2_sel", 9),
++	GATE_AUD0(CLK_AUD_APLL2_TUNER, "aud_apll2_tuner", "aud_engen2_sel", 18),
++	GATE_AUD0(CLK_AUD_APLL_TUNER, "aud_apll_tuner", "aud_engen1_sel", 19),
++	GATE_AUD0(CLK_AUD_TDM, "aud_tdm", "aud_1_sel", 20),
++	GATE_AUD0(CLK_AUD_ADC, "aud_adc", "audio_sel", 24),
++	GATE_AUD0(CLK_AUD_DAC, "aud_dac", "audio_sel", 25),
++	GATE_AUD0(CLK_AUD_DAC_PREDIS, "aud_dac_predis", "audio_sel", 26),
++	GATE_AUD0(CLK_AUD_TML, "aud_tml", "audio_sel", 27),
++	GATE_AUD0(CLK_AUD_NLE, "aud_nle", "audio_sel", 28),
++	/* AUD1 */
++	GATE_AUD1(CLK_AUD_I2S1_B, "aud_i2s1_b", "audio_sel", 4),
++	GATE_AUD1(CLK_AUD_I2S2_B, "aud_i2s2_b", "audio_sel", 5),
++	GATE_AUD1(CLK_AUD_I2S3_B, "aud_i2s3_b", "audio_sel", 6),
++	GATE_AUD1(CLK_AUD_I2S4_B, "aud_i2s4_b", "audio_sel", 7),
++	GATE_AUD1(CLK_AUD_CONNSYS_I2S_ASRC, "aud_connsys_i2s_asrc", "audio_sel", 12),
++	GATE_AUD1(CLK_AUD_GENERAL1_ASRC, "aud_general1_asrc", "audio_sel", 13),
++	GATE_AUD1(CLK_AUD_GENERAL2_ASRC, "aud_general2_asrc", "audio_sel", 14),
++	GATE_AUD1(CLK_AUD_DAC_HIRES, "aud_dac_hires", "audio_h_sel", 15),
++	GATE_AUD1(CLK_AUD_ADC_HIRES, "aud_adc_hires", "audio_h_sel", 16),
++	GATE_AUD1(CLK_AUD_ADC_HIRES_TML, "aud_adc_hires_tml", "audio_h_sel", 17),
++	GATE_AUD1(CLK_AUD_ADDA6_ADC, "aud_adda6_adc", "audio_sel", 20),
++	GATE_AUD1(CLK_AUD_ADDA6_ADC_HIRES, "aud_adda6_adc_hires", "audio_h_sel", 21),
++	GATE_AUD1(CLK_AUD_3RD_DAC, "aud_3rd_dac", "audio_sel", 28),
++	GATE_AUD1(CLK_AUD_3RD_DAC_PREDIS, "aud_3rd_dac_predis", "audio_sel", 29),
++	GATE_AUD1(CLK_AUD_3RD_DAC_TML, "aud_3rd_dac_tml", "audio_sel", 30),
++	GATE_AUD1(CLK_AUD_3RD_DAC_HIRES, "aud_3rd_dac_hires", "audio_h_sel", 31),
++	/* AUD2 */
++	GATE_AUD2(CLK_AUD_I2S5_B, "aud_i2s5_b", "audio_sel", 0),
++	GATE_AUD2(CLK_AUD_I2S6_B, "aud_i2s6_b", "audio_sel", 1),
++	GATE_AUD2(CLK_AUD_I2S7_B, "aud_i2s7_b", "audio_sel", 2),
++	GATE_AUD2(CLK_AUD_I2S8_B, "aud_i2s8_b", "audio_sel", 3),
++	GATE_AUD2(CLK_AUD_I2S9_B, "aud_i2s9_b", "audio_sel", 4),
++};
++
++static const struct mtk_clk_desc aud_desc = {
++	.clks = aud_clks,
++	.num_clks = ARRAY_SIZE(aud_clks),
++};
++
++static int clk_mt6875_aud_probe(struct platform_device *pdev)
++{
++	int r;
++
++	r = mtk_clk_simple_probe(pdev);
++	if (r)
++		return r;
++
++	r = devm_of_platform_populate(&pdev->dev);
++	if (r)
++		mtk_clk_simple_remove(pdev);
++
++	return r;
++}
++
++static void clk_mt6875_aud_remove(struct platform_device *pdev)
++{
++	of_platform_depopulate(&pdev->dev);
++	mtk_clk_simple_remove(pdev);
++}
++
++static const struct of_device_id of_match_clk_mt6875_aud[] = {
++	{ .compatible = "mediatek,mt6875-audsys", .data = &aud_desc },
++	{ /* sentinel */ }
++};
++MODULE_DEVICE_TABLE(of, of_match_clk_mt6875_aud);
++
++static struct platform_driver clk_mt6875_aud_drv = {
++	.probe = clk_mt6875_aud_probe,
++	.remove = clk_mt6875_aud_remove,
++	.driver = {
++		.name = "clk-mt6875-aud",
++		.of_match_table = of_match_clk_mt6875_aud,
++	},
++};
++module_platform_driver(clk_mt6875_aud_drv);
++
++MODULE_DESCRIPTION("MediaTek MT6875 audio clocks driver");
++MODULE_LICENSE("GPL");
+diff --git a/include/dt-bindings/clock/mt6873-clk.h b/include/dt-bindings/clock/mt6873-clk.h
+index 2ff4a34ef..564f9869c 100644
+--- a/include/dt-bindings/clock/mt6873-clk.h
++++ b/include/dt-bindings/clock/mt6873-clk.h
+@@ -50,7 +50,28 @@
+ #define CLK_TOP_OSC_D20			137
+ #define CLK_TOP_F26M_CK_D2		140
+ #define CLK_TOP_MFGPLL_CK		147
+-#define CLK_TOP_NR_CLK			171
++/* MT6875 audio bring-up additions: audio top muxes, APLL factors and dividers. */
++#define CLK_TOP_AUDIO_SEL		171
++#define CLK_TOP_AUD_INTBUS_SEL		172
++#define CLK_TOP_AUD_ENGEN1_SEL		173
++#define CLK_TOP_AUD_ENGEN2_SEL		174
++#define CLK_TOP_AUD_1_SEL		175
++#define CLK_TOP_AUD_2_SEL		176
++#define CLK_TOP_AUDIO_H_SEL		177
++#define CLK_TOP_APLL1			178
++#define CLK_TOP_APLL1_D2		179
++#define CLK_TOP_APLL1_D4		180
++#define CLK_TOP_APLL1_D8		181
++#define CLK_TOP_APLL2			182
++#define CLK_TOP_APLL2_D2		183
++#define CLK_TOP_APLL2_D4		184
++#define CLK_TOP_APLL2_D8		185
++#define CLK_TOP_MAINPLL_D5_D8		186
++#define CLK_TOP_MAINPLL_D7_D8		187
++#define CLK_TOP_MAINPLL_D4_D16		188
++#define CLK_TOP_MAINPLL_D7_D4		189
++#define CLK_TOP_UNIVPLL_D7		190
++#define CLK_TOP_NR_CLK			191
+ 
+ /* APMIXEDSYS clock IDs. */
+ #define CLK_APMIXED_MAINPLL		1
+@@ -59,7 +80,9 @@
+ #define CLK_APMIXED_MMPLL		4
+ #define CLK_APMIXED_MFGPLL		6
+ #define CLK_APMIXED_USBPLL		12
+-#define CLK_APMIXED_NR_CLK		14
++#define CLK_APMIXED_APLL1		13
++#define CLK_APMIXED_APLL2		14
++#define CLK_APMIXED_NR_CLK		16
+ 
+ /* INFRACFG_AO clock IDs needed by the minimal bring-up clock chains. */
+ #define CLK_INFRA_AO_PMIC_CG_TMR	1
+@@ -86,7 +109,9 @@
+ #define CLK_INFRA_AO_SPI7_CG		116
+ #define CLK_INFRA_AO_AP_DMA_PSEUDO_CG	128
+ #define CLK_INFRA_AO_AP_DMA_CG		129
+-#define CLK_INFRA_AO_NR_CLK		132
++#define CLK_INFRA_AO_AUDIO_CG		132
++#define CLK_INFRA_AO_AUDIO_26M_CG	133
++#define CLK_INFRA_AO_NR_CLK		134
+ 
+ /* IMP_IIC_WRAP_W clock IDs. */
+ #define CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO	1
+@@ -139,4 +164,39 @@
+ #define CLK_MM_32KHZ			37
+ #define CLK_MM_NR_CLK			38
+ 
++/* AUDSYS gate IDs for MT6875 (same layout as MT8192 audsys). */
++#define CLK_AUD_AFE 0
++#define CLK_AUD_22M 1
++#define CLK_AUD_24M 2
++#define CLK_AUD_APLL2_TUNER 3
++#define CLK_AUD_APLL_TUNER 4
++#define CLK_AUD_TDM 5
++#define CLK_AUD_ADC 6
++#define CLK_AUD_DAC 7
++#define CLK_AUD_DAC_PREDIS 8
++#define CLK_AUD_TML 9
++#define CLK_AUD_NLE 10
++#define CLK_AUD_I2S1_B 11
++#define CLK_AUD_I2S2_B 12
++#define CLK_AUD_I2S3_B 13
++#define CLK_AUD_I2S4_B 14
++#define CLK_AUD_CONNSYS_I2S_ASRC 15
++#define CLK_AUD_GENERAL1_ASRC 16
++#define CLK_AUD_GENERAL2_ASRC 17
++#define CLK_AUD_DAC_HIRES 18
++#define CLK_AUD_ADC_HIRES 19
++#define CLK_AUD_ADC_HIRES_TML 20
++#define CLK_AUD_ADDA6_ADC 21
++#define CLK_AUD_ADDA6_ADC_HIRES 22
++#define CLK_AUD_3RD_DAC 23
++#define CLK_AUD_3RD_DAC_PREDIS 24
++#define CLK_AUD_3RD_DAC_TML 25
++#define CLK_AUD_3RD_DAC_HIRES 26
++#define CLK_AUD_I2S5_B 27
++#define CLK_AUD_I2S6_B 28
++#define CLK_AUD_I2S7_B 29
++#define CLK_AUD_I2S8_B 30
++#define CLK_AUD_I2S9_B 31
++#define CLK_AUD_NR_CLK 32
++
+ #endif /* _DT_BINDINGS_CLK_MT6873_H */

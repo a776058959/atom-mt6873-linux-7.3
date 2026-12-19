@@ -199,6 +199,11 @@
 		interrupt-controller;
 		#interrupt-cells = <2>;
 
+
+		audio-codec {
+			compatible = "mediatek,mt6359-sound";
+		};
+
 		mt6359_adc: adc {
 			compatible = "mediatek,mt6359-auxadc";
 			#io-channel-cells = <1>;
@@ -412,5 +417,14 @@
 			compatible = "mediatek,adsp_common";
 			status = "disabled";
 		};
+	};
+};
+
+/ {
+	sound: sound {
+		compatible = "mediatek,mt6875-mt6359-sound";
+		mediatek,platform = <&afe>;
+		model = "mt6875-mt6359";
+		status = "okay";
 	};
 };

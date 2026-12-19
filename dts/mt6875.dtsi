@@ -149,6 +149,76 @@
 			#clock-cells = <1>;
 		};
 
+
+		/*
+		 * MT6875 audio: audsys gate provider + minimal AFE platform.
+		 * Clocks are the DL1 -> ADDA -> MT6359 (48 kHz) subset only.
+		 */
+		audsys: syscon@11210000 {
+			compatible = "mediatek,mt6875-audsys", "syscon";
+			reg = <0x0 0x11210000 0x0 0x2000>;
+			#clock-cells = <1>;
+
+			afe: audio-controller {
+				compatible = "mediatek,mt6875-audio";
+				interrupts = <GIC_SPI 202 IRQ_TYPE_LEVEL_HIGH>;
+				mediatek,apmixedsys = <&apmixed>;
+				mediatek,infracfg = <&infracfg_ao>;
+				mediatek,topckgen = <&topckgen>;
+				power-domains = <&spm MT6875_POWER_DOMAIN_AUDIO>;
+				clocks = <&audsys CLK_AUD_AFE>,
+					 <&audsys CLK_AUD_DAC>,
+					 <&audsys CLK_AUD_DAC_PREDIS>,
+					 <&audsys CLK_AUD_ADC>,
+					 <&audsys CLK_AUD_22M>,
+					 <&audsys CLK_AUD_24M>,
+					 <&audsys CLK_AUD_APLL_TUNER>,
+					 <&audsys CLK_AUD_APLL2_TUNER>,
+					 <&audsys CLK_AUD_TML>,
+					 <&audsys CLK_AUD_NLE>,
+					 <&infracfg_ao CLK_INFRA_AO_AUDIO_CG>,
+					 <&infracfg_ao CLK_INFRA_AO_AUDIO_26M_CG>,
+					 <&topckgen CLK_TOP_AUDIO_SEL>,
+					 <&topckgen CLK_TOP_AUD_INTBUS_SEL>,
+					 <&topckgen CLK_TOP_MAINPLL_D4_D4>,
+					 <&topckgen CLK_TOP_AUD_1_SEL>,
+					 <&topckgen CLK_TOP_APLL1>,
+					 <&topckgen CLK_TOP_AUD_2_SEL>,
+					 <&topckgen CLK_TOP_APLL2>,
+					 <&topckgen CLK_TOP_AUD_ENGEN1_SEL>,
+					 <&topckgen CLK_TOP_APLL1_D4>,
+					 <&topckgen CLK_TOP_AUD_ENGEN2_SEL>,
+					 <&topckgen CLK_TOP_APLL2_D4>,
+					 <&topckgen CLK_TOP_AUDIO_H_SEL>,
+					 <&clk26m>;
+				clock-names = "aud_afe_clk",
+					      "aud_dac_clk",
+					      "aud_dac_predis_clk",
+					      "aud_adc_clk",
+					      "aud_apll22m_clk",
+					      "aud_apll24m_clk",
+					      "aud_apll1_tuner_clk",
+					      "aud_apll2_tuner_clk",
+					      "aud_tml_clk",
+					      "aud_nle",
+					      "aud_infra_clk",
+					      "aud_infra_26m_clk",
+					      "top_mux_audio",
+					      "top_mux_audio_int",
+					      "top_mainpll_d4_d4",
+					      "top_mux_aud_1",
+					      "top_apll1_ck",
+					      "top_mux_aud_2",
+					      "top_apll2_ck",
+					      "top_mux_aud_eng1",
+					      "top_apll1_d4",
+					      "top_mux_aud_eng2",
+					      "top_apll2_d4",
+					      "top_mux_audio_h",
+					      "top_clk26m_clk";
+			};
+		};
+
 		imp_iic_wrap_n: clock-controller@11f02000 {
 			compatible = "mediatek,mt6873-imp_iic_wrap_n";
 			reg = <0x0 0x11f02000 0x0 0x1000>;
