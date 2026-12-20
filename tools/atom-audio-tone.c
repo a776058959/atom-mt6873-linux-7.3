@@ -403,6 +403,8 @@ static int play_tone(int pcmfd, unsigned int period_size)
 }
 
 
+#define SPEAKER_TONE_AMP 12000
+
 static int play_speaker_test(int pcmfd, unsigned int period_size)
 {
 	const unsigned int rate = 48000, total_frames = 96000; /* 2.0 s */
@@ -422,13 +424,14 @@ static int play_speaker_test(int pcmfd, unsigned int period_size)
 		free(buf);
 		return -1;
 	}
-	LOG("speaker_tone_start rate=%u total_frames=%u freq=1000 amp=4000", rate, total_frames);
+	LOG("speaker_tone_start rate=%u total_frames=%u freq=1000 amp=%d",
+	    rate, total_frames, SPEAKER_TONE_AMP);
 	while (written < total_frames) {
 		unsigned int chunk = frames_per_chunk;
 		if (written + chunk > total_frames)
 			chunk = total_frames - written;
 		for (j = 0; j < chunk; j++) {
-			int16_t v = (int16_t)(4000.0 * sin(phase));
+			int16_t v = (int16_t)(SPEAKER_TONE_AMP * sin(phase));
 			buf[2 * j] = v;
 			buf[2 * j + 1] = v;
 			phase += step;
