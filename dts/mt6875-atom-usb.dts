@@ -61,6 +61,26 @@
 		regulator-always-on;
 	};
 
+	/*
+	 * CS35L41 VA/VP are not software-controlled in the vendor DT and the
+	 * stock driver has no regulator supply properties.  Keep the inherited
+	 * always-on state as opaque fixed proxies until the actual rails are
+	 * measured; the mainline codec only enables/disables these supplies.
+	 */
+	atom_cs35l41_va: regulator-cs35l41-va {
+		compatible = "regulator-fixed";
+		regulator-name = "atom-cs35l41-va";
+		regulator-boot-on;
+		regulator-always-on;
+	};
+
+	atom_cs35l41_vp: regulator-cs35l41-vp {
+		compatible = "regulator-fixed";
+		regulator-name = "atom-cs35l41-vp";
+		regulator-boot-on;
+		regulator-always-on;
+	};
+
 
 	battery_profile: battery-profile {
 		compatible = "simple-battery";
@@ -127,6 +147,13 @@
 		pins-bus {
 			/* old draft: ATOM_MT6873_PINMUX_GPIO202_SCL5/203_SDA5 */
 			pinmux = <((202 << 8) | 1) ((203 << 8) | 1)>;
+			bias-pull-up;
+		};
+	};
+	atom_i2c6_pins: i2c6-pins {
+		pins-bus {
+			/* GPIO200/201: SCL6/SDA6 function 1 */
+			pinmux = <((200 << 8) | 1) ((201 << 8) | 1)>;
 			bias-pull-up;
 		};
 	};
@@ -228,6 +255,30 @@
 	pinctrl-0 = <&atom_i2c5_pins>;
 	clock-frequency = <400000>;
 	status = "okay";
+};
+
+&atom_i2c6 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&atom_i2c6_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	speaker_amp: speaker-amp@40 {
+		compatible = "cirrus,cs35l41";
+		reg = <0x40>;
+		#sound-dai-cells = <1>;
+		reset-gpios = <&pio 30 GPIO_ACTIVE_HIGH>;
+		interrupt-parent = <&pio>;
+		interrupts = <31 IRQ_TYPE_LEVEL_LOW>;
+		VA-supply = <&atom_cs35l41_va>;
+		VP-supply = <&atom_cs35l41_vp>;
+		cirrus,boost-type = <0>;
+		cirrus,boost-peak-milliamp = <4500>;
+		cirrus,boost-ind-nanohenry = <1000>;
+		cirrus,boost-cap-microfarad = <15>;
+		cirrus,gpio2-src-select = <4>;
+		cirrus,gpio2-output-enable;
+	};
 };
 
 &mtu3 {

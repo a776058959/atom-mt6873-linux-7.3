@@ -1,0 +1,24 @@
+diff --git a/include/dt-bindings/clock/mt6873-clk.h b/include/dt-bindings/clock/mt6873-clk.h
+--- a/include/dt-bindings/clock/mt6873-clk.h
++++ b/include/dt-bindings/clock/mt6873-clk.h
+@@ -119,6 +119,7 @@
+ 
+ /* IMP_IIC_WRAP_N clock IDs. */
+ #define CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO	1
++#define CLK_IMP_IIC_WRAP_N_AP_I2C6_CG_RO	2
+ #define CLK_IMP_IIC_WRAP_N_NR_CLK		3
+ 
+ /* MFGCFG clock IDs. The single upstream-visible gate uses index zero. */
+diff --git a/drivers/clk/mediatek/clk-mt6873.c b/drivers/clk/mediatek/clk-mt6873.c
+--- a/drivers/clk/mediatek/clk-mt6873.c
++++ b/drivers/clk/mediatek/clk-mt6873.c
+@@ -417,6 +417,9 @@
+ 	GATE_IMP_IIC_WRAP_N(CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO,
+ 			    "imp_iic_wrap_n_ap_i2c0_cg_ro",
+ 			    "infracfg_ao_i2c0_cg", 0),
++	GATE_IMP_IIC_WRAP_N(CLK_IMP_IIC_WRAP_N_AP_I2C6_CG_RO,
++			    "imp_iic_wrap_n_ap_i2c6_cg_ro",
++			    "infracfg_ao_i2c0_cg", 1),
+ };
+ 
+ /*
