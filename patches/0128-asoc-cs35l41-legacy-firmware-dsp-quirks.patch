@@ -1,0 +1,217 @@
+diff --git a/include/sound/cs35l41.h b/include/sound/cs35l41.h
+index 7542cab..4844394 100644
+--- a/include/sound/cs35l41.h
++++ b/include/sound/cs35l41.h
+@@ -903,6 +903,8 @@ enum cs35l41_irq_list {
+ extern struct regmap_config cs35l41_regmap_i2c;
+ extern struct regmap_config cs35l41_regmap_spi;
+ 
++#define CS35L41_FIRMWARE_OLD_VERSION	0x001C00 /* v0.28.0 */
++
+ int cs35l41_test_key_unlock(struct device *dev, struct regmap *regmap);
+ int cs35l41_test_key_lock(struct device *dev, struct regmap *regmap);
+ int cs35l41_otp_unpack(struct device *dev, struct regmap *regmap);
+@@ -914,6 +916,8 @@ int cs35l41_gpio_config(struct regmap *regmap, struct cs35l41_hw_cfg *hw_cfg);
+ void cs35l41_configure_cs_dsp(struct device *dev, struct regmap *reg, struct cs_dsp *dsp);
+ int cs35l41_set_cspl_mbox_cmd(struct device *dev, struct regmap *regmap,
+ 			      enum cs35l41_cspl_mbox_cmd cmd);
++int cs35l41_set_cspl_mbox_cmd_legacy(struct device *dev, struct regmap *regmap,
++				     enum cs35l41_cspl_mbox_cmd cmd);
+ int cs35l41_write_fs_errata(struct device *dev, struct regmap *regmap);
+ int cs35l41_enter_hibernate(struct device *dev, struct regmap *regmap,
+ 			    enum cs35l41_boost_type b_type);
+diff --git a/sound/soc/codecs/cs35l41-lib.c b/sound/soc/codecs/cs35l41-lib.c
+index b0fa807..4616b3b 100644
+--- a/sound/soc/codecs/cs35l41-lib.c
++++ b/sound/soc/codecs/cs35l41-lib.c
+@@ -16,7 +16,8 @@
+ 
+ #include <sound/cs35l41.h>
+ 
+-#define CS35L41_FIRMWARE_OLD_VERSION 0x001C00 /* v0.28.0 */
++#define CS35L41_CSPL_MBOX_CMD_DRV_SHIFT	20
++#define CS35L41_CSPL_MBOX_CMD_FW_SHIFT	21
+ 
+ static const struct reg_default cs35l41_reg[] = {
+ 	{ CS35L41_PWR_CTRL1,			0x00000000 },
+@@ -1494,6 +1495,70 @@ int cs35l41_set_cspl_mbox_cmd(struct device *dev, struct regmap *regmap,
+ }
+ EXPORT_SYMBOL_GPL(cs35l41_set_cspl_mbox_cmd);
+ 
++/*
++ * Early CS35L41 firmware (v0.13.0 on MT6875) only accepts mailbox commands
++ * through the interrupt handshake used by the original vendor driver.
++ * The simplified status-polling helper above is kept for newer firmware.
++ */
++int cs35l41_set_cspl_mbox_cmd_legacy(struct device *dev, struct regmap *regmap,
++				     enum cs35l41_cspl_mbox_cmd cmd)
++{
++	unsigned int sts = CSPL_MBOX_STS_RUNNING;
++	bool ack = false;
++	int ret;
++	int i;
++
++	/* Clear DSP and AP sticky bits and unmask the DSP mailbox interrupt. */
++	regmap_write(regmap, CS35L41_IRQ2_STATUS2,
++		     1 << CS35L41_CSPL_MBOX_CMD_DRV_SHIFT);
++	regmap_write(regmap, CS35L41_IRQ1_STATUS2,
++		     1 << CS35L41_CSPL_MBOX_CMD_FW_SHIFT);
++	regmap_update_bits(regmap, CS35L41_IRQ2_MASK2,
++			   1 << CS35L41_CSPL_MBOX_CMD_DRV_SHIFT, 0);
++
++	ret = regmap_write(regmap, CS35L41_DSP_VIRT1_MBOX_1, cmd);
++	if (ret < 0) {
++		dev_err(dev, "Failed to write legacy MBOX: %d\n", ret);
++		goto out_mask;
++	}
++
++	for (i = 0; i < 5; i++) {
++		usleep_range(1000, 1010);
++		ret = regmap_read(regmap, CS35L41_IRQ1_STATUS2, &sts);
++		if (ret < 0)
++			continue;
++		if (sts & (1 << CS35L41_CSPL_MBOX_CMD_FW_SHIFT)) {
++			regmap_write(regmap, CS35L41_IRQ1_STATUS2,
++				     1 << CS35L41_CSPL_MBOX_CMD_FW_SHIFT);
++			ack = true;
++			break;
++		}
++	}
++
++	if (!ack)
++		dev_warn(dev, "No legacy DSP mailbox ack for cmd %u, status %u\n",
++			 cmd, sts);
++
++	ret = regmap_read(regmap, CS35L41_DSP_MBOX_2, &sts);
++	if (ret < 0) {
++		dev_err(dev, "Failed to read legacy mailbox status: %d\n", ret);
++		goto out_mask;
++	}
++
++	if (!cs35l41_check_cspl_mbox_sts(cmd, sts)) {
++		dev_err(dev, "Failed to set legacy mailbox cmd %u (status %u)\n",
++			cmd, sts);
++		ret = -ENOMSG;
++	}
++
++out_mask:
++	regmap_update_bits(regmap, CS35L41_IRQ2_MASK2,
++			   1 << CS35L41_CSPL_MBOX_CMD_DRV_SHIFT,
++			   1 << CS35L41_CSPL_MBOX_CMD_DRV_SHIFT);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(cs35l41_set_cspl_mbox_cmd_legacy);
++
+ int cs35l41_write_fs_errata(struct device *dev, struct regmap *regmap)
+ {
+ 	int ret;
+diff --git a/sound/soc/codecs/cs35l41.c b/sound/soc/codecs/cs35l41.c
+index b2a0767..55faf68 100644
+--- a/sound/soc/codecs/cs35l41.c
++++ b/sound/soc/codecs/cs35l41.c
+@@ -210,6 +210,13 @@ static int cs35l41_dsp_preload_ev(struct snd_soc_dapm_widget *w,
+ 	}
+ }
+ 
++static bool cs35l41_use_legacy_mbox(struct cs35l41_private *cs35l41)
++{
++	unsigned int ver = cs35l41->dsp.cs_dsp.fw_id_version;
++
++	return ver && ver <= CS35L41_FIRMWARE_OLD_VERSION;
++}
++
+ static int cs35l41_dsp_audio_ev(struct snd_soc_dapm_widget *w,
+ 				struct snd_kcontrol *kcontrol, int event)
+ {
+@@ -220,8 +227,30 @@ static int cs35l41_dsp_audio_ev(struct snd_soc_dapm_widget *w,
+ 
+ 	switch (event) {
+ 	case SND_SOC_DAPM_POST_PMU:
+-		if (!cs35l41->dsp.cs_dsp.running)
+-			return wm_adsp_event(w, kcontrol, event);
++		if (!cs35l41->dsp.cs_dsp.running) {
++			unsigned int pwr_ctrl1;
++
++			ret = wm_adsp_event(w, kcontrol, event);
++			if (ret)
++				return ret;
++			/*
++			 * If Main AMP already enabled, DAPM has passed the
++			 * point where cs35l41_main_amp_event() would send the
++			 * legacy RESUME, so send it here instead.
++			 */
++			if (cs35l41_use_legacy_mbox(cs35l41) &&
++			    !regmap_read(cs35l41->regmap, CS35L41_PWR_CTRL1,
++					 &pwr_ctrl1) &&
++			    (pwr_ctrl1 & CS35L41_GLOBAL_EN_MASK))
++				return cs35l41_set_cspl_mbox_cmd_legacy(cs35l41->dev,
++									cs35l41->regmap,
++									CSPL_MBOX_CMD_RESUME);
++			return 0;
++		}
++
++		/* Legacy firmware is resumed from cs35l41_main_amp_event(). */
++		if (cs35l41_use_legacy_mbox(cs35l41))
++			return 0;
+ 
+ 		ret = regmap_read(cs35l41->regmap, CS35L41_DSP_MBOX_2, &fw_status);
+ 		if (ret < 0) {
+@@ -243,6 +272,10 @@ static int cs35l41_dsp_audio_ev(struct snd_soc_dapm_widget *w,
+ 		return cs35l41_set_cspl_mbox_cmd(cs35l41->dev, cs35l41->regmap,
+ 						 CSPL_MBOX_CMD_RESUME);
+ 	case SND_SOC_DAPM_PRE_PMD:
++		if (cs35l41_use_legacy_mbox(cs35l41))
++			return cs35l41_set_cspl_mbox_cmd_legacy(cs35l41->dev,
++								cs35l41->regmap,
++								CSPL_MBOX_CMD_PAUSE);
+ 		return cs35l41_set_cspl_mbox_cmd(cs35l41->dev, cs35l41->regmap,
+ 						 CSPL_MBOX_CMD_PAUSE);
+ 	default:
+@@ -520,6 +553,11 @@ static int cs35l41_main_amp_event(struct snd_soc_dapm_widget *w,
+ 
+ 		ret = cs35l41_global_enable(cs35l41->dev, cs35l41->regmap, cs35l41->hw_cfg.bst_type,
+ 					    1, &cs35l41->dsp.cs_dsp);
++		if (!ret && cs35l41->dsp.cs_dsp.running &&
++		    cs35l41_use_legacy_mbox(cs35l41))
++			ret = cs35l41_set_cspl_mbox_cmd_legacy(cs35l41->dev,
++							       cs35l41->regmap,
++							       CSPL_MBOX_CMD_RESUME);
+ 		break;
+ 	case SND_SOC_DAPM_POST_PMD:
+ 		ret = cs35l41_global_enable(cs35l41->dev, cs35l41->regmap, cs35l41->hw_cfg.bst_type,
+@@ -1082,7 +1120,7 @@ static int cs35l41_handle_pdata(struct device *dev, struct cs35l41_hw_cfg *hw_cf
+ static int cs35l41_dsp_init(struct cs35l41_private *cs35l41)
+ {
+ 	struct wm_adsp *dsp;
+-	uint32_t dsp1rx5_src;
++	uint32_t dsp1rx5_src, dsp1rx6_src;
+ 	int ret;
+ 
+ 	dsp = &cs35l41->dsp;
+@@ -1106,10 +1144,13 @@ static int cs35l41_dsp_init(struct cs35l41_private *cs35l41)
+ 	case CS35L41_INT_BOOST:
+ 	case CS35L41_SHD_BOOST_ACTV:
+ 		dsp1rx5_src = CS35L41_INPUT_SRC_VPMON;
++		/* Stock v0.13.0 firmware expects CLASS H on RX6. */
++		dsp1rx6_src = CS35L41_INPUT_SRC_CLASSH;
+ 		break;
+ 	case CS35L41_EXT_BOOST:
+ 	case CS35L41_SHD_BOOST_PASS:
+ 		dsp1rx5_src = CS35L41_INPUT_SRC_VBSTMON;
++		dsp1rx6_src = CS35L41_INPUT_SRC_VBSTMON;
+ 		break;
+ 	default:
+ 		dev_err(cs35l41->dev, "wm_halo_init failed - Invalid Boost Type: %d\n",
+@@ -1122,9 +1163,10 @@ static int cs35l41_dsp_init(struct cs35l41_private *cs35l41)
+ 		dev_err(cs35l41->dev, "Write DSP1RX5_SRC: %d failed: %d\n", dsp1rx5_src, ret);
+ 		goto err_dsp;
+ 	}
+-	ret = regmap_write(cs35l41->regmap, CS35L41_DSP1_RX6_SRC, CS35L41_INPUT_SRC_VBSTMON);
++	ret = regmap_write(cs35l41->regmap, CS35L41_DSP1_RX6_SRC, dsp1rx6_src);
+ 	if (ret < 0) {
+-		dev_err(cs35l41->dev, "Write CS35L41_INPUT_SRC_VBSTMON failed: %d\n", ret);
++		dev_err(cs35l41->dev, "Write DSP1RX6_SRC: %#x failed: %d\n",
++			dsp1rx6_src, ret);
+ 		goto err_dsp;
+ 	}
+ 	ret = regmap_write(cs35l41->regmap, CS35L41_DSP1_RX7_SRC,
