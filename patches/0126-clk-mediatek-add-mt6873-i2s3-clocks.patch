@@ -1,29 +1,17 @@
-diff --git a/include/dt-bindings/clock/mt6873-clk.h b/include/dt-bindings/clock/mt6873-clk.h
---- a/include/dt-bindings/clock/mt6873-clk.h
-+++ b/include/dt-bindings/clock/mt6873-clk.h
-@@ -71,7 +71,9 @@
- #define CLK_TOP_MAINPLL_D4_D16		188
- #define CLK_TOP_MAINPLL_D7_D4		189
- #define CLK_TOP_UNIVPLL_D7		190
--#define CLK_TOP_NR_CLK			191
-+#define CLK_TOP_I2S3_M_SEL			191
-+#define CLK_TOP_APLL12_DIV3			192
-+#define CLK_TOP_NR_CLK			193
- 
- /* APMIXEDSYS clock IDs. */
- #define CLK_APMIXED_MAINPLL		1
 diff --git a/drivers/clk/mediatek/clk-mt6873.c b/drivers/clk/mediatek/clk-mt6873.c
+index 85c1f0b..7ef948b 100644
 --- a/drivers/clk/mediatek/clk-mt6873.c
 +++ b/drivers/clk/mediatek/clk-mt6873.c
-@@ -27,6 +27,7 @@
+@@ -27,6 +27,8 @@
   */
  
  #include <dt-bindings/clock/mt6873-clk.h>
 +#include <linux/io.h>
++#include <linux/of_address.h>
  #include <linux/mod_devicetable.h>
  #include <linux/module.h>
  #include <linux/of.h>
-@@ -223,6 +224,17 @@
+@@ -223,6 +225,17 @@ static const char * const audio_h_parents[] = {
  	"apll2_ck",
  };
  
@@ -41,7 +29,7 @@ diff --git a/drivers/clk/mediatek/clk-mt6873.c b/drivers/clk/mediatek/clk-mt6873
  static const struct mtk_mux top_muxes[] = {
  	MUX_CLR_SET_UPD(CLK_TOP_MUX_AXI, "axi_sel", axi_parents,
  			0x10, 0x14, 0x18, 0, 3, -1, -1),
-@@ -436,6 +448,8 @@
+@@ -436,6 +449,8 @@ struct mt6873_clk_desc {
  	unsigned int num_mux_clks;
  	const struct mtk_gate *gate_clks;
  	unsigned int num_gate_clks;
@@ -50,7 +38,7 @@ diff --git a/drivers/clk/mediatek/clk-mt6873.c b/drivers/clk/mediatek/clk-mt6873
  };
  
  static const struct mt6873_clk_desc topck_desc = {
-@@ -446,6 +460,8 @@
+@@ -446,6 +461,8 @@ static const struct mt6873_clk_desc topck_desc = {
  	.num_factor_clks = ARRAY_SIZE(top_divs),
  	.mux_clks = top_muxes,
  	.num_mux_clks = ARRAY_SIZE(top_muxes),
@@ -59,15 +47,15 @@ diff --git a/drivers/clk/mediatek/clk-mt6873.c b/drivers/clk/mediatek/clk-mt6873
  };
  
  static const struct mt6873_clk_desc infra_ao_desc = {
-@@ -477,6 +493,7 @@
+@@ -477,6 +494,7 @@ static int clk_mt6873_probe(struct platform_device *pdev)
  	const struct mt6873_clk_desc *desc;
  	struct clk_hw_onecell_data *clk_data;
  	struct device_node *node = pdev->dev.of_node;
-+	void __iomem *base;
++	void __iomem *base = NULL;
  	int ret;
  
  	if (!clk_mt6873_root_is_supported())
-@@ -513,11 +530,27 @@
+@@ -513,11 +531,27 @@ static int clk_mt6873_probe(struct platform_device *pdev)
  			goto unregister_factors;
  	}
  
@@ -96,7 +84,7 @@ diff --git a/drivers/clk/mediatek/clk-mt6873.c b/drivers/clk/mediatek/clk-mt6873
  	}
  
  	ret = of_clk_add_hw_provider(node, of_clk_hw_onecell_get, clk_data);
-@@ -531,6 +564,12 @@
+@@ -531,6 +565,13 @@ unregister_gates:
  	if (desc->gate_clks)
  		mtk_clk_unregister_gates(desc->gate_clks, desc->num_gate_clks,
  					 clk_data);
@@ -104,22 +92,34 @@ diff --git a/drivers/clk/mediatek/clk-mt6873.c b/drivers/clk/mediatek/clk-mt6873
 +	if (desc->composite_clks) {
 +		mtk_clk_unregister_composites(desc->composite_clks,
 +					      desc->num_composite_clks, clk_data);
-+		iounmap(base);
++		if (base)
++			iounmap(base);
 +	}
  unregister_muxes:
  	if (desc->mux_clks)
  		mtk_clk_unregister_muxes(desc->mux_clks, desc->num_mux_clks,
-@@ -559,6 +598,13 @@
+@@ -559,6 +600,9 @@ static void clk_mt6873_remove(struct platform_device *pdev)
  		return;
  
  	of_clk_del_provider(pdev->dev.of_node);
-+	if (desc->composite_clks) {
-+		void __iomem *base = of_iomap(pdev->dev.of_node, 0);
++	if (desc->composite_clks)
 +		mtk_clk_unregister_composites(desc->composite_clks,
 +					      desc->num_composite_clks, clk_data);
-+		if (base)
-+			iounmap(base);
-+	}
  	if (desc->gate_clks)
  		mtk_clk_unregister_gates(desc->gate_clks, desc->num_gate_clks,
  					 clk_data);
+diff --git a/include/dt-bindings/clock/mt6873-clk.h b/include/dt-bindings/clock/mt6873-clk.h
+index 49fce94..cf10b91 100644
+--- a/include/dt-bindings/clock/mt6873-clk.h
++++ b/include/dt-bindings/clock/mt6873-clk.h
+@@ -71,7 +71,9 @@
+ #define CLK_TOP_MAINPLL_D4_D16		188
+ #define CLK_TOP_MAINPLL_D7_D4		189
+ #define CLK_TOP_UNIVPLL_D7		190
+-#define CLK_TOP_NR_CLK			191
++#define CLK_TOP_I2S3_M_SEL			191
++#define CLK_TOP_APLL12_DIV3			192
++#define CLK_TOP_NR_CLK			193
+ 
+ /* APMIXEDSYS clock IDs. */
+ #define CLK_APMIXED_MAINPLL		1
