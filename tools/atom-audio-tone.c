@@ -403,9 +403,11 @@ static int play_tone(int pcmfd, unsigned int period_size)
 }
 
 
-static int play_speaker_test(int pcmfd, unsigned int period_size)
+static int play_speaker_test(int pcmfd, unsigned int period_size, unsigned int rounds)
 {
-	const unsigned int rate = 48000, total_frames = 96000; /* 2.0 s */
+	const unsigned int rate = 48000, tone_frames = 96000; /* 2.0 s */
+	const unsigned int gap_frames = 19200; /* 0.4 s */
+	const unsigned int total_frames = rounds * tone_frames + (rounds - 1) * gap_frames;
 	unsigned int frames_per_chunk = period_size, written = 0, j;
 	int16_t *buf;
 	double phase = 0.0, step = 2.0 * 3.14159265358979323846 * 1000.0 / rate;
@@ -422,18 +424,26 @@ static int play_speaker_test(int pcmfd, unsigned int period_size)
 		free(buf);
 		return -1;
 	}
-	LOG("speaker_tone_start rate=%u total_frames=%u freq=1000 amp=4000", rate, total_frames);
+	LOG("speaker_tone_start rate=%u total_frames=%u freq=1000 amp=4000 rounds=%u",
+	    rate, total_frames, rounds);
 	while (written < total_frames) {
 		unsigned int chunk = frames_per_chunk;
 		if (written + chunk > total_frames)
 			chunk = total_frames - written;
 		for (j = 0; j < chunk; j++) {
-			int16_t v = (int16_t)(4000.0 * sin(phase));
+			unsigned int pos = (written + j) % (tone_frames + gap_frames);
+			int16_t v = 0;
+
+			if (pos < tone_frames) {
+				v = (int16_t)(4000.0 * sin(phase));
+				phase += step;
+				if (phase >= 2.0 * 3.14159265358979323846)
+					phase -= 2.0 * 3.14159265358979323846;
+			} else if (pos == tone_frames) {
+				phase = 0.0;
+			}
 			buf[2 * j] = v;
 			buf[2 * j + 1] = v;
-			phase += step;
-			if (phase >= 2.0 * 3.14159265358979323846)
-				phase -= 2.0 * 3.14159265358979323846;
 		}
 		if (write_chunk(pcmfd, buf, chunk) < 0) {
 			free(buf);
@@ -546,7 +556,7 @@ int main(int argc, char **argv)
 	if (setup_sw_params(pcmfd, period_size, buffer_size) < 0)
 		LOG("pcm_sw_params_failed errno=%d", errno);
 	if (speaker)
-		play_speaker_test(pcmfd, period_size);
+		play_speaker_test(pcmfd, period_size, speaker_dsp ? 3 : 1);
 	else
 		play_tone(pcmfd, period_size);
 	close(pcmfd);
