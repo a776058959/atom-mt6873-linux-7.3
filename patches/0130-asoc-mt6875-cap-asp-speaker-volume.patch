@@ -1,0 +1,49 @@
+--- a/sound/soc/mediatek/mt6875/mt6875-mt6359.c
++++ b/sound/soc/mediatek/mt6875/mt6875-mt6359.c
+@@ -316,6 +316,38 @@
+ 	SOC_DAPM_PIN_SWITCH("Earpiece"),
+ };
+ 
++/*
++ * The ASP path bypasses the vendor DSP protection firmware. Keep the
++ * CS35L41 output gain conservatively bounded even if a userspace mixer later
++ * raises its controls. Digital raw 57 is -9.5 dB and analog raw 1 is +1.5 dB
++ * (the current analog default 0 is +0.5 dB); the defaults are clipped by the
++ * ASoC limit helper and the advertised maxima cannot be raised by a mixer.
++ */
++static int mt6875_mt6359_late_probe(struct snd_soc_card *card)
++{
++	int ret;
++
++	ret = snd_soc_limit_volume(card, "Digital PCM Volume", 57);
++	if (ret) {
++		dev_err(card->dev,
++			"failed to cap Digital PCM Volume at -9.5 dB: %d\n",
++			ret);
++		return ret;
++	}
++
++	ret = snd_soc_limit_volume(card, "Analog PCM Volume", 1);
++	if (ret) {
++		dev_err(card->dev,
++			"failed to cap Analog PCM Volume at +1.5 dB: %d\n",
++			ret);
++		return ret;
++	}
++
++	dev_info(card->dev,
++		 "ASP gain caps applied: Digital PCM Volume <= 57 (-9.5 dB), Analog PCM Volume <= 1 (+1.5 dB)\n");
++	return 0;
++}
++
+ static struct snd_soc_card mt6875_mt6359_card = {
+ 	.name = CARD_NAME,
+ 	.driver_name = DRIVER_NAME,
+@@ -328,6 +360,7 @@
+ 	.num_dapm_widgets = ARRAY_SIZE(mt6875_mt6359_widgets),
+ 	.dapm_routes = mt6875_mt6359_routes,
+ 	.num_dapm_routes = ARRAY_SIZE(mt6875_mt6359_routes),
++	.late_probe = mt6875_mt6359_late_probe,
+ };
+ 
+ static int mt6875_mt6359_soc_probe(struct mtk_soc_card_data *soc_card_data, bool legacy)
