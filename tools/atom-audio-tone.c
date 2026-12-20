@@ -455,9 +455,13 @@ int main(int argc, char **argv)
 	char path[64];
 	struct snd_pcm_info info;
 
-	bool speaker = argc > 1 && (!strcmp(argv[1], "--speaker") || !strcmp(argv[1], "speaker"));
+	bool speaker_dsp = argc > 1 && (!strcmp(argv[1], "--speaker-dsp") ||
+					!strcmp(argv[1], "speaker-dsp"));
+	bool speaker = speaker_dsp || (argc > 1 && (!strcmp(argv[1], "--speaker") ||
+						    !strcmp(argv[1], "speaker")));
 
-	LOG("begin uid=%d mode=%s", getuid(), speaker ? "speaker" : "earpiece");
+	LOG("begin uid=%d mode=%s", getuid(),
+	    speaker_dsp ? "speaker-dsp" : (speaker ? "speaker" : "earpiece"));
 	for (card = 0; card < 4; card++) {
 		snprintf(path, sizeof(path), "/dev/snd/controlC%u", card);
 		ctlfd = open(path, O_RDWR);
@@ -489,6 +493,15 @@ int main(int argc, char **argv)
 		/* AFE DL2 -> I2S3 playback matrix switches (see mt6875-dai-i2s.c routes). */
 		set_control(ctlfd, "I2S3_CH1 DL2_CH1", 1);
 		set_control(ctlfd, "I2S3_CH2 DL2_CH2", 1);
+		if (speaker_dsp) {
+			/* Route PCM through CS35L41 DSP1 so WM_ADSP loads spk-prot firmware. */
+			if (set_control(ctlfd, "DSP1 Preload Switch", 1) < 0 ||
+			    set_control(ctlfd, "PCM Source", 1) < 0) {
+				LOG("speaker_dsp_route_failed");
+				close(ctlfd);
+				return 4;
+			}
+		}
 	}
 	for (dev = 0; dev < 16; dev++) {
 		int open_err;
