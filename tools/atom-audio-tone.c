@@ -500,7 +500,8 @@ int main(int argc, char **argv)
 		memset(&info, 0, sizeof(info));
 		if (ioctl(pcmfd, SNDRV_PCM_IOCTL_INFO, &info) == 0) {
 			LOG("pcm_open device=%u name=\"%s\" subname=\"%s\"", dev, info.id, info.subname);
-			if (speaker && !strstr(info.id, "Playback_2") && !strstr(info.subname, "Playback_2")) {
+			if (speaker && !strstr((const char *)info.id, "Playback_2") &&
+			    !strstr((const char *)info.subname, "Playback_2")) {
 				close(pcmfd);
 				pcmfd = -1;
 				continue;
