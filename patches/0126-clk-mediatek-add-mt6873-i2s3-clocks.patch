@@ -1,0 +1,125 @@
+diff --git a/include/dt-bindings/clock/mt6873-clk.h b/include/dt-bindings/clock/mt6873-clk.h
+--- a/include/dt-bindings/clock/mt6873-clk.h
++++ b/include/dt-bindings/clock/mt6873-clk.h
+@@ -71,7 +71,9 @@
+ #define CLK_TOP_MAINPLL_D4_D16		188
+ #define CLK_TOP_MAINPLL_D7_D4		189
+ #define CLK_TOP_UNIVPLL_D7		190
+-#define CLK_TOP_NR_CLK			191
++#define CLK_TOP_I2S3_M_SEL			191
++#define CLK_TOP_APLL12_DIV3			192
++#define CLK_TOP_NR_CLK			193
+ 
+ /* APMIXEDSYS clock IDs. */
+ #define CLK_APMIXED_MAINPLL		1
+diff --git a/drivers/clk/mediatek/clk-mt6873.c b/drivers/clk/mediatek/clk-mt6873.c
+--- a/drivers/clk/mediatek/clk-mt6873.c
++++ b/drivers/clk/mediatek/clk-mt6873.c
+@@ -27,6 +27,7 @@
+  */
+ 
+ #include <dt-bindings/clock/mt6873-clk.h>
++#include <linux/io.h>
+ #include <linux/mod_devicetable.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
+@@ -223,6 +224,17 @@
+ 	"apll2_ck",
+ };
+ 
++static const char * const i2s3_mck_parents[] = {
++	"aud_1_sel",
++	"aud_2_sel",
++};
++
++static const struct mtk_composite top_aud_composites[] = {
++	MUX(CLK_TOP_I2S3_M_SEL, "top_i2s3_m_sel", i2s3_mck_parents, 0x320, 19, 1),
++	DIV_GATE(CLK_TOP_APLL12_DIV3, "top_apll12_div3", "top_i2s3_m_sel",
++		 0x320, 3, 0x328, 8, 24),
++};
++
+ static const struct mtk_mux top_muxes[] = {
+ 	MUX_CLR_SET_UPD(CLK_TOP_MUX_AXI, "axi_sel", axi_parents,
+ 			0x10, 0x14, 0x18, 0, 3, -1, -1),
+@@ -436,6 +448,8 @@
+ 	unsigned int num_mux_clks;
+ 	const struct mtk_gate *gate_clks;
+ 	unsigned int num_gate_clks;
++	const struct mtk_composite *composite_clks;
++	unsigned int num_composite_clks;
+ };
+ 
+ static const struct mt6873_clk_desc topck_desc = {
+@@ -446,6 +460,8 @@
+ 	.num_factor_clks = ARRAY_SIZE(top_divs),
+ 	.mux_clks = top_muxes,
+ 	.num_mux_clks = ARRAY_SIZE(top_muxes),
++	.composite_clks = top_aud_composites,
++	.num_composite_clks = ARRAY_SIZE(top_aud_composites),
+ };
+ 
+ static const struct mt6873_clk_desc infra_ao_desc = {
+@@ -477,6 +493,7 @@
+ 	const struct mt6873_clk_desc *desc;
+ 	struct clk_hw_onecell_data *clk_data;
+ 	struct device_node *node = pdev->dev.of_node;
++	void __iomem *base;
+ 	int ret;
+ 
+ 	if (!clk_mt6873_root_is_supported())
+@@ -513,11 +530,27 @@
+ 			goto unregister_factors;
+ 	}
+ 
++	if (desc->composite_clks) {
++		base = of_iomap(node, 0);
++		if (!base) {
++			ret = -ENOMEM;
++			goto unregister_muxes;
++		}
++		ret = mtk_clk_register_composites(&pdev->dev,
++						 desc->composite_clks,
++						 desc->num_composite_clks,
++						 base, &mt6873_clk_lock, clk_data);
++		if (ret) {
++			iounmap(base);
++			goto unregister_muxes;
++		}
++	}
++
+ 	if (desc->gate_clks) {
+ 		ret = mtk_clk_register_gates(&pdev->dev, node, desc->gate_clks,
+ 					     desc->num_gate_clks, clk_data);
+ 		if (ret)
+-			goto unregister_muxes;
++			goto unregister_composites;
+ 	}
+ 
+ 	ret = of_clk_add_hw_provider(node, of_clk_hw_onecell_get, clk_data);
+@@ -531,6 +564,12 @@
+ 	if (desc->gate_clks)
+ 		mtk_clk_unregister_gates(desc->gate_clks, desc->num_gate_clks,
+ 					 clk_data);
++unregister_composites:
++	if (desc->composite_clks) {
++		mtk_clk_unregister_composites(desc->composite_clks,
++					      desc->num_composite_clks, clk_data);
++		iounmap(base);
++	}
+ unregister_muxes:
+ 	if (desc->mux_clks)
+ 		mtk_clk_unregister_muxes(desc->mux_clks, desc->num_mux_clks,
+@@ -559,6 +598,13 @@
+ 		return;
+ 
+ 	of_clk_del_provider(pdev->dev.of_node);
++	if (desc->composite_clks) {
++		void __iomem *base = of_iomap(pdev->dev.of_node, 0);
++		mtk_clk_unregister_composites(desc->composite_clks,
++					      desc->num_composite_clks, clk_data);
++		if (base)
++			iounmap(base);
++	}
+ 	if (desc->gate_clks)
+ 		mtk_clk_unregister_gates(desc->gate_clks, desc->num_gate_clks,
+ 					 clk_data);

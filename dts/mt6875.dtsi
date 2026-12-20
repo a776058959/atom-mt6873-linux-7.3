@@ -190,6 +190,8 @@
 					 <&topckgen CLK_TOP_AUD_ENGEN2_SEL>,
 					 <&topckgen CLK_TOP_APLL2_D4>,
 					 <&topckgen CLK_TOP_AUDIO_H_SEL>,
+					 <&topckgen CLK_TOP_I2S3_M_SEL>,
+					 <&topckgen CLK_TOP_APLL12_DIV3>,
 					 <&clk26m>;
 				clock-names = "aud_afe_clk",
 					      "aud_dac_clk",
@@ -215,6 +217,8 @@
 					      "top_mux_aud_eng2",
 					      "top_apll2_d4",
 					      "top_mux_audio_h",
+					      "top_i2s3_m_sel",
+					      "top_apll12_div3",
 					      "top_clk26m_clk";
 			};
 		};

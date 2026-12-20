@@ -157,6 +157,21 @@
 			bias-pull-up;
 		};
 	};
+	atom_aud_i2s3_off: aud-i2s3-off {
+		pins-gpio {
+			/* GPIO32/33/35 return to GPIO input with pull-down */
+			pinmux = <(32 << 8) (33 << 8) (35 << 8)>;
+			bias-pull-down;
+			input-enable;
+		};
+	};
+	atom_aud_i2s3_on: aud-i2s3-on {
+		pins-bus {
+			/* GPIO32=I2S3_BCK, GPIO33=I2S3_LRCK, GPIO35=I2S3_DO */
+			pinmux = <((32 << 8) | 1) ((33 << 8) | 1) ((35 << 8) | 1)>;
+			bias-disable;
+		};
+	};
 	atom_touch_pins: touch-pins {
 		pins-int {
 			/* GPIO21 EINT21, mode GPIO */
@@ -527,11 +542,14 @@
 &afe {
 	pinctrl-names = "aud_clk_mosi_off", "aud_clk_mosi_on",
 			"aud_dat_mosi_off", "aud_dat_mosi_on",
-			"aud_dat_miso_off", "aud_dat_miso_on";
+			"aud_dat_miso_off", "aud_dat_miso_on",
+			"aud_gpio_i2s3_off", "aud_gpio_i2s3_on";
 	pinctrl-0 = <&atom_aud_clk_mosi_off>;
 	pinctrl-1 = <&atom_aud_clk_mosi_on>;
 	pinctrl-2 = <&atom_aud_dat_mosi_off>;
 	pinctrl-3 = <&atom_aud_dat_mosi_on>;
 	pinctrl-4 = <&atom_aud_dat_miso_off>;
 	pinctrl-5 = <&atom_aud_dat_miso_on>;
+	pinctrl-6 = <&atom_aud_i2s3_off>;
+	pinctrl-7 = <&atom_aud_i2s3_on>;
 };
