@@ -1,0 +1,78 @@
+diff --git a/sound/soc/codecs/cs35l41-lib.c b/sound/soc/codecs/cs35l41-lib.c
+index 4616b3b..f1ac28a 100644
+--- a/sound/soc/codecs/cs35l41-lib.c
++++ b/sound/soc/codecs/cs35l41-lib.c
+@@ -1500,6 +1500,37 @@ EXPORT_SYMBOL_GPL(cs35l41_set_cspl_mbox_cmd);
+  * through the interrupt handshake used by the original vendor driver.
+  * The simplified status-polling helper above is kept for newer firmware.
+  */
++static void cs35l41_dump_legacy_mbox_regs(struct device *dev,
++					  struct regmap *regmap,
++					  const char *tag)
++{
++	unsigned int val;
++	int ret;
++
++#define CS35L41_DUMP_MBOX_REG(name, reg) do { \
++	ret = regmap_read(regmap, reg, &val); \
++	if (ret < 0) \
++		val = 0; \
++	dev_info(dev, "legacy-mbox-dump[%s]: " #name "=%#x ret=%d\n", \
++		 tag, val, ret); \
++} while (0)
++
++	CS35L41_DUMP_MBOX_REG(IRQ1_STATUS2, CS35L41_IRQ1_STATUS2);
++	CS35L41_DUMP_MBOX_REG(IRQ2_STATUS2, CS35L41_IRQ2_STATUS2);
++	CS35L41_DUMP_MBOX_REG(IRQ1_MASK2, CS35L41_IRQ1_MASK2);
++	CS35L41_DUMP_MBOX_REG(IRQ2_MASK2, CS35L41_IRQ2_MASK2);
++	CS35L41_DUMP_MBOX_REG(DSP_MBOX_2, CS35L41_DSP_MBOX_2);
++	CS35L41_DUMP_MBOX_REG(DSP_VIRT1_MBOX_1, CS35L41_DSP_VIRT1_MBOX_1);
++	CS35L41_DUMP_MBOX_REG(DSP_VIRT2_MBOX_1, CS35L41_DSP_VIRT2_MBOX_1);
++	CS35L41_DUMP_MBOX_REG(DSP1_CCM_CORE_CTRL, CS35L41_DSP1_CCM_CORE_CTRL);
++	CS35L41_DUMP_MBOX_REG(DAC_PCM1_SRC, CS35L41_DAC_PCM1_SRC);
++	CS35L41_DUMP_MBOX_REG(DSP1_RX1_SRC, CS35L41_DSP1_RX1_SRC);
++	CS35L41_DUMP_MBOX_REG(DSP1_RX2_SRC, CS35L41_DSP1_RX2_SRC);
++	CS35L41_DUMP_MBOX_REG(DSP1_RX5_SRC, CS35L41_DSP1_RX5_SRC);
++	CS35L41_DUMP_MBOX_REG(DSP1_RX6_SRC, CS35L41_DSP1_RX6_SRC);
++#undef CS35L41_DUMP_MBOX_REG
++}
++
+ int cs35l41_set_cspl_mbox_cmd_legacy(struct device *dev, struct regmap *regmap,
+ 				     enum cs35l41_cspl_mbox_cmd cmd)
+ {
+@@ -1508,19 +1539,24 @@ int cs35l41_set_cspl_mbox_cmd_legacy(struct device *dev, struct regmap *regmap,
+ 	int ret;
+ 	int i;
+ 
++	cs35l41_dump_legacy_mbox_regs(dev, regmap, "entry");
++
+ 	/* Clear DSP and AP sticky bits and unmask the DSP mailbox interrupt. */
+ 	regmap_write(regmap, CS35L41_IRQ2_STATUS2,
+ 		     1 << CS35L41_CSPL_MBOX_CMD_DRV_SHIFT);
+ 	regmap_write(regmap, CS35L41_IRQ1_STATUS2,
+-		     1 << CS35L41_CSPL_MBOX_CMD_FW_SHIFT);
++		     (1 << CS35L41_CSPL_MBOX_CMD_DRV_SHIFT) |
++		     (1 << CS35L41_CSPL_MBOX_CMD_FW_SHIFT));
+ 	regmap_update_bits(regmap, CS35L41_IRQ2_MASK2,
+ 			   1 << CS35L41_CSPL_MBOX_CMD_DRV_SHIFT, 0);
++	cs35l41_dump_legacy_mbox_regs(dev, regmap, "cleared");
+ 
+ 	ret = regmap_write(regmap, CS35L41_DSP_VIRT1_MBOX_1, cmd);
+ 	if (ret < 0) {
+ 		dev_err(dev, "Failed to write legacy MBOX: %d\n", ret);
+ 		goto out_mask;
+ 	}
++	cs35l41_dump_legacy_mbox_regs(dev, regmap, "after-write");
+ 
+ 	for (i = 0; i < 5; i++) {
+ 		usleep_range(1000, 1010);
+@@ -1534,6 +1570,9 @@ int cs35l41_set_cspl_mbox_cmd_legacy(struct device *dev, struct regmap *regmap,
+ 			break;
+ 		}
+ 	}
++	cs35l41_dump_legacy_mbox_regs(dev, regmap, "after-wait");
++	dev_info(dev, "legacy-mbox-result: cmd=%u ack=%d sts=%#x\n",
++		 cmd, ack, sts);
+ 
+ 	if (!ack)
+ 		dev_warn(dev, "No legacy DSP mailbox ack for cmd %u, status %u\n",

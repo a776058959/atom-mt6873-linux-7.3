@@ -504,9 +504,9 @@ int main(int argc, char **argv)
 		set_control(ctlfd, "I2S3_CH1 DL2_CH1", 1);
 		set_control(ctlfd, "I2S3_CH2 DL2_CH2", 1);
 		if (speaker_dsp) {
-			/* Route PCM through CS35L41 DSP1 so WM_ADSP loads spk-prot firmware. */
-			if (set_control(ctlfd, "DSP1 Preload Switch", 1) < 0 ||
-			    set_control(ctlfd, "PCM Source", 1) < 0) {
+			/* No preload switch: let DAPM start DSP1 on first playback. */
+			LOG("speaker_dsp_no_preload");
+			if (set_control(ctlfd, "PCM Source", 1) < 0) {
 				LOG("speaker_dsp_route_failed");
 				close(ctlfd);
 				return 4;
