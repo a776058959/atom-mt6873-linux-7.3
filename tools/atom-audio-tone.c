@@ -405,7 +405,7 @@ static int play_tone(int pcmfd, unsigned int period_size)
 
 static int play_speaker_test(int pcmfd, unsigned int period_size)
 {
-	const unsigned int rate = 48000, total_frames = 28800; /* 0.6 s */
+	const unsigned int rate = 48000, total_frames = 96000; /* 2.0 s */
 	unsigned int frames_per_chunk = period_size, written = 0, j;
 	int16_t *buf;
 	double phase = 0.0, step = 2.0 * 3.14159265358979323846 * 1000.0 / rate;
@@ -422,13 +422,13 @@ static int play_speaker_test(int pcmfd, unsigned int period_size)
 		free(buf);
 		return -1;
 	}
-	LOG("speaker_tone_start rate=%u total_frames=%u freq=1000 amp=1000", rate, total_frames);
+	LOG("speaker_tone_start rate=%u total_frames=%u freq=1000 amp=4000", rate, total_frames);
 	while (written < total_frames) {
 		unsigned int chunk = frames_per_chunk;
 		if (written + chunk > total_frames)
 			chunk = total_frames - written;
 		for (j = 0; j < chunk; j++) {
-			int16_t v = (int16_t)(1000.0 * sin(phase));
+			int16_t v = (int16_t)(4000.0 * sin(phase));
 			buf[2 * j] = v;
 			buf[2 * j + 1] = v;
 			phase += step;
@@ -451,7 +451,7 @@ static int play_speaker_test(int pcmfd, unsigned int period_size)
 int main(int argc, char **argv)
 {
 	int ctlfd = -1, pcmfd = -1;
-	unsigned int card = 0, dev, period_size = 0, buffer_size = 0;
+	unsigned int card = 0, dev, pdev, pcmdev = 0, period_size = 0, buffer_size = 0;
 	char path[64];
 	struct snd_pcm_info info;
 
@@ -485,21 +485,26 @@ int main(int argc, char **argv)
 		set_control(ctlfd, "RCV Mux", 2);      /* Voice Playback */
 		set_volume_percent(ctlfd, "Headset Volume", 75);
 		set_volume_percent(ctlfd, "Handset Volume", 75);
+	} else {
+		/* AFE DL2 -> I2S3 playback matrix switches (see mt6875-dai-i2s.c routes). */
+		set_control(ctlfd, "I2S3_CH1 DL2_CH1", 1);
+		set_control(ctlfd, "I2S3_CH2 DL2_CH2", 1);
 	}
 	for (dev = 0; dev < 16; dev++) {
 		int open_err;
 
-		snprintf(path, sizeof(path), "/dev/snd/pcmC%uD%up", card, dev);
+		pdev = speaker ? 15 - dev : dev;
+		snprintf(path, sizeof(path), "/dev/snd/pcmC%uD%up", card, pdev);
 		pcmfd = open(path, O_RDWR);
 		if (pcmfd < 0) {
 			open_err = errno;
-			if (dev < 4)
-				LOG("pcm_open_failed device=%u errno=%d", dev, open_err);
+			if (pdev < 4)
+				LOG("pcm_open_failed device=%u errno=%d", pdev, open_err);
 			continue;
 		}
 		memset(&info, 0, sizeof(info));
 		if (ioctl(pcmfd, SNDRV_PCM_IOCTL_INFO, &info) == 0) {
-			LOG("pcm_open device=%u name=\"%s\" subname=\"%s\"", dev, info.id, info.subname);
+			LOG("pcm_open device=%u name=\"%s\" subname=\"%s\"", pdev, info.id, info.subname);
 			if (speaker && !strstr((const char *)info.id, "Playback_2") &&
 			    !strstr((const char *)info.subname, "Playback_2")) {
 				close(pcmfd);
@@ -507,14 +512,16 @@ int main(int argc, char **argv)
 				continue;
 			}
 		} else {
-			LOG("pcm_info_failed device=%u errno=%d", dev, errno);
+			LOG("pcm_info_failed device=%u errno=%d", pdev, errno);
 			close(pcmfd);
 			pcmfd = -1;
 			continue;
 		}
-		if (setup_hw_params(pcmfd, &period_size, &buffer_size) == 0)
+		if (setup_hw_params(pcmfd, &period_size, &buffer_size) == 0) {
+			pcmdev = pdev;
 			break;
-		LOG("pcm_try_next device=%u", dev);
+		}
+		LOG("pcm_try_next device=%u", pdev);
 		close(pcmfd);
 		pcmfd = -1;
 	}
@@ -522,7 +529,7 @@ int main(int argc, char **argv)
 		LOG("no_usable_pcm");
 		return 3;
 	}
-	LOG("pcm_device=%u", dev);
+	LOG("pcm_device=%u", pcmdev);
 	if (setup_sw_params(pcmfd, period_size, buffer_size) < 0)
 		LOG("pcm_sw_params_failed errno=%d", errno);
 	if (speaker)
