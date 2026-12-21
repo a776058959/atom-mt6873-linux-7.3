@@ -315,7 +315,7 @@ static VOID stp_trace32_dump(VOID)
 		STP_INFO_FUNC("[len=%d][type=%d]%s\n", stp_core_ctx.rx_counter,
 					stp_core_ctx.parser.type, stp_core_ctx.rx_buf);
 		/* Stage15 probe6: capture the complete firmware exception payload, not just %s. */
-		if (osal_strstr((const char *)stp_core_ctx.rx_buf, "<EXCEPTION>")) {
+		if (osal_strstr((PINT8)stp_core_ctx.rx_buf, "<EXCEPTION>")) {
 			dump_len = stp_core_ctx.rx_counter;
 			if (dump_len > 256)
 				dump_len = 256;
