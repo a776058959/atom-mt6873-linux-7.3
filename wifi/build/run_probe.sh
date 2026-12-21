@@ -63,7 +63,14 @@ run_one() {
 
 set +e
 
+# Reset the kernel-side base symbol table before each external modpost. The
+# vmlinux-only build emits vmlinux.symvers (7.3 layout).
+reset_kernel_symvers() {
+	cp "$KERNEL_SRC/vmlinux.symvers" "$KERNEL_SRC/Module.symvers"
+}
+
 # 1. WMT platform/core first: its exports are required by the adaptor and gen4m.
+reset_kernel_symvers
 run_one wmt_drv make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
 	CROSS_COMPILE="$CROSS_COMPILE" M="$VENDOR/common" \
 	CONFIG_MTK_COMBO=y CONFIG_MTK_COMBO_CHIP='"CONSYS_6873"' \
@@ -76,6 +83,7 @@ run_one wmt_drv make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
 	V=0 -k modules
 
 # 2. Userspace-facing Wi-Fi control module; link against the WMT exports.
+reset_kernel_symvers
 run_one adaptor make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
 	CROSS_COMPILE="$CROSS_COMPILE" M="$VENDOR/wlan/adaptor" \
 	ADAPTOR_OPTS=CONNAC2X2 CONFIG_WLAN_DRV_BUILD_IN=n \
@@ -86,6 +94,7 @@ run_one adaptor make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
 
 # 3. Full gen4m. The first round is diagnostic only; many legacy API and vendor
 #    header errors are expected before any meaningful linking is possible.
+reset_kernel_symvers
 run_one gen4m make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
 	CROSS_COMPILE="$CROSS_COMPILE" M="$VENDOR/wlan/core/gen4m" \
 	MODULE_NAME=wlan_drv_gen4m CONFIG_MTK_SUPPORT_OS=linux \

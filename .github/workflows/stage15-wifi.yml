@@ -70,7 +70,10 @@ jobs:
           make -C linux -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- vmlinux 2>&1 | tee stage15-vmlinux.log
           test -f linux/include/generated/autoconf.h
           test -f linux/scripts/mod/modpost
-          test -s linux/Module.symvers
+          test -s linux/vmlinux.symvers
+          # 7.3 emits exported kernel symbols as vmlinux.symvers for a
+          # vmlinux-only build. External-module modpost consumes Module.symvers.
+          cp linux/vmlinux.symvers linux/Module.symvers
           wc -l linux/Module.symvers
 
       - name: Compile Wi-Fi vendor probes
@@ -93,6 +96,7 @@ jobs:
             ${{ runner.temp }}/stage15-logs/**
             stage15-vmlinux.log
             linux/Module.symvers
+            linux/vmlinux.symvers
             wifi/vendor/**/*.ko
             wifi/vendor/**/Module.symvers
 
