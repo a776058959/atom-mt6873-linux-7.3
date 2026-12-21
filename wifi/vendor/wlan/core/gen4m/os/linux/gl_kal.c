@@ -7989,6 +7989,10 @@ int wlan_set_rps_map(struct netdev_rx_queue *queue, unsigned long rps_value)
 
 void kalSetRpsMap(IN struct GLUE_INFO *glue, IN unsigned long value)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+	(void)glue;
+	(void)value;
+#else
 	int32_t i = 0, j = 0;
 	struct net_device *dev = NULL;
 
@@ -7999,6 +8003,7 @@ void kalSetRpsMap(IN struct GLUE_INFO *glue, IN unsigned long value)
 				wlan_set_rps_map(&dev->_rx[j], value);
 		}
 	}
+#endif
 }
 
 int32_t kalPerMonSetForceEnableFlag(uint8_t uFlag)

@@ -503,6 +503,7 @@ OS_OBJS := 	$(OS_DIR)gl_init.o \
 		$(OS_DIR)gl_hook_api.o \
 		$(OS_DIR)gl_rst.o \
 		$(OS_DIR)gl_cfg80211.o \
+		$(OS_DIR)gl_compat73.o \
 		$(OS_DIR)gl_proc.o \
 		$(OS_DIR)gl_sys.o \
 		$(OS_DIR)gl_vendor.o \

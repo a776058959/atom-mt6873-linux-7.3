@@ -595,33 +595,29 @@ static ssize_t procDbgLevelWrite(struct file *file, const char __user *buffer,
 	return count;
 }
 
-static const struct file_operations dbglevel_ops = {
-	.owner = THIS_MODULE,
-	.read = procDbgLevelRead,
-	.write = procDbgLevelWrite,
+static const struct proc_ops dbglevel_ops = {
+	.proc_read = procDbgLevelRead,
+	.proc_write = procDbgLevelWrite,
 };
 
 #if WLAN_INCLUDE_PROC
 #if	CFG_SUPPORT_EASY_DEBUG
 
-static const struct file_operations efusedump_ops = {
-	.owner = THIS_MODULE,
-	.open = procEfuseDumpOpen,
-	.read = seq_read,
-	.llseek = seq_lseek,
-	.release = seq_release,
+static const struct proc_ops efusedump_ops = {
+	.proc_open = procEfuseDumpOpen,
+	.proc_read = seq_read,
+	.proc_lseek = seq_lseek,
+	.proc_release = seq_release,
 };
 
-static const struct file_operations drivercmd_ops = {
-	.owner = THIS_MODULE,
-	.read = procDriverCmdRead,
-	.write = procDriverCmdWrite,
+static const struct proc_ops drivercmd_ops = {
+	.proc_read = procDriverCmdRead,
+	.proc_write = procDriverCmdWrite,
 };
 
-static const struct file_operations cfg_ops = {
-	.owner = THIS_MODULE,
-	.read = procCfgRead,
-	.write = procCfgWrite,
+static const struct proc_ops cfg_ops = {
+	.proc_read = procCfgRead,
+	.proc_write = procCfgWrite,
 };
 #endif
 #endif
@@ -757,10 +753,9 @@ static ssize_t procMCRWrite(struct file *file, const char __user *buffer,
 
 }				/* end of procMCRWrite() */
 
-static const struct file_operations mcr_ops = {
-	.owner = THIS_MODULE,
-	.read = procMCRRead,
-	.write = procMCRWrite,
+static const struct proc_ops mcr_ops = {
+	.proc_read = procMCRRead,
+	.proc_write = procMCRWrite,
 };
 
 #if CFG_SUPPORT_SET_CAM_BY_PROC
@@ -832,9 +827,8 @@ static ssize_t procSetCamCfgWrite(struct file *file, const char __user *buffer,
 	return count;
 }
 
-static const struct file_operations proc_set_cam_ops = {
-	.owner = THIS_MODULE,
-	.write = procSetCamCfgWrite,
+static const struct proc_ops proc_set_cam_ops = {
+	.proc_write = procSetCamCfgWrite,
 };
 #endif /*CFG_SUPPORT_SET_CAM_BY_PROC */
 
@@ -966,10 +960,9 @@ static ssize_t procPktDelayDbgCfgWrite(struct file *file, const char *buffer,
 	return count;
 }
 
-static const struct file_operations proc_pkt_delay_dbg_ops = {
-	.owner = THIS_MODULE,
-	.read = procPktDelayDbgCfgRead,
-	.write = procPktDelayDbgCfgWrite,
+static const struct proc_ops proc_pkt_delay_dbg_ops = {
+	.proc_read = procPktDelayDbgCfgRead,
+	.proc_write = procPktDelayDbgCfgWrite,
 };
 
 #if CFG_SUPPORT_DEBUG_FS
@@ -1038,10 +1031,9 @@ static ssize_t procRoamWrite(struct file *file, const char __user *buffer,
 	return count;
 }
 
-static const struct file_operations roam_ops = {
-	.owner = THIS_MODULE,
-	.read = procRoamRead,
-	.write = procRoamWrite,
+static const struct proc_ops roam_ops = {
+	.proc_read = procRoamRead,
+	.proc_write = procRoamWrite,
 };
 #endif
 
@@ -1101,10 +1093,9 @@ static ssize_t procCountryWrite(struct file *file, const char __user *buffer,
 	return count;
 }
 
-static const struct file_operations country_ops = {
-	.owner = THIS_MODULE,
-	.read = procCountryRead,
-	.write = procCountryWrite,
+static const struct proc_ops country_ops = {
+	.proc_read = procCountryRead,
+	.proc_write = procCountryWrite,
 };
 
 static ssize_t procAutoPerfCfgRead(struct file *filp, char __user *buf,
@@ -1190,10 +1181,9 @@ static ssize_t procAutoPerfCfgWrite(struct file *file, const char *buffer,
 	return -EFAULT;
 }
 
-static const struct file_operations auto_perf_ops = {
-	.owner = THIS_MODULE,
-	.read = procAutoPerfCfgRead,
-	.write = procAutoPerfCfgWrite,
+static const struct proc_ops auto_perf_ops = {
+	.proc_read = procAutoPerfCfgRead,
+	.proc_write = procAutoPerfCfgWrite,
 };
 
 #if (CFG_SUPPORT_PRE_ON_PHY_ACTION == 1)
@@ -1260,10 +1250,9 @@ static ssize_t procCalResultWrite(struct file *file, const char __user *buffer,
 	return count;
 }
 
-static const struct file_operations cal_result_ops = {
-	.owner = THIS_MODULE,
-	.read = procCalResultRead,
-	.write = procCalResultWrite,
+static const struct proc_ops cal_result_ops = {
+	.proc_read = procCalResultRead,
+	.proc_write = procCalResultWrite,
 };
 #endif /*(CFG_SUPPORT_PRE_ON_PHY_ACTION == 1)*/
 
@@ -1804,10 +1793,9 @@ static ssize_t cfgWrite(struct file *filp, const char __user *buf,
 	return count;
 }
 
-static const struct file_operations fwcfg_ops = {
-	.owner = THIS_MODULE,
-	.read = cfgRead,
-	.write = cfgWrite,
+static const struct proc_ops fwcfg_ops = {
+	.proc_read = cfgRead,
+	.proc_write = cfgWrite,
 };
 
 int32_t cfgRemoveProcEntry(void)

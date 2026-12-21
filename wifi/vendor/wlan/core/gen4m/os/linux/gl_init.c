@@ -76,6 +76,7 @@
 #include "wlan_lib.h"
 #include "gl_wext.h"
 #include "gl_cfg80211.h"
+#include "gl_compat73.h"
 #include "precomp.h"
 #if CFG_SUPPORT_AGPS_ASSIST
 #include "gl_kal.h"
@@ -461,19 +462,19 @@ static struct cfg80211_ops mtk_cfg_ops = {
 	.add_virtual_intf = mtk_cfg_add_iface,
 	.del_virtual_intf = mtk_cfg_del_iface,
 	.change_virtual_intf = mtk_cfg_change_iface,
-	.add_key = mtk_cfg_add_key,
-	.get_key = mtk_cfg_get_key,
-	.del_key = mtk_cfg_del_key,
-	.set_default_mgmt_key = mtk_cfg_set_default_mgmt_key,
-	.set_default_key = mtk_cfg_set_default_key,
-	.get_station = mtk_cfg_get_station,
+	.add_key = mtk73_add_key,
+	.get_key = mtk73_get_key,
+	.del_key = mtk73_del_key,
+	.set_default_mgmt_key = mtk73_set_default_mgmt_key,
+	.set_default_key = mtk73_set_default_key,
+	.get_station = mtk73_get_station,
 #if CFG_SUPPORT_TDLS
-	.change_station = mtk_cfg_change_station,
-	.add_station = mtk_cfg_add_station,
+	.change_station = mtk73_change_station,
+	.add_station = mtk73_add_station,
 	.tdls_oper = mtk_cfg_tdls_oper,
-	.tdls_mgmt = mtk_cfg_tdls_mgmt,
+	.tdls_mgmt = mtk73_tdls_mgmt,
 #endif
-	.del_station = mtk_cfg_del_station,	/* AP/P2P use this function */
+	.del_station = mtk73_del_station,	/* AP/P2P use this function */
 	.scan = mtk_cfg_scan,
 #if KERNEL_VERSION(4, 5, 0) <= CFG80211_VERSION_CODE
 	.abort_scan = mtk_cfg_abort_scan,
@@ -500,18 +501,18 @@ static struct cfg80211_ops mtk_cfg_ops = {
 	.assoc = mtk_cfg_assoc,
 
 	/* Action Frame TX/RX */
-	.remain_on_channel = mtk_cfg_remain_on_channel,
+	.remain_on_channel = mtk73_remain_on_channel,
 	.cancel_remain_on_channel = mtk_cfg_cancel_remain_on_channel,
-	.mgmt_tx = mtk_cfg_mgmt_tx,
+	.mgmt_tx = mtk73_mgmt_tx,
 	/* .mgmt_tx_cancel_wait        = mtk_cfg80211_mgmt_tx_cancel_wait, */
-	.mgmt_frame_register = mtk_cfg_mgmt_frame_register,
+	.update_mgmt_frame_registrations = mtk73_update_mgmt_frame_registrations,
 
 #ifdef CONFIG_NL80211_TESTMODE
 	.testmode_cmd = mtk_cfg_testmode_cmd,
 #endif
 
 #if (CFG_SUPPORT_DFS_MASTER == 1)
-	.start_radar_detection = mtk_cfg_start_radar_detection,
+	.start_radar_detection = mtk73_start_radar_detection,
 #if KERNEL_VERSION(3, 13, 0) <= CFG80211_VERSION_CODE
 	.channel_switch = mtk_cfg_channel_switch,
 #endif
@@ -523,12 +524,12 @@ static struct cfg80211_ops mtk_cfg_ops = {
 	.deauth = mtk_cfg_deauth,
 	.disassoc = mtk_cfg_disassoc,
 	.start_ap = mtk_cfg_start_ap,
-	.change_beacon = mtk_cfg_change_beacon,
-	.stop_ap = mtk_cfg_stop_ap,
-	.set_wiphy_params = mtk_cfg_set_wiphy_params,
-	.set_bitrate_mask = mtk_cfg_set_bitrate_mask,
-	.set_tx_power = mtk_cfg_set_txpower,
-	.get_tx_power = mtk_cfg_get_txpower,
+	.change_beacon = mtk73_change_beacon,
+	.stop_ap = mtk73_stop_ap,
+	.set_wiphy_params = mtk73_set_wiphy_params,
+	.set_bitrate_mask = mtk73_set_bitrate_mask,
+	.set_tx_power = mtk73_set_tx_power,
+	.get_tx_power = mtk73_get_tx_power,
 #endif
 	.update_ft_ies = mtk_cfg80211_update_ft_ies,
 #if CFG_SUPPORT_WPA3
