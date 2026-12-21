@@ -1,3 +1,4 @@
+diff --git a/sound/soc/mediatek/mt6875/mt6875-mt6359.c b/sound/soc/mediatek/mt6875/mt6875-mt6359.c
 --- a/sound/soc/mediatek/mt6875/mt6875-mt6359.c
 +++ b/sound/soc/mediatek/mt6875/mt6875-mt6359.c
 @@ -9,6 +9,7 @@
@@ -6,9 +7,9 @@
  #include <linux/pm_runtime.h>
 +#include <linux/slab.h>
  #include <sound/soc.h>
+ #include <sound/pcm_params.h>
  
- #include "../../codecs/cs35l41.h"
-@@ -316,6 +317,94 @@
+@@ -318,6 +319,94 @@
  	SOC_DAPM_PIN_SWITCH("Earpiece"),
  };
  
@@ -103,7 +104,7 @@
  static struct snd_soc_card mt6875_mt6359_card = {
  	.name = CARD_NAME,
  	.driver_name = DRIVER_NAME,
-@@ -328,6 +417,7 @@
+@@ -330,6 +419,7 @@
  	.num_dapm_widgets = ARRAY_SIZE(mt6875_mt6359_widgets),
  	.dapm_routes = mt6875_mt6359_routes,
  	.num_dapm_routes = ARRAY_SIZE(mt6875_mt6359_routes),
