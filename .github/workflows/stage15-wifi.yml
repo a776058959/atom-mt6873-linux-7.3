@@ -85,6 +85,8 @@ jobs:
           # 7.3 emits exported kernel symbols as vmlinux.symvers for a
           # vmlinux-only build. External-module modpost consumes Module.symvers.
           cp linux/vmlinux.symvers linux/Module.symvers
+          make -C linux -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- modules_prepare
+          test -f linux/scripts/module.lds
           wc -l linux/Module.symvers
 
       - name: Save mainline build cache

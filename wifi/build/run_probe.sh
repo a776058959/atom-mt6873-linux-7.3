@@ -81,11 +81,7 @@ run_one wmt_drv make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
 	TARGET_BUILD_VARIANT=user KCFLAGS="$PROBE_KCFLAGS" \
 	KBUILD_CFLAGS_MODULE="-DMODULE -Wno-error" \
 	KBUILD_MODPOST_WARN=1 \
-	V=1 -k modules
-	echo "--- wmt build products"
-	ls -la "$VENDOR/common" | grep -E 'wmt_drv|modules\.order|Module\.symvers' || true
-	echo "--- wmt modules.order"
-	cat "$VENDOR/common/modules.order" 2>/dev/null || true
+	V=0 -k modules
 
 # 2. Userspace-facing Wi-Fi control module; link against the WMT exports.
 reset_kernel_symvers
