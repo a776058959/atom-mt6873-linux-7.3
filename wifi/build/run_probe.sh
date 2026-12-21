@@ -80,6 +80,7 @@ run_one wmt_drv make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
 	WMT_LEGACY_UART=$(WMT_LEGACY_UART) \
 	TARGET_BUILD_VARIANT=user KCFLAGS="$PROBE_KCFLAGS" \
 	KBUILD_CFLAGS_MODULE="-DMODULE -Wno-error" \
+	KBUILD_MODPOST_WARN=1 \
 	V=0 -k modules
 
 # 2. Userspace-facing Wi-Fi control module; link against the WMT exports.
@@ -90,6 +91,7 @@ run_one adaptor make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
 	CONFIG_MTK_CONN_LTE_IDC_SUPPORT=n KCFLAGS="$PROBE_KCFLAGS" \
 	KBUILD_CFLAGS_MODULE="-DMODULE -Wno-error" \
 	KBUILD_EXTRA_SYMBOLS="$VENDOR/common/Module.symvers" \
+	KBUILD_MODPOST_WARN=1 \
 	V=0 -k modules
 
 # 3. Full gen4m. The first round is diagnostic only; many legacy API and vendor
@@ -106,6 +108,7 @@ run_one gen4m make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
 	TARGET_BUILD_VARIANT=user KCFLAGS="$PROBE_KCFLAGS" \
 	KBUILD_CFLAGS_MODULE="-DMODULE -Wno-error" \
 	KBUILD_EXTRA_SYMBOLS="$VENDOR/common/Module.symvers $VENDOR/wlan/adaptor/Module.symvers" \
+	KBUILD_MODPOST_WARN=1 \
 	V=0 -k modules
 
 set -e
@@ -124,6 +127,18 @@ set -e
 	echo "--- unresolved modpost symbols"
 	grep -h '^WARNING: modpost:.*undefined!' "$LOG_DIR"/*.log 2>/dev/null | sort -u | head -120 || true
 } > "$LOG_DIR/summary.txt"
+
+for entry in \
+	"wmt_drv:$VENDOR/common/wmt_drv.ko" \
+	"adaptor:$VENDOR/wlan/adaptor/wmt_chrdev_wifi.ko" \
+	"gen4m:$VENDOR/wlan/core/gen4m/wlan_drv_gen4m.ko"; do
+	name=${entry%%:*}
+	ko=${entry#*:}
+	if [ -s "$ko" ]; then
+		"${CROSS_COMPILE}nm" -u "$ko" | awk '{print $NF}' | sort -u > "$LOG_DIR/$name.undef.txt"
+		echo "$name: $(wc -l < "$LOG_DIR/$name.undef.txt") undefined symbols"
+	fi
+done
 
 cat "$LOG_DIR/summary.txt"
 
