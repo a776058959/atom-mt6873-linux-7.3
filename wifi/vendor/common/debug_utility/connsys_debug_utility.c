@@ -555,7 +555,7 @@ static int connlog_set_alarm_timer(void)
 	ktime_t kt;
 
 	kt = ktime_set(gDev.log_alarm.alarm_sec, 0);
-	alarm_start_relative(&gDev.log_alarm.alarm_timer, kt);
+	alarm_start_timer(&gDev.log_alarm.alarm_timer, kt, true);
 
 	pr_info("[connsys_log_alarm] alarm timer enabled timeout=[%d]", gDev.log_alarm.alarm_sec);
 	return 0;
@@ -677,15 +677,14 @@ EXPORT_SYMBOL(connsys_log_blank_state_changed);
 * RETURNS
 *  void
 *****************************************************************************/
-static enum alarmtimer_restart alarm_timer_handler(struct alarm *alarm,
-	ktime_t now)
+static void alarm_timer_handler(struct alarm *alarm, ktime_t now)
 {
 	ktime_t kt;
 	struct rtc_time tm;
 	unsigned int tsec, tusec;
 
 	connsys_dedicated_log_get_utc_time(&tsec, &tusec);
-	rtc_time_to_tm(tsec, &tm);
+	tm = rtc_ktime_to_tm(ktime_set(tsec, 0));
 	pr_info("[connsys_log_alarm] alarm_timer triggered [%d-%02d-%02d %02d:%02d:%02d.%09u]"
 			, tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday
 			, tm.tm_hour, tm.tm_min, tm.tm_sec, tusec);
@@ -694,10 +693,9 @@ static enum alarmtimer_restart alarm_timer_handler(struct alarm *alarm,
 
 	spin_lock_irqsave(&gDev.log_alarm.alarm_lock, gDev.log_alarm.flags);
 	kt = ktime_set(gDev.log_alarm.alarm_sec, 0);
-	alarm_start_relative(&gDev.log_alarm.alarm_timer, kt);
+	alarm_start_timer(&gDev.log_alarm.alarm_timer, kt, true);
 	spin_unlock_irqrestore(&gDev.log_alarm.alarm_lock, gDev.log_alarm.flags);
 
-	return ALARMTIMER_NORESTART;
 }
 
 /*****************************************************************************

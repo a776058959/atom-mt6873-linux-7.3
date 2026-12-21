@@ -33,6 +33,7 @@
 
 #include "osal.h"
 #include "connectivity_build_in_adapter.h"
+#include <linux/string.h>
 
 /*******************************************************************************
 *                              C O N S T A N T S
@@ -120,12 +121,14 @@ INT32 osal_strncmp(const PINT8 dst, const PINT8 src, UINT32 len)
 
 PINT8 osal_strcpy(PINT8 dst, const PINT8 src)
 {
-	return strncpy(dst, src, strlen(src)+1);
+	strscpy(dst, src, strlen(src) + 1);
+	return dst;
 }
 
 PINT8 osal_strncpy(PINT8 dst, const PINT8 src, UINT32 len)
 {
-	return strncpy(dst, src, len);
+	strscpy(dst, src, len);
+	return dst;
 }
 
 PINT8 osal_strcat(PINT8 dst, const PINT8 src)

@@ -24,6 +24,7 @@ grep -E '^CONFIG_(CFG80211|CFG80211_WEXT|WIRELESS_EXT|WEXT|RFKILL|MODULES|NET)='
 COMMON_INCLUDES=""
 for dir in \
 	"$VENDOR/include_mt-plat" \
+	"$VENDOR/include_btif" \
 	"$VENDOR/common" \
 	"$VENDOR/common/common_main/include" \
 	"$VENDOR/common/common_main/linux/include" \
@@ -35,10 +36,11 @@ for dir in \
 	"$VENDOR/wlan/core/gen4m/include" \
 	"$VENDOR/wlan/core/gen4m/os/linux/include" \
 	"$VENDOR/wlan/core/gen4m/os/linux/hif/axi/include" \
-	"$VENDOR/wlan/core/gen4m/os/linux/hif/common/include"; do
+	"$VENDOR/wlan/core/gen4m/os/linux/hif/common/include" \
+	"$ROOT/wifi/shim/include"; do
 	COMMON_INCLUDES="$COMMON_INCLUDES -I$dir"
 done
-PROBE_KCFLAGS="$COMMON_INCLUDES -Wno-error"
+PROBE_KCFLAGS="$COMMON_INCLUDES -include $ROOT/wifi/shim/include/wifi_compat.h -Wno-error"
 
 run_one() {
 	name="$1"
