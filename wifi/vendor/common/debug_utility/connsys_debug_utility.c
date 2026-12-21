@@ -132,7 +132,7 @@ static void connlog_emi_status_dump(void);
 
 /* connlog when suspend */
 static int connlog_alarm_init(void);
-static enum alarmtimer_restart alarm_timer_handler(struct alarm *alarm, ktime_t);
+static void alarm_timer_handler(struct alarm *alarm, ktime_t);
 static inline bool connlog_is_alarm_enable(void);
 static int connlog_set_alarm_timer(void);
 static int connlog_cancel_alarm_timer(void);

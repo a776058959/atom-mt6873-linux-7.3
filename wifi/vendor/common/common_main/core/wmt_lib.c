@@ -1093,7 +1093,7 @@ static INT32 wmt_lib_is_bt_able_to_reset(VOID)
 
 		osal_do_gettimeofday(&time);
 		local_time = (ULONG)(time.tv_sec - (sys_tz.tz_minuteswest * 60));
-		rtc_time_to_tm(local_time, &tm);
+		tm = rtc_ktime_to_tm(ktime_set(local_time, 0));
 		if (tm.tm_hour == 2)
 			return 1;
 	}
@@ -3379,4 +3379,3 @@ INT32 wmt_lib_reg_readable_by_addr(SIZE_T addr)
 	}
 	return mtk_consys_check_reg_readable_by_addr(addr);
 }
-

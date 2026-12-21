@@ -73,9 +73,9 @@
 ********************************************************************************
 */
 static INT32 mtk_wmt_probe(struct platform_device *pdev);
-static INT32 mtk_wmt_remove(struct platform_device *pdev);
-static INT32 mtk_wmt_suspend(VOID);
-static void mtk_wmt_resume(VOID);
+static void mtk_wmt_remove(struct platform_device *pdev);
+static INT32 mtk_wmt_suspend(void *data);
+static void mtk_wmt_resume(void *data);
 
 /*******************************************************************************
 *                            P U B L I C   D A T A
@@ -156,6 +156,10 @@ static struct syscore_ops wmt_dbg_syscore_ops = {
 	.resume = mtk_wmt_resume,
 };
 
+static struct syscore wmt_dbg_syscore = {
+	.ops = &wmt_dbg_syscore_ops,
+};
+
 /* GPIO part */
 struct pinctrl *consys_pinctrl;
 
@@ -166,8 +170,8 @@ static void plat_resume_handler(struct work_struct *work);
 struct regmap *g_regmap;
 #endif
 
-static int wmt_thermal_get_temp_cb(void *data, int *temp);
-static const struct thermal_zone_of_device_ops tz_wmt_thermal_ops = {
+static int wmt_thermal_get_temp_cb(struct thermal_zone_device *tz, int *temp);
+static const struct thermal_zone_device_ops tz_wmt_thermal_ops = {
 	.get_temp = wmt_thermal_get_temp_cb,
 };
 
@@ -267,7 +271,7 @@ static INT32 wmt_allocate_connsys_emi(struct platform_device *pdev)
 	return 0;
 }
 
-static int wmt_thermal_get_temp_cb(void *data, int *temp)
+static int wmt_thermal_get_temp_cb(struct thermal_zone_device *tz, int *temp)
 {
 	if (temp) {
 		*temp = wmt_lib_tm_temp_query() * 1000;
@@ -282,7 +286,7 @@ static INT32 wmt_thermal_register(struct platform_device *pdev)
 	int ret;
 
 	/* register thermal zone */
-	tz = devm_thermal_zone_of_sensor_register(
+	tz = devm_thermal_of_zone_register(
 		&pdev->dev, 0, NULL, &tz_wmt_thermal_ops);
 
 	if (IS_ERR(tz)) {
@@ -414,7 +418,7 @@ static INT32 mtk_wmt_probe(struct platform_device *pdev)
 	return 0;
 }
 
-static INT32 mtk_wmt_remove(struct platform_device *pdev)
+static void mtk_wmt_remove(struct platform_device *pdev)
 {
 	if (wmt_consys_ic_ops->consys_ic_need_store_pdev) {
 		if (wmt_consys_ic_ops->consys_ic_need_store_pdev() == MTK_WCN_BOOL_TRUE)
@@ -435,10 +439,9 @@ static INT32 mtk_wmt_remove(struct platform_device *pdev)
 	osal_sleepable_lock_deinit(&g_adie_chipid_lock);
 
 	atomic_set(&g_probe_called, 0);
-	return 0;
 }
 
-static INT32 mtk_wmt_suspend(VOID)
+static INT32 mtk_wmt_suspend(void *data)
 {
 	WMT_PLAT_PR_INFO(" mtk_wmt_suspend !!");
 	WMT_STEP_DO_ACTIONS_FUNC(STEP_TRIGGER_POINT_WHEN_AP_SUSPEND);
@@ -492,7 +495,7 @@ static void plat_resume_handler(struct work_struct *work)
 	}
 }
 
-static void mtk_wmt_resume(VOID)
+static void mtk_wmt_resume(void *data)
 {
 	WMT_PLAT_PR_INFO(" mtk_wmt_resume !!");
 	schedule_work(&plt_resume_worker);
@@ -953,7 +956,7 @@ INT32 mtk_wcn_consys_hw_init(VOID)
 			retry++;
 			WMT_PLAT_PR_INFO("g_probe_called = 0, retry = %d\n", retry);
 		}
-		register_syscore_ops(&wmt_dbg_syscore_ops);
+		register_syscore(&wmt_dbg_syscore);
 	}
 
 	return iRet;
@@ -972,7 +975,7 @@ INT32 mtk_wcn_consys_hw_deinit(VOID)
 #endif
 
 	platform_driver_unregister(&mtk_wmt_dev_drv);
-	unregister_syscore_ops(&wmt_dbg_syscore_ops);
+	unregister_syscore(&wmt_dbg_syscore);
 
 	if (wmt_consys_ic_ops)
 		wmt_consys_ic_ops = NULL;
