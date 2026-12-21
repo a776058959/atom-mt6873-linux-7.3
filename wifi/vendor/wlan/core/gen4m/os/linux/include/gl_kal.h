@@ -1743,11 +1743,9 @@ uint32_t kalGetCpuBoostThreshold(void);
 void kalSetRpsMap(IN struct GLUE_INFO *glue, IN unsigned long value);
 extern int set_task_util_min_pct(pid_t pid, unsigned int min);
 
-#if CFG_MTK_ANDROID_EMI
 void kalSetEmiMpuProtection(phys_addr_t emiPhyBase, bool enable);
 void kalSetDrvEmiMpuProtection(phys_addr_t emiPhyBase, uint32_t offset,
 			       uint32_t size);
-#endif
 int32_t kalSetCpuNumFreq(uint32_t u4CoreNum,
 			 uint32_t u4Freq);
 int32_t kalGetFwFlavor(uint8_t *flavor);
@@ -1830,4 +1828,3 @@ void kal_do_gettimeofday(struct timeval *tv);
 
 
 #endif /* _GL_KAL_H */
-

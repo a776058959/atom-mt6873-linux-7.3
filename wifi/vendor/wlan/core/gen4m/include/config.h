@@ -312,7 +312,7 @@
  * the next functions in the receive stack do much less processing.
  * The GRO feature could enhance "Rx" tput.
  */
-#define CFG_SUPPORT_RX_GRO                      1
+#define CFG_SUPPORT_RX_GRO                      0
 
 /* 2 Flags for Driver Parameters */
 /*------------------------------------------------------------------------------

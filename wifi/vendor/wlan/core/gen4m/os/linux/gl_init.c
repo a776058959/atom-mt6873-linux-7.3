@@ -196,10 +196,12 @@ unsigned long long gConEmiSize;
 EXPORT_SYMBOL(gConEmiSize);
 #endif
 
-#if CFG_MTK_ANDROID_EMI
+/*
+ * WMT owns the base EMI reservation and gen4m keeps derived addresses even
+ * when the optional vendor Android EMI protection hooks are disabled.
+ */
 phys_addr_t gConEmiPhyBaseFinal;
 unsigned long long gConEmiSizeFinal;
-#endif
 
 int CFG80211_Suspend(struct wiphy *wiphy,
 		     struct cfg80211_wowlan *wow)

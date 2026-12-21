@@ -46,6 +46,11 @@ static inline char *wifi_compat_strncpy(char *dst, const char *src, size_t n)
 }
 #define strncpy(dst, src, n) wifi_compat_strncpy((dst), (src), (n))
 
+/* Removed metadata macro: it no longer emits anything in modern modules. */
+#ifndef MODULE_SUPPORTED_DEVICE
+#define MODULE_SUPPORTED_DEVICE(name)
+#endif
+
 /* ioremap is already non-cached; the *_nocache spelling was removed. */
 #ifndef ioremap_nocache
 #define ioremap_nocache(addr, size) ioremap((addr), (size))

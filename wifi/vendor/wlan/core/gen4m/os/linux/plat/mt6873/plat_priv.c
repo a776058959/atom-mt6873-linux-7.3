@@ -17,7 +17,7 @@
 
 #if CONFIG_MTK_EMI
 #if KERNEL_VERSION(5, 4, 0) <= LINUX_VERSION_CODE
-#include <soc/mediatek/emi.h>
+#include <memory/mediatek/emi.h>
 #else
 #include <memory/mediatek/emi.h>
 #endif

@@ -1073,7 +1073,8 @@ void kal_gro_flush(struct ADAPTER *prAdapter, struct net_device *prDev)
 	if (CHECK_FOR_TIMEOUT(kalGetTimeTick(),
 		prNetDevPrivate->tmGROFlushTimeout,
 		prWifiVar->ucGROFlushTimeout)) {
-		napi_gro_flush(&prNetDevPrivate->napi, false);
+		/* Upstream removed the open-coded GRO flush hook; GRO is disabled
+		 * for the initial 7.3 bring-up (CFG_SUPPORT_RX_GRO=0). */
 		DBGLOG_LIMITED(INIT, TRACE, "napi_gro_flush:%p\n", prDev);
 	}
 	GET_CURRENT_SYSTIME(&prNetDevPrivate->tmGROFlushTimeout);
@@ -1283,10 +1284,7 @@ uint32_t kalRxIndicateOnePkt(IN struct GLUE_INFO
 		return WLAN_STATUS_SUCCESS;
 	}
 #endif
-	if (!in_interrupt())
-		netif_rx_ni(prSkb);
-	else
-		netif_rx(prSkb);
+	netif_rx(prSkb);
 
 	return WLAN_STATUS_SUCCESS;
 }
@@ -1511,7 +1509,7 @@ kalIndicateStatusAndComplete(IN struct GLUE_INFO
 				aisGetConnSettings(prAdapter, ucBssIndex);
 			if (eStatus == WLAN_STATUS_ROAM_OUT_FIND_BEST) {
 #if KERNEL_VERSION(4, 12, 0) <= CFG80211_VERSION_CODE
-				rRoamInfo.bss = bss;
+				rRoamInfo.links[0].bss = bss;
 				rRoamInfo.req_ie = prConnSettings->aucReqIe;
 				rRoamInfo.req_ie_len =
 					prConnSettings->u4ReqIeLength;
@@ -5480,13 +5478,9 @@ struct file *kalFileOpen(const char *filePath, int openModes,
 			 int createModes)
 {
 	struct file *prFile = NULL;
-	mm_segment_t oldFs;
 	long errval = 0;
 
-	oldFs = get_fs();
-	set_fs(get_ds());
 	prFile = filp_open(filePath, openModes, createModes);
-	set_fs(oldFs);
 	if (IS_ERR(prFile)) {
 		errval = PTR_ERR(prFile);
 		DBGLOG(INIT, TRACE, "kalFileOpen() fail: %ld\n", errval);
@@ -5504,11 +5498,7 @@ uint32_t kalFileRead(struct file *prFile,
 		     unsigned long long pos, unsigned char *buffer,
 		     unsigned int len)
 {
-	mm_segment_t oldFs;
 	int retval;
-
-	oldFs = get_fs();
-	set_fs(get_ds());
 
 #if KERNEL_VERSION(4, 13, 0) <= CFG80211_VERSION_CODE
 	retval = kernel_read(prFile, buffer, len, &pos);
@@ -5516,7 +5506,6 @@ uint32_t kalFileRead(struct file *prFile,
 	retval = vfs_read(prFile, buffer, len, &pos);
 #endif
 
-	set_fs(oldFs);
 	return retval;
 }
 
@@ -5524,11 +5513,7 @@ uint32_t kalFileWrite(struct file *prFile,
 		      unsigned long long pos, unsigned char *buffer,
 		      unsigned int len)
 {
-	mm_segment_t oldFs;
 	int retval;
-
-	oldFs = get_fs();
-	set_fs(get_ds());
 
 #if KERNEL_VERSION(4, 13, 0) <= CFG80211_VERSION_CODE
 	retval = kernel_write(prFile, buffer, len, &pos);
@@ -5536,7 +5521,6 @@ uint32_t kalFileWrite(struct file *prFile,
 	retval = vfs_write(prFile, buffer, len, &pos);
 #endif
 
-	set_fs(oldFs);
 	return retval;
 }
 
@@ -6629,12 +6613,12 @@ const struct file_operations rMetProcFops = {
 	.write = kalMetWriteProcfs
 };
 #endif
-const struct file_operations rMetProcCtrlFops = {
-	.write = kalMetCtrlWriteProcfs
+const struct proc_ops rMetProcCtrlFops = {
+	.proc_write = kalMetCtrlWriteProcfs
 };
 
-const struct file_operations rMetProcPortFops = {
-	.write = kalMetPortWriteProcfs
+const struct proc_ops rMetProcPortFops = {
+	.proc_write = kalMetPortWriteProcfs
 };
 
 int kalMetInitProcfs(IN struct GLUE_INFO *prGlueInfo)
@@ -6696,7 +6680,7 @@ static u_int8_t kalSendUevent(const char *src)
 	envp[1] = NULL;
 
 	/*send uevent*/
-	strlcpy(event_string, src, sizeof(event_string));
+	strscpy(event_string, src, sizeof(event_string));
 	if (event_string[0] == '\0') { /*string is null*/
 		return FALSE;
 	}
@@ -7680,9 +7664,9 @@ static uint32_t kalPerMonUpdate(IN struct ADAPTER *prAdapter)
 		if (ndev) {
 			pos += kalSnprintf(pos, end - pos, "[%lu:%lu:%lu:%lu]",
 				ndev->stats.tx_dropped,
-				atomic_long_read(&ndev->tx_dropped),
+				0UL,
 				ndev->stats.rx_dropped,
-				atomic_long_read(&ndev->rx_dropped));
+				0UL);
 		}
 	}
 
@@ -7943,7 +7927,8 @@ int32_t __weak kalCheckTputLoad(IN struct ADAPTER *prAdapter,
 /* mimic store_rps_map as net-sysfs.c does */
 int wlan_set_rps_map(struct netdev_rx_queue *queue, unsigned long rps_value)
 {
-#if KERNEL_VERSION(4, 14, 0) <= CFG80211_VERSION_CODE
+#if KERNEL_VERSION(4, 14, 0) <= CFG80211_VERSION_CODE && \
+	LINUX_VERSION_CODE < KERNEL_VERSION(7, 0, 0)
 	struct rps_map *old_map, *map;
 	cpumask_var_t mask;
 	int cpu, i;
@@ -7996,7 +7981,9 @@ int wlan_set_rps_map(struct netdev_rx_queue *queue, unsigned long rps_value)
 
 	return 0;
 #else
-	return 0;
+	/* RPS map internals are private to net/core in 7.3. Keep default kernel
+	 * RPS policy instead of writing private queue structures. */
+	return -EOPNOTSUPP;
 #endif
 }
 
@@ -8031,6 +8018,7 @@ int32_t kalPerMonSetForceEnableFlag(uint8_t uFlag)
 	return 0;
 }
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(7, 0, 0)
 static int wlan_fb_notifier_callback(struct notifier_block
 				     *self, unsigned long event, void *data)
 {
@@ -8092,6 +8080,20 @@ void kalFbNotifierUnReg(void)
 	fb_unregister_client(&wlan_fb_notifier);
 	wlan_fb_notifier_priv_data = NULL;
 }
+#else
+int32_t kalFbNotifierReg(IN struct GLUE_INFO *prGlueInfo)
+{
+	/* FB_EVENT_BLANK/fb_register_client were removed in 7.x. Display power
+	 * events no longer drive the optional WLAN throughput monitor here. */
+	wlan_fb_notifier_priv_data = prGlueInfo;
+	return 0;
+}
+
+void kalFbNotifierUnReg(void)
+{
+	wlan_fb_notifier_priv_data = NULL;
+}
+#endif
 
 #if CFG_SUPPORT_DFS
 void kalIndicateChannelSwitch(IN struct GLUE_INFO *prGlueInfo,
@@ -8141,7 +8143,7 @@ void kalIndicateChannelSwitch(IN struct GLUE_INFO *prGlueInfo,
 	DBGLOG(REQ, STATE, "DFS channel switch to %d\n", ucChannelNum);
 
 	cfg80211_chandef_create(&chandef, prChannel, rChannelType);
-	cfg80211_ch_switch_notify(prGlueInfo->prDevHandler, &chandef);
+	cfg80211_ch_switch_notify(prGlueInfo->prDevHandler, &chandef, 0);
 }
 #endif
 
@@ -8760,5 +8762,5 @@ static void kalDumpHifStats(IN struct ADAPTER *prAdapter)
 }
 
 #if KERNEL_VERSION(5, 4, 0) <= CFG80211_VERSION_CODE
-MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
+MODULE_IMPORT_NS("VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
 #endif
