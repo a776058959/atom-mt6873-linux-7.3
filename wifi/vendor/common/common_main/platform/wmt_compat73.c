@@ -103,7 +103,15 @@ EXPORT_SYMBOL(of_get_named_gpio);
 
 void connectivity_export_show_stack(struct task_struct *tsk, unsigned long *sp)
 {
-	show_stack(tsk, sp, KERN_INFO);
+	/*
+	 * show_stack() is no longer exported to modules in 7.3. Preserve the
+	 * useful diagnostic: dump the current stack, or print another task's
+	 * saved context and stack through the exported scheduler helper.
+	 */
+	if (!tsk || tsk == current)
+		dump_stack();
+	else
+		sched_show_task(tsk);
 }
 EXPORT_SYMBOL(connectivity_export_show_stack);
 
