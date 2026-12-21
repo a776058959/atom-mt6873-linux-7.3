@@ -3911,6 +3911,12 @@ int hif_thread(void *data)
 		wlanAcquirePowerControl(prAdapter);
 
 		/* Handle Interrupt */
+		if (prGlueInfo->ulFlag & GLUE_FLAG_INT_BIT)
+			pr_info("stage15-diag: hif-int-enter hw_isr=%u sw_isr=%u int_enable=%u fw_own=%u ulFlag=0x%lx\n",
+				GLUE_GET_REF_CNT(prAdapter->rHifStats.u4HwIsrCount),
+				GLUE_GET_REF_CNT(prAdapter->rHifStats.u4SwIsrCount),
+				prAdapter->fgIsIntEnable, prAdapter->fgIsFwOwn,
+				prGlueInfo->ulFlag);
 		if (test_and_clear_bit(GLUE_FLAG_INT_BIT,
 				       &prGlueInfo->ulFlag)) {
 			kalTraceBegin("INT");
@@ -3930,6 +3936,11 @@ int hif_thread(void *data)
 				prGlueInfo->TaskIsrCnt++;
 				wlanIST(prAdapter);
 			}
+			pr_info("stage15-diag: hif-int-exit hw_isr=%u sw_isr=%u int_enable=%u fw_own=%u ulFlag=0x%lx\n",
+				GLUE_GET_REF_CNT(prAdapter->rHifStats.u4HwIsrCount),
+				GLUE_GET_REF_CNT(prAdapter->rHifStats.u4SwIsrCount),
+				prAdapter->fgIsIntEnable, prAdapter->fgIsFwOwn,
+				prGlueInfo->ulFlag);
 			kalTraceEnd();
 		}
 

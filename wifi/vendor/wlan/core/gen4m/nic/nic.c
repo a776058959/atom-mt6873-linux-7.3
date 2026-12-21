@@ -406,7 +406,11 @@ void nicDisableInterrupt(IN struct ADAPTER *prAdapter)
 /*----------------------------------------------------------------------------*/
 void nicEnableInterrupt(IN struct ADAPTER *prAdapter)
 {
+	pr_info("stage15-diag: nicEnable-enter int_enable=%u\n", prAdapter->fgIsIntEnable);
 	halEnableInterrupt(prAdapter);
+	pr_info("stage15-diag: nicEnable-exit int_enable=%u fw_own=%u ulFlag=0x%lx\n",
+		prAdapter->fgIsIntEnable, prAdapter->fgIsFwOwn,
+		prAdapter->prGlueInfo->ulFlag);
 
 }				/* end of nicEnableInterrupt() */
 
@@ -4858,4 +4862,3 @@ void nicSerDeInit(IN struct ADAPTER *prAdapter)
 	cnmTimerStopTimer(prAdapter, &rSerSyncTimer);
 #endif
 }
-

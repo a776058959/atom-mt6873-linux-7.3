@@ -1518,6 +1518,12 @@ void wlanIST(IN struct ADAPTER *prAdapter)
 
 	ASSERT(prAdapter);
 
+	pr_info("stage15-diag: wlanIST-enter hw_isr=%u sw_isr=%u int_enable=%u fw_own=%u ulFlag=0x%lx\n",
+		GLUE_GET_REF_CNT(prAdapter->rHifStats.u4HwIsrCount),
+		GLUE_GET_REF_CNT(prAdapter->rHifStats.u4SwIsrCount),
+		prAdapter->fgIsIntEnable, prAdapter->fgIsFwOwn,
+		prAdapter->prGlueInfo->ulFlag);
+
 	ACQUIRE_POWER_CONTROL_FROM_PM(prAdapter);
 
 	if (prAdapter->fgIsFwOwn == FALSE) {
@@ -1535,6 +1541,12 @@ void wlanIST(IN struct ADAPTER *prAdapter)
 	}
 
 	nicEnableInterrupt(prAdapter);
+
+	pr_info("stage15-diag: wlanIST-exit hw_isr=%u sw_isr=%u int_enable=%u fw_own=%u ulFlag=0x%lx\n",
+		GLUE_GET_REF_CNT(prAdapter->rHifStats.u4HwIsrCount),
+		GLUE_GET_REF_CNT(prAdapter->rHifStats.u4SwIsrCount),
+		prAdapter->fgIsIntEnable, prAdapter->fgIsFwOwn,
+		prAdapter->prGlueInfo->ulFlag);
 
 	RECLAIM_POWER_CONTROL_TO_PM(prAdapter, FALSE);
 
@@ -12392,4 +12404,3 @@ u_int8_t wlanWfdEnabled(struct ADAPTER *prAdapter)
 #endif
 	return FALSE;
 }
-
