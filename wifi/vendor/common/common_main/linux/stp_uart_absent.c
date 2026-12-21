@@ -16,7 +16,8 @@ int mtk_wcn_stp_uart_drv_init(void)
 }
 EXPORT_SYMBOL(mtk_wcn_stp_uart_drv_init);
 
-void mtk_wcn_stp_uart_drv_exit(void)
+int mtk_wcn_stp_uart_drv_exit(void)
 {
+	return 0;
 }
 EXPORT_SYMBOL(mtk_wcn_stp_uart_drv_exit);

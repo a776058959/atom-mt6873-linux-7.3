@@ -69,7 +69,6 @@
 #endif
 
 /* Direct path */
-#include <mtk_ccci_common.h>
 #include <linux/gpio.h>
 #if WMT_DEVAPC_DBG_SUPPORT
 #include <devapc_public.h>
