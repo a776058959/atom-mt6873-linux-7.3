@@ -113,6 +113,12 @@ jobs:
           test -s linux/arch/arm64/boot/Image.gz
           test -s linux/arch/arm64/boot/dts/mediatek/mt6875-atom-usb.dtb
 
+      - name: Build static WMT probe control tool
+        run: |
+          aarch64-linux-gnu-gcc -static -O2 -Wall -Werror \
+            -o wmt_probe_ctl wifi/probe/wmt_probe_ctl.c
+          test -s wmt_probe_ctl
+
       - name: Compile Wi-Fi vendor probes
         id: probe
         continue-on-error: true
@@ -135,6 +141,7 @@ jobs:
             stage15-image.log
             linux/arch/arm64/boot/Image.gz
             linux/arch/arm64/boot/dts/mediatek/mt6875-atom-usb.dtb
+            wmt_probe_ctl
             linux/Module.symvers
             linux/vmlinux.symvers
             wifi/vendor/**/*.ko
