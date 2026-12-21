@@ -1,0 +1,97 @@
+name: Stage15 Wi-Fi 7.3.8 compile probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - stage15-wifi-port
+
+permissions:
+  contents: read
+
+jobs:
+  compile-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install cross compiler and kernel build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            gcc-aarch64-linux-gnu bc bison flex libssl-dev libelf-dev \
+            device-tree-compiler
+
+      - name: Fetch Linux 7.3.8
+        run: |
+          curl -fsSL -o linux.tar.xz https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz
+          echo "92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec  linux.tar.xz" | sha256sum -c -
+          tar -xJf linux.tar.xz
+          mv linux-7.3.8 linux
+          git -C linux init -q
+          git -C linux add -A
+          git -C linux -c user.name=ci -c user.email=ci@localhost commit -q -m v7.3.8
+
+      - name: Apply existing 7.3 patch set
+        run: |
+          count=0
+          for patch in patches/*.patch; do
+            echo "== $patch"
+            git -C linux apply --whitespace=error "$GITHUB_WORKSPACE/$patch"
+            count=$((count + 1))
+          done
+          echo "applied_patches=$count"
+          git -C linux diff --check
+
+      - name: Configure kernel with CFG80211
+        run: |
+          cd linux
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- defconfig
+          scripts/kconfig/merge_config.sh -m .config "$GITHUB_WORKSPACE/configs/atom-ufs-drivers.config" || true
+          scripts/config --file .config \
+            --enable MODULES \
+            --enable NET \
+            --enable WIRELESS \
+            --enable CFG80211 \
+            --enable CFG80211_WEXT \
+            --enable WIRELESS_EXT \
+            --enable WEXT_CORE \
+            --enable WEXT_PROC \
+            --enable WEXT_SPY \
+            --enable RFKILL
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
+          grep -E '^CONFIG_(MODULES|NET|WIRELESS|CFG80211|CFG80211_WEXT|WIRELESS_EXT|WEXT|RFKILL)' .config || true
+
+      - name: Prepare mainline modules build
+        run: |
+          set -o pipefail
+          make -C linux -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- modules_prepare 2>&1 | tee stage15-modules-prepare.log
+          test -f linux/include/generated/autoconf.h
+          test -f linux/scripts/mod/modpost
+
+      - name: Compile Wi-Fi vendor probes
+        id: probe
+        continue-on-error: true
+        env:
+          KERNEL_SRC: ${{ github.workspace }}/linux
+          LOG_DIR: ${{ runner.temp }}/stage15-logs
+          CROSS_COMPILE: aarch64-linux-gnu-
+          ARCH: arm64
+        run: bash wifi/build/run_probe.sh
+
+      - name: Upload compile diagnostics and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage15-wifi-probe-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/stage15-logs/**
+            stage15-modules-prepare.log
+
+      - name: Report probe outcome
+        if: steps.probe.outcome != 'success'
+        run: |
+          echo "Compile probe reported failures; diagnostics were uploaded as an artifact."
+          exit 1
