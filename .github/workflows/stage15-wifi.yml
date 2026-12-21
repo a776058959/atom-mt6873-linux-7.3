@@ -12,7 +12,7 @@ permissions:
 jobs:
   compile-probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -64,12 +64,14 @@ jobs:
           make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
           grep -E '^CONFIG_(MODULES|NET|WIRELESS|CFG80211|CFG80211_WEXT|WIRELESS_EXT|WEXT|RFKILL)' .config || true
 
-      - name: Prepare mainline modules build
+      - name: Build mainline vmlinux and Module.symvers
         run: |
           set -o pipefail
-          make -C linux -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- modules_prepare 2>&1 | tee stage15-modules-prepare.log
+          make -C linux -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- vmlinux 2>&1 | tee stage15-vmlinux.log
           test -f linux/include/generated/autoconf.h
           test -f linux/scripts/mod/modpost
+          test -s linux/Module.symvers
+          wc -l linux/Module.symvers
 
       - name: Compile Wi-Fi vendor probes
         id: probe
@@ -89,7 +91,10 @@ jobs:
           if-no-files-found: error
           path: |
             ${{ runner.temp }}/stage15-logs/**
-            stage15-modules-prepare.log
+            stage15-vmlinux.log
+            linux/Module.symvers
+            wifi/vendor/**/*.ko
+            wifi/vendor/**/Module.symvers
 
       - name: Report probe outcome
         if: steps.probe.outcome != 'success'

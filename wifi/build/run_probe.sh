@@ -63,16 +63,7 @@ run_one() {
 
 set +e
 
-# 1. Smallest userspace-facing module: validates the Kbuild harness and the
-#    first batch of 7.3 API incompatibilities.
-run_one adaptor make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
-	CROSS_COMPILE="$CROSS_COMPILE" M="$VENDOR/wlan/adaptor" \
-	ADAPTOR_OPTS=CONNAC2X2 CONFIG_WLAN_DRV_BUILD_IN=n \
-	CONFIG_MTK_CONN_LTE_IDC_SUPPORT=n KCFLAGS="$PROBE_KCFLAGS" \
-	KBUILD_CFLAGS_MODULE="-DMODULE -Wno-error" \
-	KBUILD_MODPOST_WARN=1 V=0 -k modules
-
-# 2. WMT platform/core. Keep going to expose missing headers across objects.
+# 1. WMT platform/core first: its exports are required by the adaptor and gen4m.
 run_one wmt_drv make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
 	CROSS_COMPILE="$CROSS_COMPILE" M="$VENDOR/common" \
 	CONFIG_MTK_COMBO=y CONFIG_MTK_COMBO_CHIP='"CONSYS_6873"' \
@@ -82,7 +73,16 @@ run_one wmt_drv make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
 	WMT_LEGACY_UART=$(WMT_LEGACY_UART) \
 	TARGET_BUILD_VARIANT=user KCFLAGS="$PROBE_KCFLAGS" \
 	KBUILD_CFLAGS_MODULE="-DMODULE -Wno-error" \
-	KBUILD_MODPOST_WARN=1 V=0 -k modules
+	V=0 -k modules
+
+# 2. Userspace-facing Wi-Fi control module; link against the WMT exports.
+run_one adaptor make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
+	CROSS_COMPILE="$CROSS_COMPILE" M="$VENDOR/wlan/adaptor" \
+	ADAPTOR_OPTS=CONNAC2X2 CONFIG_WLAN_DRV_BUILD_IN=n \
+	CONFIG_MTK_CONN_LTE_IDC_SUPPORT=n KCFLAGS="$PROBE_KCFLAGS" \
+	KBUILD_CFLAGS_MODULE="-DMODULE -Wno-error" \
+	KBUILD_EXTRA_SYMBOLS="$VENDOR/common/Module.symvers" \
+	V=0 -k modules
 
 # 3. Full gen4m. The first round is diagnostic only; many legacy API and vendor
 #    header errors are expected before any meaningful linking is possible.
@@ -96,7 +96,8 @@ run_one gen4m make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
 	WIFI_IP_SET=3 WIFI_ENABLE_GCOV=n MTK_WLAN_SERVICE=no \
 	TARGET_BUILD_VARIANT=user KCFLAGS="$PROBE_KCFLAGS" \
 	KBUILD_CFLAGS_MODULE="-DMODULE -Wno-error" \
-	KBUILD_MODPOST_WARN=1 V=0 -k modules
+	KBUILD_EXTRA_SYMBOLS="$VENDOR/common/Module.symvers $VENDOR/wlan/adaptor/Module.symvers" \
+	V=0 -k modules
 
 set -e
 
@@ -109,6 +110,10 @@ set -e
 	echo "--- top diagnostics"
 	grep -hE 'fatal error:|error:' "$LOG_DIR"/adaptor.log "$LOG_DIR"/wmt_drv.log "$LOG_DIR"/gen4m.log 2>/dev/null \
 		| sed -E 's#^.*/wifi/vendor/#wifi/vendor/#' | sort | uniq -c | sort -nr | head -80 || true
+	echo "--- generated modules and symbol tables"
+	find "$VENDOR" \( -name '*.ko' -o -name 'Module.symvers' \) -type f -printf '%p %s bytes\n' 2>/dev/null || true
+	echo "--- unresolved modpost symbols"
+	grep -h '^WARNING: modpost:.*undefined!' "$LOG_DIR"/*.log 2>/dev/null | sort -u | head -120 || true
 } > "$LOG_DIR/summary.txt"
 
 cat "$LOG_DIR/summary.txt"
