@@ -145,6 +145,7 @@ EXPORT_SYMBOL(connectivity_export_dump_thread_state);
  */
 int mtk_emimpu_init_region(void *region, unsigned int region_num)
 {
+	pr_info("stage15-diag: emimpu-noop init region=%p region_num=%u\n", region, region_num);
 	return 0;
 }
 EXPORT_SYMBOL(mtk_emimpu_init_region);
@@ -152,30 +153,37 @@ EXPORT_SYMBOL(mtk_emimpu_init_region);
 int mtk_emimpu_set_addr(void *region, unsigned long long start,
 			unsigned long long end)
 {
+	pr_info("stage15-diag: emimpu-noop set_addr region=%p start=0x%llx end=0x%llx\n",
+		region, start, end);
 	return 0;
 }
 EXPORT_SYMBOL(mtk_emimpu_set_addr);
 
 int mtk_emimpu_set_apc(void *region, unsigned int domain, unsigned int apc)
 {
+	pr_info("stage15-diag: emimpu-noop set_apc region=%p domain=%u apc=0x%x\n",
+		region, domain, apc);
 	return 0;
 }
 EXPORT_SYMBOL(mtk_emimpu_set_apc);
 
 int mtk_emimpu_set_protection(void *region)
 {
+	pr_info("stage15-diag: emimpu-noop set_protection region=%p\n", region);
 	return 0;
 }
 EXPORT_SYMBOL(mtk_emimpu_set_protection);
 
 int mtk_emimpu_lock_region(void *region, bool lock)
 {
+	pr_info("stage15-diag: emimpu-noop lock_region region=%p lock=%u\n", region, lock);
 	return 0;
 }
 EXPORT_SYMBOL(mtk_emimpu_lock_region);
 
 int mtk_emimpu_free_region(void *region)
 {
+	pr_info("stage15-diag: emimpu-noop free_region region=%p\n", region);
 	return 0;
 }
 EXPORT_SYMBOL(mtk_emimpu_free_region);

@@ -1714,6 +1714,11 @@ static UINT32 consys_emi_set_remapping_reg(VOID)
 	if (conn_reg.topckgen_base == 0)
 		return 0;
 
+	WMT_PLAT_PR_INFO("stage15-diag: emi-args base=0x%llx size=0x%llx md_offset=0x%08x\n",
+			 (unsigned long long)gConEmiPhyBase,
+			 (unsigned long long)gConEmiSize,
+			 CONSYS_REG_READ(conn_reg.topckgen_base + CONSYS_EMI_AP_MD_OFFSET));
+
 	/*EMI Registers remapping*/
 	CONSYS_REG_WRITE_OFFSET_RANGE(conn_reg.topckgen_base + CONSYS_EMI_MAPPING_OFFSET,
 					  gConEmiPhyBase, 0, 16, 20);

@@ -310,8 +310,20 @@ static MTK_WCN_BOOL mtk_wcn_stp_is_info_task(VOID)
 static VOID stp_trace32_dump(VOID)
 {
 	if (STP_IS_ENABLE_DBG(stp_core_ctx) && (stp_core_ctx.parser.type == STP_TASK_INDX)) {
+		int dump_len;
+
 		STP_INFO_FUNC("[len=%d][type=%d]%s\n", stp_core_ctx.rx_counter,
 					stp_core_ctx.parser.type, stp_core_ctx.rx_buf);
+		/* Stage15 probe6: capture the complete firmware exception payload, not just %s. */
+		if (osal_strstr((const char *)stp_core_ctx.rx_buf, "<EXCEPTION>")) {
+			dump_len = stp_core_ctx.rx_counter;
+			if (dump_len > 256)
+				dump_len = 256;
+			pr_info("stage15-diag: stp-exc-len %d\n", stp_core_ctx.rx_counter);
+			print_hex_dump(KERN_INFO, "stage15-diag: stp-exc-hex ",
+				       DUMP_PREFIX_OFFSET, 16, 1,
+				       stp_core_ctx.rx_buf, dump_len, false);
+		}
 	}
 	/*Runtime FW Log */
 	else if (STP_IS_ENABLE_DBG(stp_core_ctx) && mtk_wcn_stp_is_info_task()) {

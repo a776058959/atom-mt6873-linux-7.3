@@ -1590,6 +1590,15 @@ uint32_t wlanConfigWifiFunc(IN struct ADAPTER *prAdapter,
 
 	prInitCmdWifiStart->u4Address = u4StartAddress;
 
+	/* Stage15 probe6: read-only dump of the WIFI_START command actually posted. */
+	pr_info("stage15-diag: fw-start fgEnable=%u start=0x%08x pda=0x%02x tc=%u seq=%u len=%u port=%u override=0x%08x addr=0x%08x\n",
+		fgEnable, u4StartAddress, ucPDA, ucTC, ucCmdSeqNum,
+		prCmdInfo->u2InfoBufLen, prChipInfo->u2TxInitCmdPort,
+		prInitCmdWifiStart->u4Override, prInitCmdWifiStart->u4Address);
+	print_hex_dump(KERN_INFO, "stage15-diag: fw-start-buf ", DUMP_PREFIX_OFFSET,
+		       16, 1, prCmdInfo->pucInfoBuffer,
+		       min_t(u32, prCmdInfo->u2InfoBufLen, 128), false);
+
 	/* 5. Seend WIFI start command */
 	while (1) {
 		/* 5.1 Acquire TX Resource */

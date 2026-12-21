@@ -308,6 +308,11 @@ u_int8_t glResetTrigger(struct ADAPTER *prAdapter,
 #if (CFG_SUPPORT_CONNINFRA == 1)
 	struct mt66xx_chip_info *prChipInfo;
 #endif
+	/* Stage15 probe6: record HIF interrupt accounting at the reset trigger. */
+	pr_info("stage15-diag: reset-trigger hw_isr=%u sw_isr=%u int_enable=%u rst_flag=0x%x caller_line=%u\n",
+		GLUE_GET_REF_CNT(prAdapter->rHifStats.u4HwIsrCount),
+		GLUE_GET_REF_CNT(prAdapter->rHifStats.u4SwIsrCount),
+		prAdapter->fgIsIntEnable, u4RstFlag, u4Line);
 	dump_stack();
 	if (kalIsResetting())
 		return fgResult;
@@ -1099,5 +1104,4 @@ EXPORT_SYMBOL(BT_rst_L0_notify_WF_2);
 
 #endif
 #endif
-
 
