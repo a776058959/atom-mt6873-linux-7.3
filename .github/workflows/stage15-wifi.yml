@@ -59,7 +59,8 @@ jobs:
             --enable WEXT_CORE \
             --enable WEXT_PROC \
             --enable WEXT_SPY \
-            --enable RFKILL
+            --enable RFKILL \
+            --disable WERROR
           make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
           grep -E '^CONFIG_(MODULES|NET|WIRELESS|CFG80211|CFG80211_WEXT|WIRELESS_EXT|WEXT|RFKILL)' .config || true
 

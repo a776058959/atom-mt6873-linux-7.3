@@ -11,7 +11,9 @@ Redmi 10X 5G (MT6875 / platform code mt6873) on mainline Linux 7.3.8.
 - Export tarball SHA-256:
   `013c8a505e2d6a4cc8a219931de34aa06677b787fee3598f3cf2b2a095588007`.
 - `wifi/vendor/common`, `wifi/vendor/wlan/adaptor` and
-  `wifi/vendor/wlan/core/gen4m` are an unmodified snapshot of that export.
+  `wifi/vendor/wlan/core/gen4m` are imported from that export; the initial
+  snapshot is in commit `cf2e1ab`, and later port-only changes are visible in
+  the branch history.
   `wifi/vendor/include_mt-plat/mtk_wcn_cmb_stub.h` is the real vendor header
   from `drivers/misc/mediatek/include/mt-plat/` in the same commit, needed by
   the WMT public headers.

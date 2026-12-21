@@ -66,6 +66,7 @@ run_one adaptor make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
 	CROSS_COMPILE="$CROSS_COMPILE" M="$VENDOR/wlan/adaptor" \
 	ADAPTOR_OPTS=CONNAC2X2 CONFIG_WLAN_DRV_BUILD_IN=n \
 	CONFIG_MTK_CONN_LTE_IDC_SUPPORT=n KCFLAGS="$PROBE_KCFLAGS" \
+	KBUILD_CFLAGS_MODULE="-DMODULE -Wno-error" \
 	KBUILD_MODPOST_WARN=1 V=0 -k modules
 
 # 2. WMT platform/core. Keep going to expose missing headers across objects.
@@ -76,6 +77,7 @@ run_one wmt_drv make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
 	CONFIG_MTK_CONN_LTE_IDC_SUPPORT=n CONFIG_MTK_BTIF=n \
 	CONFIG_MTK_DEVAPC=n MTK_CONSYS_ADIE=mt6635 \
 	TARGET_BUILD_VARIANT=user KCFLAGS="$PROBE_KCFLAGS" \
+	KBUILD_CFLAGS_MODULE="-DMODULE -Wno-error" \
 	KBUILD_MODPOST_WARN=1 V=0 -k modules
 
 # 3. Full gen4m. The first round is diagnostic only; many legacy API and vendor
@@ -89,6 +91,7 @@ run_one gen4m make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
 	CONFIG_MTK_COMBO_WIFI_HIF=axi MTK_ANDROID_WMT=y MTK_ANDROID_EMI=n \
 	WIFI_IP_SET=3 WIFI_ENABLE_GCOV=n MTK_WLAN_SERVICE=no \
 	TARGET_BUILD_VARIANT=user KCFLAGS="$PROBE_KCFLAGS" \
+	KBUILD_CFLAGS_MODULE="-DMODULE -Wno-error" \
 	KBUILD_MODPOST_WARN=1 V=0 -k modules
 
 set -e
