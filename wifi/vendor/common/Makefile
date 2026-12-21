@@ -283,6 +283,11 @@ $(MODULE_NAME)-objs += common_main/linux/wmt_step.o
 
 ifeq ($(CONFIG_MTK_BTIF),$(filter $(CONFIG_MTK_BTIF),y m))
 $(MODULE_NAME)-objs += common_main/linux/stp_btif.o
+ccflags-y += -I$(src)/btif/inc -I$(src)/btif/plat_inc
+$(MODULE_NAME)-objs += btif/mtk_btif.o
+$(MODULE_NAME)-objs += btif/mtk_btif_exp.o
+$(MODULE_NAME)-objs += btif/btif_dma_plat.o
+$(MODULE_NAME)-objs += btif/btif_plat.o
 endif
 
 $(MODULE_NAME)-objs += debug_utility/ring.o

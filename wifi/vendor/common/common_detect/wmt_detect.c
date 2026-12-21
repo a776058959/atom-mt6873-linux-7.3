@@ -24,6 +24,9 @@
 #include "wmt_gpio.h"
 #include "wmt_dev.h"
 
+extern int mtk_btif_driver_init(void);
+extern void mtk_btif_driver_exit(void);
+
 #if MTK_WCN_REMOVE_KO
 #include "conn_drv_init.h"
 #endif
@@ -302,6 +305,8 @@ static int wmt_detect_driver_init(void)
 	int cdevErr = -1;
 	int ret = -1;
 
+	mtk_btif_driver_init();
+
 	/*init SDIO-DETECT module */
 	sdio_detect_init();
 
@@ -374,6 +379,7 @@ static void wmt_detect_driver_exit(void)
 	dev_t dev = MKDEV(gWmtDetectMajor, 0);
 
 	mtk_wcn_common_drv_exit();
+	mtk_btif_driver_exit();
 
 	if (pDetectDev) {
 		device_destroy(pDetectClass, dev);

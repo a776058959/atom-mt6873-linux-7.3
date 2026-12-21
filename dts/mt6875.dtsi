@@ -363,6 +363,25 @@
 		};
 
 		/*
+		 * AP-MCU BTIF bridge used by WMT for connectivity firmware
+		 * download/control; addresses and interrupt order are from
+		 * vendor-base.dts.  The AXI block below carries Wi-Fi data.
+		 */
+		btif: btif@1100c000 {
+			compatible = "mediatek,btif";
+			reg = <0x0 0x1100c000 0x0 0x1000>,
+			      <0x0 0x10217d80 0x0 0x80>,
+			      <0x0 0x10217e00 0x0 0x80>;
+			interrupts = <GIC_SPI 0x9e IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 0x98 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 0x99 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&infracfg_ao CLK_INFRA_AO_BTIF_CG>,
+				 <&infracfg_ao CLK_INFRA_AO_AP_DMA_CG>;
+			clock-names = "btifc", "apdmac";
+			status = "okay";
+		};
+
+		/*
 		 * SoC connectivity subsystem (MT6635/MT6631 A-die).  Register
 		 * windows and interrupt order come from vendor-base.dts; the
 		 * vendor "conn" scpsys clock is replaced by the mainline CONN
