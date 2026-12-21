@@ -76,7 +76,7 @@
 #include "gl_kal.h"
 #include "gl_wext.h"
 #include "precomp.h"
-#include <stdarg.h>
+#include <linux/stdarg.h>
 
 #if CFG_SUPPORT_AGPS_ASSIST
 #include <net/netlink.h>

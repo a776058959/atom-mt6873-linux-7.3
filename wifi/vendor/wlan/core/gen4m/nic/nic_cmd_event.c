@@ -5363,7 +5363,7 @@ void nicEventUpdateLowLatencyInfoStatus(IN struct ADAPTER *prAdapter,
 		(struct EVENT_LOW_LATENCY_INFO *)(prEvent->aucBuffer);
 
 	do_gettimeofday(&tv);
-	rtc_time_to_tm(tv.tv_sec, &tm);
+	tm = rtc_ktime_to_tm(ktime_set(tv.tv_sec, 0));
 
 	DBGLOG_LIMITED(NIC, INFO,
 	       "Low Latency DPP Info: drv cert=[%d], evt cert=[%d], evt dup=[%d] drv det=[%d] %02d-%02d %02d:%02d:%02d.%06u\n",
@@ -5440,4 +5440,3 @@ void nicEventUpdateLowLatencyInfoStatus(IN struct ADAPTER *prAdapter,
 #endif
 }
 #endif
-

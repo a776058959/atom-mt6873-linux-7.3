@@ -9,6 +9,8 @@
 
 #include <linux/io.h>
 #include <linux/ktime.h>
+#include <linux/sched/clock.h>
+#include <linux/string.h>
 #include <linux/time64.h>
 #include <linux/timekeeping.h>
 #include <linux/timer.h>
@@ -35,6 +37,14 @@ static inline void wifi_compat_do_gettimeofday(struct timeval *tv)
 #define del_timer_sync(timer) timer_delete_sync(timer)
 #define from_timer(var, callback_timer, timer_fieldname) \
 	timer_container_of(var, callback_timer, timer_fieldname)
+
+/* Removed bounded-copy spelling used throughout gen4m. */
+static inline char *wifi_compat_strncpy(char *dst, const char *src, size_t n)
+{
+	strscpy(dst, src, n);
+	return dst;
+}
+#define strncpy(dst, src, n) wifi_compat_strncpy((dst), (src), (n))
 
 /* ioremap is already non-cached; the *_nocache spelling was removed. */
 #ifndef ioremap_nocache

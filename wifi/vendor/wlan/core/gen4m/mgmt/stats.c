@@ -164,7 +164,7 @@ void StatsEnvRxTime2Host(IN struct ADAPTER *prAdapter, struct sk_buff *prSkb)
 	u4Delay = ((uint32_t)(sched_clock() - u8IntTime))/NSEC_PER_USEC;
 	u8RxTime = GLUE_RX_GET_PKT_RX_TIME(prSkb);
 	do_gettimeofday(&tval);
-	rtc_time_to_tm(tval.tv_sec, &tm);
+	tm = rtc_ktime_to_tm(ktime_set(tval.tv_sec, 0));
 
 	switch (ucIpProto) {
 	case IP_PRO_TCP:
