@@ -31,6 +31,8 @@
 #include <linux/zlib.h>
 #include <linux/uaccess.h>
 #include <linux/crc32.h>
+#include <linux/fs.h>
+#include <linux/proc_fs.h>
 
 #include "osal.h"
 #include "stp_dbg.h"
@@ -100,6 +102,71 @@ static P_WCN_CORE_DUMP_T g_core_dump;
 static P_STP_DBG_CPUPCR_T g_stp_dbg_cpupcr;
 /* just show in log at present */
 static P_STP_DBG_DMAREGS_T g_stp_dbg_dmaregs;
+
+/* Stage15 probe8: capture the uncompressed firmware coredump for initramfs export. */
+#define STAGE15_DUMP_MAX (1024 * 1024)
+static u8 *stage15_dump_buf;
+static size_t stage15_dump_len;
+static struct proc_dir_entry *stage15_dump_pde;
+
+static ssize_t stage15_dump_read(struct file *file, char __user *ubuf,
+				 size_t count, loff_t *ppos)
+{
+	if (!stage15_dump_buf || !stage15_dump_len)
+		return 0;
+	return simple_read_from_buffer(ubuf, count, ppos,
+				       stage15_dump_buf, stage15_dump_len);
+}
+
+static const struct proc_ops stage15_dump_pops = {
+	.proc_read = stage15_dump_read,
+};
+
+static void stage15_coredump_proc_init(void)
+{
+	if (stage15_dump_pde)
+		return;
+	stage15_dump_pde = proc_create("stage15_coredump", 0444, NULL,
+				       &stage15_dump_pops);
+	if (!stage15_dump_pde)
+		pr_err("stage15-diag: proc_create stage15_coredump failed\n");
+	else
+		pr_info("stage15-diag: proc /proc/stage15_coredump created\n");
+}
+
+static void stage15_coredump_proc_remove(void)
+{
+	if (stage15_dump_pde) {
+		proc_remove(stage15_dump_pde);
+		stage15_dump_pde = NULL;
+	}
+}
+
+static void stage15_coredump_save(PUINT8 pbuf, INT32 len)
+{
+	size_t saved;
+
+	if (!pbuf || len <= 0) {
+		pr_info("stage15-diag: coredump-empty len=%d\n", len);
+		return;
+	}
+	if (stage15_dump_len) {
+		pr_info("stage15-diag: coredump-kept-first len=%d existing=%zu\n",
+			len, stage15_dump_len);
+		return;
+	}
+	if (!stage15_dump_buf)
+		stage15_dump_buf = vzalloc(STAGE15_DUMP_MAX);
+	if (!stage15_dump_buf) {
+		pr_err("stage15-diag: coredump-vzalloc-failed len=%d\n", len);
+		return;
+	}
+	saved = len > STAGE15_DUMP_MAX ? STAGE15_DUMP_MAX : (size_t)len;
+	memcpy(stage15_dump_buf, pbuf, saved);
+	stage15_dump_len = saved;
+	pr_info("stage15-diag: coredump-captured len=%d saved=%zu truncated=%d\n",
+		len, saved, len > saved);
+}
 
 static VOID stp_dbg_core_dump_timeout_handler(timer_handler_arg arg);
 static VOID stp_dbg_dump_emi_timeout_handler(timer_handler_arg arg);
@@ -524,6 +591,7 @@ INT32 stp_dbg_core_dump_flush(INT32 rst, MTK_WCN_BOOL coredump_is_timeout)
 	osal_unlock_sleepable_lock(&g_core_dump->dmp_lock);
 	stp_dbg_core_dump_out(g_core_dump, &pbuf, &len);
 	STP_DBG_PR_INFO("buf 0x%zx, len %d\n", (SIZE_T) pbuf, len);
+	stage15_coredump_save(pbuf, len);
 
 #if IS_ENABLED(CONFIG_MTK_AEE_AED)
 	/* show coredump end info on UI */
@@ -1590,6 +1658,7 @@ VOID stp_dbg_nl_init(VOID)
 	}
 #endif
 	osal_sleepable_lock_init(&g_dbg_nl_lock);
+	stage15_coredump_proc_init();
 	if (genl_register_family(&stp_dbg_gnl_family) != 0)
 		STP_DBG_PR_ERR("%s(): GE_NELINK family registration fail\n", __func__);
 }
@@ -1602,6 +1671,7 @@ VOID stp_dbg_nl_deinit(VOID)
 	for (i = 0; i < MAX_BIND_PROCESS; i++)
 		bind_pid[i] = 0;
 	genl_unregister_family(&stp_dbg_gnl_family);
+	stage15_coredump_proc_remove();
 	osal_sleepable_lock_deinit(&g_dbg_nl_lock);
 }
 

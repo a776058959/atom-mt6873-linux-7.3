@@ -22,6 +22,7 @@
 #define WMT_IOCTL_SET_PATCH_NUM _IOW(WMT_IOC_MAGIC, 14, int)
 #define WMT_IOCTL_SET_PATCH_INFO _IOW(WMT_IOC_MAGIC, 15, char *)
 #define WMT_IOCTL_SET_ROM_PATCH_INFO _IOW(WMT_IOC_MAGIC, 31, char *)
+#define WMT_IOCTL_WMT_COREDUMP_CTRL _IOW(WMT_IOC_MAGIC, 24, int)
 
 struct wmt_patch_info {
     uint32_t dowloadSeq;
@@ -234,7 +235,7 @@ static int handle_srh_rom_patch(int fd, int fw_version)
 
 int main(void)
 {
-    int fd, chip_id, fw_version;
+    int fd, chip_id, fw_version, cor_rc;
     char cmd[NAME_MAX + 1];
 
     kmsg_fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
@@ -245,6 +246,9 @@ int main(void)
     }
     chip_id = ioctl(fd, WMT_IOCTL_GET_CHIP_INFO, 0);
     fw_version = ioctl(fd, WMT_IOCTL_GET_CHIP_INFO, 2);
+    errno = 0;
+    cor_rc = ioctl(fd, WMT_IOCTL_WMT_COREDUMP_CTRL, 1);
+    klog("stage15-launcher: COREDUMP_CTRL enable arg=1 rc=%d errno=%d\n", cor_rc, errno);
     klog("stage15-launcher: READY fd=%d pre-trigger chip_id=0x%x fw_version=0x%x\n", fd, chip_id, fw_version);
 
     for (;;) {
