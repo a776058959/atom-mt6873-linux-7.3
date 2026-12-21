@@ -1,15 +1,18 @@
 diff --git a/sound/soc/mediatek/mt6875/mt6875-mt6359.c b/sound/soc/mediatek/mt6875/mt6875-mt6359.c
 --- a/sound/soc/mediatek/mt6875/mt6875-mt6359.c
 +++ b/sound/soc/mediatek/mt6875/mt6875-mt6359.c
-@@ -11,6 +11,7 @@
+@@ -10,7 +10,9 @@
+ #include <linux/platform_device.h>
  #include <linux/pm_runtime.h>
  #include <sound/soc.h>
- 
+-
++#include <sound/pcm_params.h>
++
 +#include "../../codecs/cs35l41.h"
  #include "../../codecs/mt6359.h"
  #include "../common/mtk-afe-platform-driver.h"
  #include "../common/mtk-soundcard-driver.h"
-@@ -196,6 +197,73 @@
+@@ -196,6 +198,74 @@
  						   "mt6359-snd-codec-aif1")),
  		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
  
@@ -26,15 +29,10 @@ diff --git a/sound/soc/mediatek/mt6875/mt6875-mt6359.c b/sound/soc/mediatek/mt68
 +
 +static int mt6875_cs35l41_startup(struct snd_pcm_substream *substream)
 +{
-+	static const unsigned int rates[] = { 48000 };
-+	static const struct snd_pcm_hw_constraint_list constraints_rates = {
-+		.count = ARRAY_SIZE(rates),
-+		.list = rates,
-+	};
-+
-+	return snd_pcm_hw_constraint_list(substream->runtime, 0,
-+					  SNDRV_PCM_HW_PARAM_RATE,
-+					  &constraints_rates);
++	return snd_pcm_hw_constraint_mask64(substream->runtime,
++					    SNDRV_PCM_HW_PARAM_FORMAT,
++					    SNDRV_PCM_FMTBIT_S16_LE |
++					    SNDRV_PCM_FMTBIT_S24_LE);
 +}
 +
 +static int mt6875_cs35l41_hw_params(struct snd_pcm_substream *substream,
@@ -44,19 +42,25 @@ diff --git a/sound/soc/mediatek/mt6875/mt6875-mt6359.c b/sound/soc/mediatek/mt68
 +	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 +	struct snd_soc_dai *codec_dai = snd_soc_rtd_to_codec(rtd, 0);
 +	unsigned int rate = params_rate(params);
++	unsigned int slot_width = params_physical_width(params) <= 16 ? 16 : 32;
++	unsigned int sclk = rate * 2 * slot_width;
 +	unsigned int rx_slot = 0;
 +	int ret;
 +
++	dev_info(codec_dai->dev,
++		 "speaker hw_params: rate=%u physical_width=%u slot_width=%u sclk=%u\n",
++		 rate, params_physical_width(params), slot_width, sclk);
++
 +	ret = snd_soc_component_set_sysclk(codec_dai->component,
 +					   CS35L41_CLKID_SCLK, 0,
-+					   rate * 32, SND_SOC_CLOCK_IN);
++					   sclk, SND_SOC_CLOCK_IN);
 +	if (ret) {
 +		dev_err(codec_dai->dev, "CS35L41 set SCLK failed: %d\n", ret);
 +		return ret;
 +	}
 +
 +	ret = snd_soc_dai_set_sysclk(codec_dai, CS35L41_CLKID_SCLK,
-+				     rate * 32, SND_SOC_CLOCK_IN);
++				     sclk, SND_SOC_CLOCK_IN);
 +	if (ret) {
 +		dev_err(codec_dai->dev, "CS35L41 set sysclk failed: %d\n", ret);
 +		return ret;
@@ -83,7 +87,7 @@ diff --git a/sound/soc/mediatek/mt6875/mt6875-mt6359.c b/sound/soc/mediatek/mt68
  static struct snd_soc_dai_link mt6875_mt6359_dai_links[] = {
  	{
  		.name = "Playback_1",
-@@ -211,6 +279,24 @@
+@@ -211,6 +281,24 @@
  		.ignore_suspend = 1,
  		.init = mt6875_mt6359_init,
  		SND_SOC_DAILINK_REG(primary_codec),
