@@ -25,6 +25,7 @@ COMMON_INCLUDES=""
 for dir in \
 	"$VENDOR/include_mt-plat" \
 	"$VENDOR/include_btif" \
+	"$VENDOR/include_emi" \
 	"$VENDOR/common" \
 	"$VENDOR/common/common_main/include" \
 	"$VENDOR/common/common_main/linux/include" \
@@ -78,6 +79,7 @@ run_one wmt_drv make -C "$KERNEL_SRC" -j"$JOBS" ARCH="$ARCH" \
 	CONNSYS_PLATFORM=mt6873 CONFIG_WLAN_DRV_BUILD_IN=n \
 	CONFIG_MTK_CONN_LTE_IDC_SUPPORT=n CONFIG_MTK_BTIF=n \
 	CONFIG_MTK_DEVAPC=n MTK_CONSYS_ADIE=mt6635 \
+	WMT_LEGACY_UART=$(WMT_LEGACY_UART) \
 	TARGET_BUILD_VARIANT=user KCFLAGS="$PROBE_KCFLAGS" \
 	KBUILD_CFLAGS_MODULE="-DMODULE -Wno-error" \
 	KBUILD_MODPOST_WARN=1 V=0 -k modules

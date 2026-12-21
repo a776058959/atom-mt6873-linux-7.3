@@ -45,11 +45,7 @@
 #include "wmt_plat.h"
 #include "stp_dbg.h"
 
-#if (COMMON_KERNEL_CLK_SUPPORT)
-#include <soc/mediatek/emi.h>
-#else
 #include <memory/mediatek/emi.h>
-#endif
 
 #if CONSYS_PMIC_CTRL_ENABLE
 #include <linux/regulator/consumer.h>

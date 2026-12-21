@@ -262,7 +262,12 @@ $(MODULE_NAME)-objs += common_main/linux/wmt_dev.o
 $(MODULE_NAME)-objs += common_main/linux/stp_sdio.o
 $(MODULE_NAME)-objs += common_main/linux/bgw_desense.o
 $(MODULE_NAME)-objs += common_main/linux/wmt_idc.o
+ifeq ($(WMT_LEGACY_UART),y)
 $(MODULE_NAME)-objs += common_main/linux/stp_uart.o
+else
+# MT6875 uses the AXI path; no TTY line discipline is registered on this build.
+$(MODULE_NAME)-objs += common_main/linux/stp_uart_absent.o
+endif
 $(MODULE_NAME)-objs += common_main/linux/wmt_dbg.o
 $(MODULE_NAME)-objs += common_main/linux/stp_dbg.o
 $(MODULE_NAME)-objs += common_main/linux/wmt_user_proc.o

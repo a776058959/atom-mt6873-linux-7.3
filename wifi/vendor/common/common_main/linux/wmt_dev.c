@@ -211,7 +211,7 @@ struct early_suspend wmt_early_suspend_handler = {
 	.resume = wmt_dev_late_resume,
 };
 
-#else
+#elif LINUX_VERSION_CODE < KERNEL_VERSION(7, 0, 0)
 
 static struct notifier_block wmt_fb_notifier;
 static INT32 wmt_fb_notifier_callback(struct notifier_block *self, ULONG event, PVOID data)
@@ -1670,7 +1670,7 @@ static INT32 WMT_init(VOID)
 #ifdef CONFIG_EARLYSUSPEND
 	register_early_suspend(&wmt_early_suspend_handler);
 	WMT_INFO_FUNC("register_early_suspend finished\n");
-#else
+#elif LINUX_VERSION_CODE < KERNEL_VERSION(7, 0, 0)
 	wmt_fb_notifier.notifier_call = wmt_fb_notifier_callback;
 	ret = fb_register_client(&wmt_fb_notifier);
 	if (ret)
@@ -1729,7 +1729,7 @@ static VOID WMT_exit(VOID)
 #ifdef CONFIG_EARLYSUSPEND
 	unregister_early_suspend(&wmt_early_suspend_handler);
 	WMT_INFO_FUNC("unregister_early_suspend finished\n");
-#else
+#elif LINUX_VERSION_CODE < KERNEL_VERSION(7, 0, 0)
 	fb_unregister_client(&wmt_fb_notifier);
 #endif /* CONFIG_EARLYSUSPEND */
 
