@@ -245,12 +245,7 @@ int main(void)
     }
     chip_id = ioctl(fd, WMT_IOCTL_GET_CHIP_INFO, 0);
     fw_version = ioctl(fd, WMT_IOCTL_GET_CHIP_INFO, 2);
-    klog("stage15-launcher: READY fd=%d chip_id=0x%x fw_version=0x%x\n", fd, chip_id, fw_version);
-    if (chip_id < 0 || fw_version < 0) {
-        klog("stage15-launcher: chip info query failed, stopping\n");
-        close(fd);
-        return 1;
-    }
+    klog("stage15-launcher: READY fd=%d pre-trigger chip_id=0x%x fw_version=0x%x\n", fd, chip_id, fw_version);
 
     for (;;) {
         struct pollfd pfd = { .fd = fd, .events = POLLIN | POLLRDNORM, .revents = 0 };
@@ -282,7 +277,13 @@ int main(void)
         len = strnlen(cmd, (size_t)len);
         cmd[len] = 0;
         klog("stage15-launcher: cmd(%s) len=%ld\n", cmd, (long)len);
-        if (!strncasecmp(cmd, "srh_rom_patch", 13))
+        chip_id = ioctl(fd, WMT_IOCTL_GET_CHIP_INFO, 0);
+        fw_version = ioctl(fd, WMT_IOCTL_GET_CHIP_INFO, 2);
+        klog("stage15-launcher: at-request chip_id=0x%x fw_version=0x%x\n", chip_id, fw_version);
+        if (chip_id < 0 || fw_version < 0) {
+            klog("stage15-launcher: chip info query failed\n");
+            rc = -9;
+        } else if (!strncasecmp(cmd, "srh_rom_patch", 13))
             rc = handle_srh_rom_patch(fd, fw_version);
         else if (!strncasecmp(cmd, "srh_patch", 9))
             rc = handle_srh_patch(fd, fw_version);
