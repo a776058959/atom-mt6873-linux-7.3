@@ -129,13 +129,17 @@ set -e
 } > "$LOG_DIR/summary.txt"
 
 for entry in \
-	"wmt_drv:$VENDOR/common/wmt_drv.ko" \
-	"adaptor:$VENDOR/wlan/adaptor/wmt_chrdev_wifi.ko" \
-	"gen4m:$VENDOR/wlan/core/gen4m/wlan_drv_gen4m.ko"; do
+	"wmt_drv:$VENDOR/common/wmt_drv.ko:$VENDOR/common/wmt_drv.o" \
+	"adaptor:$VENDOR/wlan/adaptor/wmt_chrdev_wifi.ko:$VENDOR/wlan/adaptor/wmt_chrdev_wifi.o" \
+	"gen4m:$VENDOR/wlan/core/gen4m/wlan_drv_gen4m.ko:$VENDOR/wlan/core/gen4m/wlan_drv_gen4m.o"; do
 	name=${entry%%:*}
-	ko=${entry#*:}
-	if [ -s "$ko" ]; then
-		"${CROSS_COMPILE}nm" -u "$ko" | awk '{print $NF}' | sort -u > "$LOG_DIR/$name.undef.txt"
+	rest=${entry#*:}
+	ko=${rest%%:*}
+	obj=${rest#*:}
+	target="$ko"
+	[ -s "$target" ] || target="$obj"
+	if [ -s "$target" ]; then
+		"${CROSS_COMPILE}nm" -u "$target" | awk '{print $NF}' | sort -u > "$LOG_DIR/$name.undef.txt"
 		echo "$name: $(wc -l < "$LOG_DIR/$name.undef.txt") undefined symbols"
 	fi
 done

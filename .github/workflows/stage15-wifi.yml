@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   compile-probe:
@@ -23,7 +24,15 @@ jobs:
             gcc-aarch64-linux-gnu bc bison flex libssl-dev libelf-dev \
             device-tree-compiler
 
+      - name: Restore cached mainline build
+        id: kernel-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: linux
+          key: stage15-linux-7.3.8-${{ hashFiles('patches/*.patch', 'configs/atom-ufs-drivers.config', 'configs/atom-iommu-dma-debug.config') }}
+
       - name: Fetch Linux 7.3.8
+        if: steps.kernel-cache.outputs.cache-hit != 'true'
         run: |
           curl -fsSL -o linux.tar.xz https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz
           echo "92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec  linux.tar.xz" | sha256sum -c -
@@ -34,6 +43,7 @@ jobs:
           git -C linux -c user.name=ci -c user.email=ci@localhost commit -q -m v7.3.8
 
       - name: Apply existing 7.3 patch set
+        if: steps.kernel-cache.outputs.cache-hit != 'true'
         run: |
           count=0
           for patch in patches/*.patch; do
@@ -45,6 +55,7 @@ jobs:
           git -C linux diff --check
 
       - name: Configure kernel with CFG80211
+        if: steps.kernel-cache.outputs.cache-hit != 'true'
         run: |
           cd linux
           make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- defconfig
@@ -76,6 +87,13 @@ jobs:
           cp linux/vmlinux.symvers linux/Module.symvers
           wc -l linux/Module.symvers
 
+      - name: Save mainline build cache
+        if: steps.kernel-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: linux
+          key: ${{ steps.kernel-cache.outputs.cache-primary-key }}
+
       - name: Compile Wi-Fi vendor probes
         id: probe
         continue-on-error: true
@@ -98,6 +116,9 @@ jobs:
             linux/Module.symvers
             linux/vmlinux.symvers
             wifi/vendor/**/*.ko
+            wifi/vendor/common/wmt_drv.o
+            wifi/vendor/wlan/adaptor/wmt_chrdev_wifi.o
+            wifi/vendor/wlan/core/gen4m/wlan_drv_gen4m.o
             wifi/vendor/**/Module.symvers
 
       - name: Report probe outcome
