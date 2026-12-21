@@ -363,6 +363,55 @@
 		};
 
 		/*
+		 * SoC connectivity subsystem (MT6635/MT6631 A-die).  Register
+		 * windows and interrupt order come from vendor-base.dts; the
+		 * vendor "conn" scpsys clock is replaced by the mainline CONN
+		 * power domain, and "ccif" is the INFRA_AO CCIF4 AP gate.
+		 */
+		atom_consys: consys@18002000 {
+			compatible = "mediatek,mt6873-consys";
+			reg = <0x0 0x18002000 0x0 0x1000>,
+			      <0x0 0x10007000 0x0 0x100>,
+			      <0x0 0x10001000 0x0 0x1000>,
+			      <0x0 0x10006000 0x0 0x1000>,
+			      <0x0 0x18007000 0x0 0x1000>,
+			      <0x0 0x180b1000 0x0 0x1000>,
+			      <0x0 0x180a3000 0x0 0x1000>,
+			      <0x0 0x180a5000 0x0 0x800>,
+			      <0x0 0x180c1000 0x0 0x1000>,
+			      <0x0 0x18004000 0x0 0x1000>,
+			      <0x0 0x1024c000 0x0 0x40>,
+			      <0x0 0x10003000 0x0 0x1000>;
+			reg-names = "conn_mcu", "top_rgu", "topckgen", "spm",
+				    "conn_hif_on", "conn_top_misc_off",
+				    "conn_cfg_on", "conn_cirq",
+				    "conn_top_misc_on", "conn_hif_pdma",
+				    "ap_pccif4", "infra_ao_pericfg";
+			interrupts = <GIC_SPI 0x179 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 0x4f IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 0x17a IRQ_TYPE_LEVEL_HIGH>;
+			power-domains = <&spm MT6875_POWER_DOMAIN_CONN>;
+			clocks = <&infracfg_ao CLK_INFRA_AO_CCIF4_AP_CG>;
+			clock-names = "ccif";
+			memory-region = <&consys_reserved>;
+			pmic = <&mt6359>;
+			vcn18-supply = <&mt6359_vcn18_ldo_reg>;
+			vcn13-supply = <&mt6359_vcn13_ldo_reg>;
+			vcn33_1_bt-supply = <&mt6359_vcn33_1_ldo_reg>;
+			vcn33_1_wifi-supply = <&mt6359_vcn33_1_ldo_reg>;
+			vcn33_2_wifi-supply = <&mt6359_vcn33_2_ldo_reg>;
+			status = "okay";
+		};
+
+		wifi: wifi@18000000 {
+			compatible = "mediatek,wifi";
+			reg = <0x0 0x18000000 0x0 0x100000>;
+			interrupts = <GIC_SPI 0x178 IRQ_TYPE_LEVEL_HIGH>;
+			memory-region = <&wifi_reserved>;
+			status = "okay";
+		};
+
+		/*
 		 * PMIC wrapper (PWRAP).  Register windows and IRQ from vendor-base.dts.
 		 * Clock IDs ("spi","wrap","ulposc","ulposc_osc") still come from the
 		 * vendor topckgen/infracfg numbering; disabled until the mt6875 clock

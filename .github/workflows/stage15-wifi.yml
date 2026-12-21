@@ -96,6 +96,23 @@ jobs:
           path: linux
           key: ${{ steps.kernel-cache.outputs.cache-primary-key }}
 
+      - name: Install Wi-Fi capable DTS and build boot artifacts
+        run: |
+          set -o pipefail
+          cp dts/mt6875.dtsi linux/arch/arm64/boot/dts/mediatek/mt6875.dtsi
+          cp dts/mt6875-atom-usb.dts linux/arch/arm64/boot/dts/mediatek/mt6875-atom-usb.dts
+          (
+            cd linux/arch/arm64/boot/dts/mediatek
+            grep -q 'mt6875-atom-usb.dtb' Makefile || \
+              echo 'dtb-$(CONFIG_ARCH_MEDIATEK) += mt6875-atom-usb.dtb' >> Makefile
+            grep -q 'DTC_FLAGS_mt6875-atom-usb' Makefile || \
+              echo 'DTC_FLAGS_mt6875-atom-usb := -@' >> Makefile
+          )
+          make -C linux -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
+            Image.gz mediatek/mt6875-atom-usb.dtb 2>&1 | tee stage15-image.log
+          test -s linux/arch/arm64/boot/Image.gz
+          test -s linux/arch/arm64/boot/dts/mediatek/mt6875-atom-usb.dtb
+
       - name: Compile Wi-Fi vendor probes
         id: probe
         continue-on-error: true
@@ -115,6 +132,9 @@ jobs:
           path: |
             ${{ runner.temp }}/stage15-logs/**
             stage15-vmlinux.log
+            stage15-image.log
+            linux/arch/arm64/boot/Image.gz
+            linux/arch/arm64/boot/dts/mediatek/mt6875-atom-usb.dtb
             linux/Module.symvers
             linux/vmlinux.symvers
             wifi/vendor/**/*.ko

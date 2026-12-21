@@ -1,0 +1,25 @@
+diff --git a/include/dt-bindings/clock/mt6873-clk.h b/include/dt-bindings/clock/mt6873-clk.h
+--- a/include/dt-bindings/clock/mt6873-clk.h
++++ b/include/dt-bindings/clock/mt6873-clk.h
+@@ -105,6 +105,7 @@
+ #define CLK_INFRA_AO_AES_UFSFDE_CG	84
+ #define CLK_INFRA_AO_UFS_TICK_CG	85
+ #define CLK_INFRA_AO_SSUSB_XHCI_CG	86
++#define CLK_INFRA_AO_CCIF4_AP_CG	113
+ #define CLK_INFRA_AO_SPI6_CG		115
+ #define CLK_INFRA_AO_SPI7_CG		116
+ #define CLK_INFRA_AO_AP_DMA_PSEUDO_CG	128
+diff --git a/drivers/clk/mediatek/clk-mt6873.c b/drivers/clk/mediatek/clk-mt6873.c
+--- a/drivers/clk/mediatek/clk-mt6873.c
++++ b/drivers/clk/mediatek/clk-mt6873.c
+@@ -383,6 +383,10 @@
+ 	GATE_MTK(CLK_INFRA_AO_SPI7_CG, "infracfg_ao_spi7_cg",
+ 		 "spi_sel", &infra_ao_cg3_regs, 31,
+ 		 &mtk_clk_gate_ops_setclr),
++	/* WMT/CONNSYS AP-MCU CCIF4 bus gate; vendor ID 113, CG3 bit 28. */
++	GATE_MTK(CLK_INFRA_AO_CCIF4_AP_CG, "infracfg_ao_ccif4_ap_cg",
++		 "axi_sel", &infra_ao_cg3_regs, 28,
++		 &mtk_clk_gate_ops_setclr),
+ };
+ 
+ static const struct mtk_gate_regs imp_iic_wrap_w_cg_regs = {

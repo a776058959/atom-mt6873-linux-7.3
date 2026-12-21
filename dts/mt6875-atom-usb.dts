@@ -115,10 +115,26 @@
 		 */
 
 		/*
-		 * Do not claim any reserved range here: the tested LK already creates
-		 * pstore/framebuffer/tee mblocks and rejects DTB nodes overlapping
-		 * its ranges.  It appends its own mblock descriptions during handoff.
+		 * The tested LK creates pstore/framebuffer/tee mblocks itself and
+		 * rejects overlapping DTB ranges.  Only the two dynamic connectivity
+		 * carveouts from vendor-base.dts are requested here; all other vendor
+		 * ion/sspm/scp ranges stay unclaimed until their mainline owners exist.
 		 */
+		consys_reserved: consys-reserve-memory {
+			compatible = "mediatek,consys-reserve-memory";
+			no-map;
+			size = <0x0 0x400000>;
+			alignment = <0x0 0x1000000>;
+			alloc-ranges = <0x0 0x40000000 0x0 0x80000000>;
+		};
+
+		wifi_reserved: wifi-reserve-memory {
+			compatible = "shared-dma-pool";
+			no-map;
+			size = <0x0 0x600000>;
+			alignment = <0x0 0x1000000>;
+			alloc-ranges = <0x0 0x40000000 0x0 0x80000000>;
+		};
 	};
 };
 
@@ -341,6 +357,30 @@
 				regulator-min-microvolt = <500000>;
 				regulator-max-microvolt = <1293750>;
 				regulator-enable-ramp-delay = <240>;
+			};
+
+			mt6359_vcn18_ldo_reg: ldo_vcn18 {
+				regulator-name = "vcn18";
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <1800000>;
+			};
+
+			mt6359_vcn13_ldo_reg: ldo_vcn13 {
+				regulator-name = "vcn13";
+				regulator-min-microvolt = <1300000>;
+				regulator-max-microvolt = <1300000>;
+			};
+
+			mt6359_vcn33_1_ldo_reg: ldo_vcn33_1 {
+				regulator-name = "vcn33_1";
+				regulator-min-microvolt = <3300000>;
+				regulator-max-microvolt = <3300000>;
+			};
+
+			mt6359_vcn33_2_ldo_reg: ldo_vcn33_2 {
+				regulator-name = "vcn33_2";
+				regulator-min-microvolt = <3300000>;
+				regulator-max-microvolt = <3300000>;
 			};
 		};
 
