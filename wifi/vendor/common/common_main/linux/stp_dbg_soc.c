@@ -284,6 +284,9 @@ static _osal_inline_ INT32 stp_dbg_soc_paged_dump(INT32 dump_sink)
 	/* The firmware has stopped. Sample before the first host handshake. */
 	stage15_dump_emi(0x2f4600, 0x80, "pc-site");
 	stage15_dump_emi(0x3fffe0, 0x20, "window-tail");
+	stage15_dump_emi(0x220000, 0x40, "fw-r3-start");
+	stage15_dump_emi(0x24bacc, 0x40, "fw-r7-site");
+	stage15_dump_emi(0x2b1000, 0x40, "fw-r4-start");
 
 	do {
 		dump_phy_addr = 0;

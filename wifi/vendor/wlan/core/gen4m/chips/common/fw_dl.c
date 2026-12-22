@@ -444,9 +444,17 @@ uint32_t wlanDownloadEMISection(IN struct ADAPTER
 	uint8_t __iomem *pucEmiBaseAddr = NULL;
 	uint32_t u4Offset = u4DestAddr & WIFI_EMI_ADDR_MASK;
 
-	if (!gConEmiPhyBaseFinal) {
+	if (!gConEmiPhyBaseFinal || !gConEmiSizeFinal || !u4Len ||
+	    !pucStartPtr || (uint64_t)u4Offset >= gConEmiSizeFinal ||
+	    (uint64_t)u4Len > gConEmiSizeFinal - u4Offset) {
+		pr_info("stage15-diag: fw-emi-fail stage=range addr=0x%08x off=0x%06x len=%u base=0x%llx size=0x%llx\n",
+			u4DestAddr, u4Offset, u4Len,
+			(unsigned long long)gConEmiPhyBaseFinal,
+			(unsigned long long)gConEmiSizeFinal);
 		DBGLOG(INIT, ERROR,
-		       "Consys emi memory address gConEmiPhyBaseFinal invalid\n");
+		       "Consys emi range invalid: base=0x%llx size=0x%llx offset=0x%x len=%u\n",
+		       (uint64_t)gConEmiPhyBaseFinal, gConEmiSizeFinal,
+		       u4Offset, u4Len);
 		return WLAN_STATUS_FAILURE;
 	}
 
@@ -459,11 +467,21 @@ uint32_t wlanDownloadEMISection(IN struct ADAPTER
 	       (uint64_t)gConEmiPhyBaseFinal, u4Offset, gConEmiSizeFinal,
 	       pucEmiBaseAddr);
 	if (!pucEmiBaseAddr) {
+		pr_info("stage15-diag: fw-emi-fail stage=map addr=0x%08x off=0x%06x len=%u ap_phy=0x%llx\n",
+			u4DestAddr, u4Offset, u4Len,
+			(unsigned long long)(gConEmiPhyBaseFinal + u4Offset));
 		DBGLOG(INIT, ERROR, "ioremap failed\n");
+		kalSetEmiMpuProtection(gConEmiPhyBaseFinal, true);
+		release_mem_region(gConEmiPhyBaseFinal, gConEmiSizeFinal);
 		return WLAN_STATUS_FAILURE;
 	}
 
+	pr_info("stage15-diag: fw-emi-copy addr=0x%08x off=0x%06x len=%u ap_phy=0x%llx\n",
+		u4DestAddr, u4Offset, u4Len,
+		(unsigned long long)(gConEmiPhyBaseFinal + u4Offset));
 	kalMemCopy((pucEmiBaseAddr + u4Offset), pucStartPtr, u4Len);
+	pr_info("stage15-diag: fw-emi-done addr=0x%08x off=0x%06x len=%u\n",
+		u4DestAddr, u4Offset, u4Len);
 
 	kalSetEmiMpuProtection(gConEmiPhyBaseFinal, true);
 	iounmap(pucEmiBaseAddr);

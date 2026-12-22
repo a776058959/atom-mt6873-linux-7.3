@@ -35,9 +35,11 @@ variables. It fixes the initial compile-probe configuration:
   `asicCapInit` and no `asicConnac2x*` symbols, and its HIF stats show
   `Tok[0/1536]` (TX ring 512, non-2x2). This supersedes the earlier inventory
   assumption that `CONFIG_MTK_WIFI_CONNAC2X=y` was required;
-- dedicated log, BTIF, test/service offload and vendor EMI are off in the first
-  compile probe to reduce optional code. They are not claimed as disabled in a
-  future runtime build.
+- dedicated log, BTIF and test/service offload remain off. `MTK_ANDROID_EMI=y`
+  enables the existing `wlanDownloadEMISection()` path so regions carrying
+  feature bit 7 are written into the 4 MiB EMI window. This is independent of
+  the generic `CONFIG_MTK_WIFI_CONNAC2X=n` path; the EMI MPU hook remains a
+  linkable no-op until a native isolation driver replaces it.
 
 Only compile/modpost results come from CI. Passing compilation is not probe or
 Wi‑Fi validation; no device flashing is part of Stage15's bring-up gate.
