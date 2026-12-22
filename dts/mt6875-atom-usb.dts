@@ -37,9 +37,12 @@
 
 
 	/*
-	 * Bring-up OPP for the bootloader-selected 358 MHz MFG rate. The vendor
-	 * segment-3/1 table gives 562500 uV for this rate; MT6315 7_vbuck1 is the
-	 * real VGPU rail. Keep a single OPP until DVFS is validated on 7.3.
+	 * MT6875T GPU operating points (vendor segment 3 / segment table 1,
+	 * read from this device's vendor /proc/gpufreq/gpufreq_opp_dump).
+	 * All eight points were verified on this phone under the 6.18 port
+	 * with per-OPP VGPU readback; the 7.3 port kept only 358 MHz until
+	 * Stage21. MT6315 7_vbuck1 is the real VGPU rail. To roll back DVFS,
+	 * restore the single 358000000 Hz / 562500 uV entry.
 	 */
 	atom_gpu_opp_table: opp-table-gpu {
 		compatible = "operating-points-v2";
@@ -47,6 +50,41 @@
 		opp-358000000 {
 			opp-hz = /bits/ 64 <358000000>;
 			opp-microvolt = <562500>;
+		};
+
+		opp-440000000 {
+			opp-hz = /bits/ 64 <440000000>;
+			opp-microvolt = <587500>;
+		};
+
+		opp-523000000 {
+			opp-hz = /bits/ 64 <523000000>;
+			opp-microvolt = <600000>;
+		};
+
+		opp-605000000 {
+			opp-hz = /bits/ 64 <605000000>;
+			opp-microvolt = <612500>;
+		};
+
+		opp-688000000 {
+			opp-hz = /bits/ 64 <688000000>;
+			opp-microvolt = <625000>;
+		};
+
+		opp-772000000 {
+			opp-hz = /bits/ 64 <772000000>;
+			opp-microvolt = <668750>;
+		};
+
+		opp-855000000 {
+			opp-hz = /bits/ 64 <855000000>;
+			opp-microvolt = <700000>;
+		};
+
+		opp-902000000 {
+			opp-hz = /bits/ 64 <902000000>;
+			opp-microvolt = <718750>;
 		};
 	};
 

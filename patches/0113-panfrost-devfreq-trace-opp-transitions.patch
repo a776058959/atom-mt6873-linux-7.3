@@ -1,0 +1,107 @@
+diff --git a/drivers/gpu/drm/panfrost/panfrost_devfreq.c b/drivers/gpu/drm/panfrost/panfrost_devfreq.c
+index 0fe81d2..14d7a13 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_devfreq.c
++++ b/drivers/gpu/drm/panfrost/panfrost_devfreq.c
+@@ -7,12 +7,15 @@
+ #include <linux/nvmem-consumer.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_opp.h>
++#include <linux/regulator/consumer.h>
+ 
+ #include <drm/drm_print.h>
+ 
+ #include "panfrost_device.h"
+ #include "panfrost_devfreq.h"
+ 
++#define PANFROST_DEVFREQ_TRACE_MAX	128
++
+ static void panfrost_devfreq_update_utilization(struct panfrost_devfreq *pfdevfreq)
+ {
+ 	ktime_t now, last;
+@@ -32,7 +35,9 @@ static int panfrost_devfreq_target(struct device *dev, unsigned long *freq,
+ 				   u32 flags)
+ {
+ 	struct panfrost_device *pfdev = dev_get_drvdata(dev);
++	struct panfrost_devfreq *pfdevfreq = &pfdev->pfdevfreq;
+ 	struct dev_pm_opp *opp;
++	unsigned long old_freq = pfdevfreq->current_frequency;
+ 	int err;
+ 
+ 	opp = devfreq_recommended_opp(dev, freq, flags);
+@@ -41,10 +46,25 @@ static int panfrost_devfreq_target(struct device *dev, unsigned long *freq,
+ 	dev_pm_opp_put(opp);
+ 
+ 	err = dev_pm_opp_set_rate(dev, *freq);
+-	if (!err)
+-		pfdev->pfdevfreq.current_frequency = *freq;
++	if (err) {
++		dev_err_ratelimited(dev, "devfreq set_rate %lu Hz failed: %d\n",
++				    *freq, err);
++		return err;
++	}
++
++	pfdevfreq->current_frequency = *freq;
++	if (pfdevfreq->opp_log_count < PANFROST_DEVFREQ_TRACE_MAX) {
++		int volt = -1;
++
++		if (pfdevfreq->vgpu_reg)
++			volt = regulator_get_voltage(pfdevfreq->vgpu_reg);
++		pfdevfreq->opp_log_count++;
++		dev_info(dev, "devfreq transition #%u: %lu -> %lu Hz, hw readback %lu Hz, vgpu %d uV\n",
++			 pfdevfreq->opp_log_count, old_freq, *freq,
++			 clk_get_rate(pfdev->clock), volt);
++	}
+ 
+-	return err;
++	return 0;
+ }
+ 
+ static void panfrost_devfreq_reset(struct panfrost_devfreq *pfdevfreq)
+@@ -198,6 +218,16 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
+ 
+ 	dev_pm_opp_put(opp);
+ 
++	/* Optional handle for voltage readback in transition logs. */
++	pfdevfreq->vgpu_reg = devm_regulator_get_optional(dev, pfdev->comp->supply_names[0]);
++	if (IS_ERR(pfdevfreq->vgpu_reg)) {
++		int reg_err = PTR_ERR(pfdevfreq->vgpu_reg);
++
++		pfdevfreq->vgpu_reg = NULL;
++		if (reg_err != -ENODEV)
++			dev_info(dev, "devfreq voltage readback unavailable (%d)\n", reg_err);
++	}
++
+ 	/*
+ 	 * Setup default thresholds for the simple_ondemand governor.
+ 	 * The values are chosen based on experiments.
+@@ -214,6 +244,9 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
+ 	}
+ 	pfdevfreq->devfreq = devfreq;
+ 
++	dev_info(dev, "devfreq simple_ondemand ready: fast_rate=%lu Hz, initial=%lu Hz\n",
++		 pfdevfreq->fast_rate, pfdevfreq->current_frequency);
++
+ 	cooling = devfreq_cooling_em_register(devfreq, NULL);
+ 	if (IS_ERR(cooling))
+ 		DRM_DEV_INFO(dev, "Failed to register cooling device\n");
+diff --git a/drivers/gpu/drm/panfrost/panfrost_devfreq.h b/drivers/gpu/drm/panfrost/panfrost_devfreq.h
+index 48dbe18..f169544 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_devfreq.h
++++ b/drivers/gpu/drm/panfrost/panfrost_devfreq.h
+@@ -10,6 +10,7 @@
+ 
+ struct devfreq;
+ struct thermal_cooling_device;
++struct regulator;
+ 
+ struct panfrost_device;
+ 
+@@ -18,6 +19,8 @@ struct panfrost_devfreq {
+ 	struct thermal_cooling_device *cooling;
+ 	struct devfreq_simple_ondemand_data gov_data;
+ 	bool opp_of_table_added;
++	struct regulator *vgpu_reg;
++	unsigned int opp_log_count;
+ 
+ 	unsigned long current_frequency;
+ 	unsigned long fast_rate;
