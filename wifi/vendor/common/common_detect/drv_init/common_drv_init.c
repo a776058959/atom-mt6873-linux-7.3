@@ -19,6 +19,7 @@
 
 #include "wmt_detect.h"
 #include "common_drv_init.h"
+#include <linux/errno.h>
 
 
 #if (MTK_WCN_REMOVE_KO)
@@ -33,7 +34,12 @@ int do_common_drv_init(int chip_id)
 
 	/* HIF-SDIO driver init */
 	i_ret_tmp = mtk_wcn_hif_sdio_drv_init();
-	i_ret += i_ret_tmp;
+	if (i_ret_tmp == -EBUSY) {
+		/* wmt_detect_driver_init() already registered mtk_sdio_client. */
+		WMT_DETECT_PR_INFO("HIF-SDIO already registered, ignoring:%d\n", i_ret_tmp);
+	} else {
+		i_ret += i_ret_tmp;
+	}
 	WMT_DETECT_PR_DBG("HIF-SDIO driver init, i_ret:%d\n", i_ret);
 
 	/* WMT driver init */
@@ -56,4 +62,3 @@ int do_common_drv_init(int chip_id)
 
 }
 #endif
-
