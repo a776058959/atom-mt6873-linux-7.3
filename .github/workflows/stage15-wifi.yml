@@ -125,6 +125,36 @@ jobs:
             -o stage15_wifi_scan wifi/probe/stage15_wifi_scan.c
           test -s stage15_wifi_scan
 
+      - name: Fetch aarch64 wpa_supplicant for isolated recovery test
+        id: wpa
+        continue-on-error: true
+        run: |
+          set -euxo pipefail
+          mkdir -p portable-wifi/tmp
+          pkg=""
+          repo=""
+          for candidate in core extra; do
+            curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 \
+              "https://mirror.archlinuxarm.org/aarch64/${candidate}/" \
+              -o portable-wifi/index.html
+            pkg="$(grep -oE 'wpa_supplicant-[^"<>[:space:]]+-aarch64\.pkg\.tar\.xz' portable-wifi/index.html | sort -Vu | tail -1)"
+            if [ -n "${pkg}" ]; then
+              repo="${candidate}"
+              break
+            fi
+          done
+          test -n "${pkg}"
+          curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 \
+            "https://mirror.archlinuxarm.org/aarch64/${repo}/${pkg}" \
+            -o portable-wifi/wpa.pkg.tar.xz
+          tar -xJf portable-wifi/wpa.pkg.tar.xz -C portable-wifi/tmp \
+            --wildcards 'usr/bin/wpa_supplicant' 'usr/bin/wpa_cli'
+          cp portable-wifi/tmp/usr/bin/wpa_supplicant portable-wifi/wpa_supplicant
+          cp portable-wifi/tmp/usr/bin/wpa_cli portable-wifi/wpa_cli
+          chmod 0755 portable-wifi/wpa_supplicant portable-wifi/wpa_cli
+          file portable-wifi/wpa_supplicant portable-wifi/wpa_cli
+          sha256sum portable-wifi/wpa_supplicant portable-wifi/wpa_cli
+
       - name: Compile Wi-Fi vendor probes
         id: probe
         continue-on-error: true
@@ -150,6 +180,8 @@ jobs:
             wmt_probe_ctl
             wmt_launcher_lite
             stage15_wifi_scan
+            portable-wifi/wpa_supplicant
+            portable-wifi/wpa_cli
             linux/Module.symvers
             linux/vmlinux.symvers
             wifi/vendor/**/*.ko
