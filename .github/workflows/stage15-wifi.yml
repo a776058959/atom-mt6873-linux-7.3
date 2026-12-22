@@ -1,4 +1,4 @@
-name: MT6875 7.3.8 kernel + Wi-Fi modules
+name: MT6875 7.3.8 kernel + built-in Wi-Fi
 
 on:
   workflow_dispatch:
@@ -29,7 +29,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: linux
-          key: stage15-linux-7.3.8-iwd-v3-${{ hashFiles('patches/*.patch', 'configs/atom-ufs-drivers.config', 'configs/atom-iommu-dma-debug.config', 'configs/atom-wifi-iwd-crypto.config', '.github/workflows/stage15-wifi.yml') }}
+          key: stage15-linux-7.3.8-iwd-v4-${{ hashFiles('patches/*.patch', 'configs/atom-ufs-drivers.config', 'configs/atom-iommu-dma-debug.config', 'configs/atom-wifi-iwd-crypto.config') }}
 
       - name: Fetch Linux 7.3.8
         if: steps.kernel-cache.outputs.cache-hit != 'true'
@@ -89,19 +89,19 @@ jobs:
           done
           test "$missing" -eq 0
 
-      - name: Build mainline vmlinux and Module.symvers
+      - name: Stage MediaTek Wi-Fi drivers for built-in build
+        run: bash wifi/build/prepare_intree.sh "$PWD/linux"
+
+      - name: Build mainline vmlinux with built-in Wi-Fi
         run: |
           set -o pipefail
+          set -a
+          . wifi/config-builtin.mk
+          set +a
           make -C linux -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- vmlinux 2>&1 | tee stage15-vmlinux.log
           test -f linux/include/generated/autoconf.h
-          test -f linux/scripts/mod/modpost
           test -s linux/vmlinux.symvers
-          # 7.3 emits exported kernel symbols as vmlinux.symvers for a
-          # vmlinux-only build. External-module modpost consumes Module.symvers.
-          cp linux/vmlinux.symvers linux/Module.symvers
-          make -C linux -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- modules_prepare
-          test -f linux/scripts/module.lds
-          wc -l linux/Module.symvers
+          test -s linux/vmlinux
 
       - name: Save mainline build cache
         if: steps.kernel-cache.outputs.cache-hit != 'true'
@@ -113,6 +113,9 @@ jobs:
       - name: Install Wi-Fi capable DTS and build boot artifacts
         run: |
           set -o pipefail
+          set -a
+          . wifi/config-builtin.mk
+          set +a
           cp dts/mt6875.dtsi linux/arch/arm64/boot/dts/mediatek/mt6875.dtsi
           cp dts/mt6875-atom-usb.dts linux/arch/arm64/boot/dts/mediatek/mt6875-atom-usb.dts
           (
@@ -173,15 +176,29 @@ jobs:
           file portable-wifi/runtime/*
           sha256sum portable-wifi/runtime/*
 
-      - name: Compile Wi-Fi vendor probes
-        id: probe
-        continue-on-error: true
-        env:
-          KERNEL_SRC: ${{ github.workspace }}/linux
-          LOG_DIR: ${{ runner.temp }}/stage15-logs
-          CROSS_COMPILE: aarch64-linux-gnu-
-          ARCH: arm64
-        run: bash wifi/build/run_probe.sh
+      - name: Verify Wi-Fi drivers are built into vmlinux
+        run: |
+          set -euo pipefail
+          {
+            echo "==== built-in symbol check ===="
+            for sym in mtk_wcn_wlan_gen4_init mtk_wcn_wmt_wifi_init; do
+              grep -E " [Tt] ${sym}$" linux/System.map | head -n 2
+              grep -qE " [Tt] ${sym}$" linux/System.map
+            done
+            echo "==== wmt initcall ===="
+            grep -E ' wmt_detect_driver_init$' linux/System.map | head -n 2 || true
+            echo "==== wext guard ===="
+            strings linux/vmlinux | grep -m1 'wext: drop cmd'
+            echo "==== built-in WMT path ===="
+            strings linux/vmlinux | grep -m1 'built-in mode'
+            echo "==== no Wi-Fi kernel modules required ===="
+            for ko in wmt_drv.ko wmt_chrdev_wifi.ko wlan_drv_gen4m.ko; do
+              test ! -e "wifi/vendor/common/${ko}"
+              test ! -e "wifi/vendor/wlan/adaptor/${ko}"
+              test ! -e "wifi/vendor/wlan/core/gen4m/${ko}"
+            done
+            echo "built-in wifi verification PASS"
+          } | tee builtin-check.txt
 
       - name: Upload compile diagnostics and logs
         if: always()
@@ -190,42 +207,13 @@ jobs:
           name: stage15-wifi-probe-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: error
           path: |
-            ${{ runner.temp }}/stage15-logs/**
             stage15-vmlinux.log
             stage15-image.log
             stage15-crypto-config.txt
+            builtin-check.txt
             linux/arch/arm64/boot/Image.gz
             linux/arch/arm64/boot/dts/mediatek/mt6875-atom-usb.dtb
             wmt_probe_ctl
             wmt_launcher_lite
             stage15_wifi_scan
             portable-wifi/runtime/**
-            linux/Module.symvers
-            linux/vmlinux.symvers
-            wifi/vendor/**/*.ko
-            wifi/vendor/common/wmt_drv.o
-            wifi/vendor/wlan/adaptor/wmt_chrdev_wifi.o
-            wifi/vendor/wlan/core/gen4m/wlan_drv_gen4m.o
-            wifi/vendor/**/Module.symvers
-
-      - name: Verify Wi-Fi modules match kernel release
-        if: steps.probe.outcome == 'success'
-        run: |
-          set -euo pipefail
-          krel="$(cat linux/include/config/kernel.release)"
-          echo "kernelrelease=${krel}"
-          for module in \
-            wifi/vendor/common/wmt_drv.ko \
-            wifi/vendor/wlan/adaptor/wmt_chrdev_wifi.ko \
-            wifi/vendor/wlan/core/gen4m/wlan_drv_gen4m.ko; do
-            test -s "${module}"
-            vermagic="$(modinfo -F vermagic "${module}" | awk '{print $1}')"
-            echo "${module}: vermagic=${vermagic}"
-            test "${vermagic}" = "${krel}"
-          done
-
-      - name: Report probe outcome
-        if: steps.probe.outcome != 'success'
-        run: |
-          echo "Compile probe reported failures; diagnostics were uploaded as an artifact."
-          exit 1

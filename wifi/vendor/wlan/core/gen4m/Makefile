@@ -253,6 +253,8 @@ endif
 
 ifneq ($(filter MTK_WCN_REMOVE_KERNEL_MODULE,$(KBUILD_SUBDIR_CCFLAGS)),)
     ccflags-y += -DCFG_BUILT_IN_DRIVER=1
+else ifeq ($(CONFIG_WLAN_DRV_BUILD_IN),y)
+    ccflags-y += -DCFG_BUILT_IN_DRIVER=1
 else
     ccflags-y += -DCFG_BUILT_IN_DRIVER=0
 endif
@@ -418,17 +420,18 @@ ifneq ($(PLATFORM_FLAGS), )
     ccflags-y += $(PLATFORM_FLAGS)
 endif
 
+ifneq ($(CONFIG_WLAN_DRV_BUILD_IN),y)
 ifeq ($(CONFIG_MTK_WIFI_ONLY),$(filter $(CONFIG_MTK_WIFI_ONLY),m y))
 obj-$(CONFIG_MTK_WIFI_ONLY) += $(MODULE_NAME).o
 else
 obj-$(CONFIG_MTK_COMBO_WIFI) += $(MODULE_NAME).o
-#obj-y += $(MODULE_NAME).o
+endif
 endif
 
 ifeq ($(CONFIG_WLAN_DRV_BUILD_IN),y)
 $(warning $(MODULE_NAME) build-in boot.img)
 obj-y += $(MODULE_NAME).o
-ccflags-y += -DCONFIG_WLAN_DRV_BUILD_IN=1
+ccflags-y += -DCONFIG_WLAN_DRV_BUILD_IN=1 -Wno-error
 else
 $(warning $(MODULE_NAME) is kernel module)
 obj-m += $(MODULE_NAME).o
