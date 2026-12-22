@@ -29,7 +29,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: linux
-          key: stage15-linux-7.3.8-iwd-v2-${{ hashFiles('patches/*.patch', 'configs/atom-ufs-drivers.config', 'configs/atom-iommu-dma-debug.config', 'configs/atom-wifi-iwd-crypto.config') }}
+          key: stage15-linux-7.3.8-iwd-v3-${{ hashFiles('patches/*.patch', 'configs/atom-ufs-drivers.config', 'configs/atom-iommu-dma-debug.config', 'configs/atom-wifi-iwd-crypto.config', '.github/workflows/stage15-wifi.yml') }}
 
       - name: Fetch Linux 7.3.8
         if: steps.kernel-cache.outputs.cache-hit != 'true'
