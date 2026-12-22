@@ -373,6 +373,7 @@ void aisFsmInit(IN struct ADAPTER *prAdapter, uint8_t ucBssIndex)
 	prAisFsmInfo->fgIsScanOidAborted = FALSE;
 
 	prAisFsmInfo->fgIsScanning = FALSE;
+	prAisFsmInfo->fgIsNewConnPending = FALSE;
 
 	/* 4 <1.1> Initiate FSM - Timer INIT */
 	cnmTimerInitTimer(prAdapter,
@@ -2530,9 +2531,13 @@ void aisFsmRunEventAbort(IN struct ADAPTER *prAdapter,
 	/* end Support AP Selection */
 
 	aisFsmClearRequest(prAdapter, AIS_REQUEST_RECONNECT, ucBssIndex);
+	prAisFsmInfo->fgIsNewConnPending = FALSE;
 	if (ucReasonOfDisconnect != DISCONNECT_REASON_CODE_LOCALLY) {
-		aisFsmInsertRequestToHead(prAdapter,
-			AIS_REQUEST_RECONNECT, ucBssIndex);
+		if (aisFsmInsertRequestToHead(prAdapter,
+			AIS_REQUEST_RECONNECT, ucBssIndex) &&
+		    ucReasonOfDisconnect ==
+			DISCONNECT_REASON_CODE_NEW_CONNECTION)
+			prAisFsmInfo->fgIsNewConnPending = TRUE;
 	}
 
 	if (prAisFsmInfo->eCurrentState != AIS_STATE_DISCONNECTING) {
@@ -4109,9 +4114,14 @@ void aisFsmDisconnect(IN struct ADAPTER *prAdapter,
 	uint16_t u2ReasonCode = REASON_CODE_UNSPECIFIED;
 	struct BSS_DESC *prBssDesc = NULL;
 	struct AIS_FSM_INFO *prAisFsmInfo = NULL;
+	u_int8_t fgKeepReconnect;
 
 	prAisBssInfo = aisGetAisBssInfo(prAdapter, ucBssIndex);
 	prAisFsmInfo = aisGetAisFsmInfo(prAdapter, ucBssIndex);
+	fgKeepReconnect = prAisFsmInfo->fgIsNewConnPending &&
+		aisFsmIsRequestPending(prAdapter, AIS_REQUEST_RECONNECT,
+				       FALSE, ucBssIndex);
+	prAisFsmInfo->fgIsNewConnPending = FALSE;
 
 #if (CFG_SUPPORT_TWT == 1)
 	twtPlannerReset(prAdapter, prAisBssInfo);
@@ -4183,8 +4193,9 @@ void aisFsmDisconnect(IN struct ADAPTER *prAdapter,
 			}
 		}
 
-		aisFsmClearRequest(prAdapter,
-			AIS_REQUEST_RECONNECT, ucBssIndex);
+		if (!fgKeepReconnect)
+			aisFsmClearRequest(prAdapter,
+				AIS_REQUEST_RECONNECT, ucBssIndex);
 
 		if (fgDelayIndication) {
 			struct ROAMING_INFO *roam =
@@ -4215,8 +4226,9 @@ void aisFsmDisconnect(IN struct ADAPTER *prAdapter,
 				DBGLOG(AIS, ERROR, "wrong reason %d",
 					prAisBssInfo->ucReasonOfDisconnect);
 			}
-			aisFsmInsertRequest(prAdapter,
-				AIS_REQUEST_RECONNECT, ucBssIndex);
+			if (!fgKeepReconnect)
+				aisFsmInsertRequest(prAdapter,
+					AIS_REQUEST_RECONNECT, ucBssIndex);
 
 			if (prAisBssInfo->eCurrentOPMode != OP_MODE_IBSS)
 				prAisBssInfo->fgHoldSameBssidForIBSS = FALSE;

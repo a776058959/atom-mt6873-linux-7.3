@@ -257,6 +257,9 @@ struct AIS_FSM_INFO {
 
 	u_int8_t fgIsScanOidAborted;
 
+	/* New connection request arrived while a disconnect was in progress. */
+	u_int8_t fgIsNewConnPending;
+
 	/* Pending Request List */
 	struct LINK rPendingReqList;
 
