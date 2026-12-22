@@ -29,7 +29,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: linux
-          key: stage15-linux-7.3.8-${{ hashFiles('patches/*.patch', 'configs/atom-ufs-drivers.config', 'configs/atom-iommu-dma-debug.config') }}
+          key: stage15-linux-7.3.8-iwd-v2-${{ hashFiles('patches/*.patch', 'configs/atom-ufs-drivers.config', 'configs/atom-iommu-dma-debug.config', 'configs/atom-wifi-iwd-crypto.config') }}
 
       - name: Fetch Linux 7.3.8
         if: steps.kernel-cache.outputs.cache-hit != 'true'
@@ -60,6 +60,7 @@ jobs:
           cd linux
           make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- defconfig
           scripts/kconfig/merge_config.sh -m .config "$GITHUB_WORKSPACE/configs/atom-ufs-drivers.config" || true
+          scripts/kconfig/merge_config.sh -m .config "$GITHUB_WORKSPACE/configs/atom-wifi-iwd-crypto.config" || true
           scripts/config --file .config \
             --enable MODULES \
             --enable NET \
@@ -74,6 +75,19 @@ jobs:
             --disable WERROR
           make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
           grep -E '^CONFIG_(MODULES|NET|WIRELESS|CFG80211|CFG80211_WEXT|WIRELESS_EXT|WEXT|RFKILL)' .config || true
+          grep -E '^CONFIG_(KEYS|ASYMMETRIC_KEY_TYPE|KEY_DH_OPERATIONS|CRYPTO_)' .config > "$GITHUB_WORKSPACE/stage15-crypto-config.txt" || true
+          missing=0
+          for sym in KEYS ASYMMETRIC_KEY_TYPE KEY_DH_OPERATIONS \
+            CRYPTO_USER_API_HASH CRYPTO_USER_API_SKCIPHER CRYPTO_USER_API_AEAD \
+            CRYPTO_HMAC CRYPTO_MD4 CRYPTO_MD5 CRYPTO_SHA1 CRYPTO_SHA256 \
+            CRYPTO_SHA512 CRYPTO_CMAC CRYPTO_AES CRYPTO_DES CRYPTO_ECB \
+            CRYPTO_CBC CRYPTO_CTR CRYPTO_SEQIV CRYPTO_CCM CRYPTO_GCM CRYPTO_AEAD; do
+            if ! grep -q "^CONFIG_${sym}=y$" .config; then
+              echo "ERROR: required built-in crypto symbol missing: CONFIG_${sym}=y"
+              missing=1
+            fi
+          done
+          test "$missing" -eq 0
 
       - name: Build mainline vmlinux and Module.symvers
         run: |
@@ -179,6 +193,7 @@ jobs:
             ${{ runner.temp }}/stage15-logs/**
             stage15-vmlinux.log
             stage15-image.log
+            stage15-crypto-config.txt
             linux/arch/arm64/boot/Image.gz
             linux/arch/arm64/boot/dts/mediatek/mt6875-atom-usb.dtb
             wmt_probe_ctl
