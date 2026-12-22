@@ -121,6 +121,9 @@ jobs:
           aarch64-linux-gnu-gcc -static -O2 -Wall -Werror \
             -o wmt_launcher_lite wifi/probe/wmt_launcher_lite.c
           test -s wmt_launcher_lite
+          aarch64-linux-gnu-gcc -static -O2 -Wall -Werror \
+            -o stage15_wifi_scan wifi/probe/stage15_wifi_scan.c
+          test -s stage15_wifi_scan
 
       - name: Compile Wi-Fi vendor probes
         id: probe
@@ -146,6 +149,7 @@ jobs:
             linux/arch/arm64/boot/dts/mediatek/mt6875-atom-usb.dtb
             wmt_probe_ctl
             wmt_launcher_lite
+            stage15_wifi_scan
             linux/Module.symvers
             linux/vmlinux.symvers
             wifi/vendor/**/*.ko
