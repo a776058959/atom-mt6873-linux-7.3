@@ -4197,7 +4197,7 @@ static int32_t wlanOnPreNetRegister(struct GLUE_INFO *prGlueInfo,
 			prDevHandler = wlanGetNetDev(prGlueInfo, 1);
 			if (prDevHandler) {
 				dev_addr_set(prDevHandler,
-					     &prAdapter->rWifiVar.aucMacAddress1);
+					     prAdapter->rWifiVar.aucMacAddress1);
 				kalMemCopy(prDevHandler->perm_addr,
 					prDevHandler->dev_addr,
 					ETH_ALEN);
