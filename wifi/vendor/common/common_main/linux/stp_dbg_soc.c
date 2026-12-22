@@ -19,6 +19,7 @@
 #include "wmt_step.h"
 #include "wmt_lib.h"
 #include <linux/ratelimit.h>
+#include <linux/io.h>
 
 #define STP_DBG_PAGED_TRACE_SIZE (2048*sizeof(char))
 #define SUB_PKT_SIZE 1024
@@ -179,28 +180,32 @@ static _osal_inline_ UINT64 stp_dbg_soc_elapsed_time(UINT64 ts, ULONG nsec)
 	return (current_ts*1000 + current_nsec/1000) - (ts*1000 + nsec/1000);
 }
 
-static VOID stage15_dump_emi(P_CONSYS_EMI_ADDR_INFO p_ecsi, UINT32 offset,
-			     UINT32 len, const char *name)
+static VOID stage15_dump_emi(UINT32 offset, UINT32 len, const char *name)
 {
 	UINT8 buf[0x80];
-	UINT8 *src;
+	UINT8 __iomem *src;
+	phys_addr_t ap_phy;
 
-	if (!p_ecsi || !len || len > sizeof(buf) || offset > p_ecsi->emi_size ||
-	    len > p_ecsi->emi_size - offset) {
-		pr_info("stage15-diag: emi-skip name=%s offset=0x%06x len=%u emi_size=0x%x\n",
-			name, offset, len, p_ecsi ? p_ecsi->emi_size : 0);
+	if (!gConEmiPhyBase || !gConEmiSize || !len || len > sizeof(buf) ||
+	    (UINT64)offset > gConEmiSize || (UINT64)len > gConEmiSize - offset) {
+		pr_info("stage15-diag: emi-skip name=%s offset=0x%06x len=%u base=0x%llx size=0x%llx\n",
+			name, offset, len, (unsigned long long)gConEmiPhyBase,
+			(unsigned long long)gConEmiSize);
 		return;
 	}
-	src = wmt_plat_get_emi_virt_add(offset);
+	ap_phy = gConEmiPhyBase + offset;
+	src = ioremap(ap_phy, len);
 	if (!src) {
-		pr_info("stage15-diag: emi-skip name=%s offset=0x%06x unmapped\n",
-			name, offset);
+		pr_info("stage15-diag: emi-skip name=%s offset=0x%06x len=%u ap_phy=0x%llx ioremap-null\n",
+			name, offset, len, (unsigned long long)ap_phy);
 		return;
 	}
-	osal_memcpy_fromio(buf, src, len);
-	pr_info("stage15-diag: emi-read name=%s offset=0x%06x len=%u fw_phy=0x%08x ap_phy=0x%08llx\n",
-		name, offset, len, (UINT32)(p_ecsi->emi_phy_addr + offset),
-		(unsigned long long)(gConEmiPhyBase + offset));
+	pr_info("stage15-diag: emi-map name=%s offset=0x%06x len=%u ap_phy=0x%llx\n",
+		name, offset, len, (unsigned long long)ap_phy);
+	osal_memcpy_fromio(buf, (PVOID)src, len);
+	iounmap(src);
+	pr_info("stage15-diag: emi-read name=%s offset=0x%06x len=%u ap_phy=0x%llx\n",
+		name, offset, len, (unsigned long long)ap_phy);
 	print_hex_dump(KERN_INFO, "stage15-diag: emi-bytes ", DUMP_PREFIX_OFFSET,
 		       16, 1, buf, len, false);
 }
@@ -277,8 +282,8 @@ static _osal_inline_ INT32 stp_dbg_soc_paged_dump(INT32 dump_sink)
 	}
 
 	/* The firmware has stopped. Sample before the first host handshake. */
-	stage15_dump_emi(p_ecsi, 0x2f4600, 0x80, "pc-site");
-	stage15_dump_emi(p_ecsi, 0x3fffe0, 0x20, "window-tail");
+	stage15_dump_emi(0x2f4600, 0x80, "pc-site");
+	stage15_dump_emi(0x3fffe0, 0x20, "window-tail");
 
 	do {
 		dump_phy_addr = 0;
