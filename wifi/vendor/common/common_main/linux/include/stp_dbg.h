@@ -379,6 +379,8 @@ VOID stp_dbg_nl_deinit(VOID);
 INT32 stp_dbg_core_dump_deinit_gcoredump(VOID);
 INT32 stp_dbg_core_dump_flush(INT32 rst, MTK_WCN_BOOL coredump_is_timeout);
 INT32 stp_dbg_core_dump(INT32 dump_sink);
+VOID stage15_coredump_reset(VOID);
+VOID stage15_coredump_append(PUINT8 pbuf, INT32 len);
 INT32 stp_dbg_trigger_collect_ftrace(PUINT8 pbuf, INT32 len);
 #if BTIF_RXD_BE_BLOCKED_DETECT
 MTK_WCN_BOOL stp_dbg_is_btif_rxd_be_blocked(VOID);

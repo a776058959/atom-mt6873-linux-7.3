@@ -103,10 +103,13 @@ static P_STP_DBG_CPUPCR_T g_stp_dbg_cpupcr;
 /* just show in log at present */
 static P_STP_DBG_DMAREGS_T g_stp_dbg_dmaregs;
 
-/* Stage15 probe8: capture the uncompressed firmware coredump for initramfs export. */
+/* Stage15 probe9: accumulate the SOC paged dump for initramfs export. */
 #define STAGE15_DUMP_MAX (1024 * 1024)
 static u8 *stage15_dump_buf;
 static size_t stage15_dump_len;
+static size_t stage15_dump_total;
+static unsigned int stage15_dump_pages;
+static bool stage15_dump_truncated;
 static struct proc_dir_entry *stage15_dump_pde;
 
 static ssize_t stage15_dump_read(struct file *file, char __user *ubuf,
@@ -142,30 +145,46 @@ static void stage15_coredump_proc_remove(void)
 	}
 }
 
-static void stage15_coredump_save(PUINT8 pbuf, INT32 len)
+void stage15_coredump_reset(void)
 {
-	size_t saved;
+	stage15_dump_len = 0;
+	stage15_dump_total = 0;
+	stage15_dump_pages = 0;
+	stage15_dump_truncated = false;
+	pr_info("stage15-diag: coredump-reset\n");
+}
+
+void stage15_coredump_append(PUINT8 pbuf, INT32 len)
+{
+	size_t received;
+	size_t saved = 0;
 
 	if (!pbuf || len <= 0) {
-		pr_info("stage15-diag: coredump-empty len=%d\n", len);
+		pr_info("stage15-diag: coredump-page-empty len=%d\n", len);
 		return;
 	}
-	if (stage15_dump_len) {
-		pr_info("stage15-diag: coredump-kept-first len=%d existing=%zu\n",
-			len, stage15_dump_len);
-		return;
-	}
+	received = (size_t)len;
+	stage15_dump_pages++;
+	stage15_dump_total += received;
 	if (!stage15_dump_buf)
 		stage15_dump_buf = vzalloc(STAGE15_DUMP_MAX);
 	if (!stage15_dump_buf) {
-		pr_err("stage15-diag: coredump-vzalloc-failed len=%d\n", len);
+		stage15_dump_truncated = true;
+		pr_err("stage15-diag: coredump-page-vzalloc-failed len=%d\n", len);
 		return;
 	}
-	saved = len > STAGE15_DUMP_MAX ? STAGE15_DUMP_MAX : (size_t)len;
-	memcpy(stage15_dump_buf, pbuf, saved);
-	stage15_dump_len = saved;
-	pr_info("stage15-diag: coredump-captured len=%d saved=%zu truncated=%d\n",
-		len, saved, len > saved);
+	if (stage15_dump_len < STAGE15_DUMP_MAX) {
+		saved = STAGE15_DUMP_MAX - stage15_dump_len;
+		if (saved > received)
+			saved = received;
+		memcpy(stage15_dump_buf + stage15_dump_len, pbuf, saved);
+		stage15_dump_len += saved;
+	}
+	if (saved < received)
+		stage15_dump_truncated = true;
+	pr_info("stage15-diag: coredump-page pages=%u received=%d saved=%zu total_received=%zu total_saved=%zu truncated=%d\n",
+		stage15_dump_pages, len, saved, stage15_dump_total,
+		stage15_dump_len, stage15_dump_truncated);
 }
 
 static VOID stp_dbg_core_dump_timeout_handler(timer_handler_arg arg);
@@ -591,7 +610,6 @@ INT32 stp_dbg_core_dump_flush(INT32 rst, MTK_WCN_BOOL coredump_is_timeout)
 	osal_unlock_sleepable_lock(&g_core_dump->dmp_lock);
 	stp_dbg_core_dump_out(g_core_dump, &pbuf, &len);
 	STP_DBG_PR_INFO("buf 0x%zx, len %d\n", (SIZE_T) pbuf, len);
-	stage15_coredump_save(pbuf, len);
 
 #if IS_ENABLED(CONFIG_MTK_AEE_AED)
 	/* show coredump end info on UI */

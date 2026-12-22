@@ -179,6 +179,32 @@ static _osal_inline_ UINT64 stp_dbg_soc_elapsed_time(UINT64 ts, ULONG nsec)
 	return (current_ts*1000 + current_nsec/1000) - (ts*1000 + nsec/1000);
 }
 
+static VOID stage15_dump_emi(P_CONSYS_EMI_ADDR_INFO p_ecsi, UINT32 offset,
+			     UINT32 len, const char *name)
+{
+	UINT8 buf[0x80];
+	UINT8 *src;
+
+	if (!p_ecsi || !len || len > sizeof(buf) || offset > p_ecsi->emi_size ||
+	    len > p_ecsi->emi_size - offset) {
+		pr_info("stage15-diag: emi-skip name=%s offset=0x%06x len=%u emi_size=0x%x\n",
+			name, offset, len, p_ecsi ? p_ecsi->emi_size : 0);
+		return;
+	}
+	src = wmt_plat_get_emi_virt_add(offset);
+	if (!src) {
+		pr_info("stage15-diag: emi-skip name=%s offset=0x%06x unmapped\n",
+			name, offset);
+		return;
+	}
+	osal_memcpy_fromio(buf, src, len);
+	pr_info("stage15-diag: emi-read name=%s offset=0x%06x len=%u fw_phy=0x%08x ap_phy=0x%08llx\n",
+		name, offset, len, (UINT32)(p_ecsi->emi_phy_addr + offset),
+		(unsigned long long)(gConEmiPhyBase + offset));
+	print_hex_dump(KERN_INFO, "stage15-diag: emi-bytes ", DUMP_PREFIX_OFFSET,
+		       16, 1, buf, len, false);
+}
+
 static _osal_inline_ INT32 stp_dbg_soc_paged_dump(INT32 dump_sink)
 {
 	INT32 ret = 0;
@@ -215,6 +241,8 @@ static _osal_inline_ INT32 stp_dbg_soc_paged_dump(INT32 dump_sink)
 	if (dump_sink == 0)
 		return 0;
 
+	stage15_coredump_reset();
+
 	/* handshake error handle: notify FW assert in abnormal case */
 	if (p_ecsi->p_ecso->emi_apmem_ctrl_state == 0x0) {
 		mtk_wcn_force_trigger_assert_debug_pin();
@@ -247,6 +275,10 @@ static _osal_inline_ INT32 stp_dbg_soc_paged_dump(INT32 dump_sink)
 			goto paged_dump_end;
 		osal_sleep_ms(1);
 	}
+
+	/* The firmware has stopped. Sample before the first host handshake. */
+	stage15_dump_emi(p_ecsi, 0x2f4600, 0x80, "pc-site");
+	stage15_dump_emi(p_ecsi, 0x3fffe0, 0x20, "window-tail");
 
 	do {
 		dump_phy_addr = 0;
@@ -307,6 +339,7 @@ static _osal_inline_ INT32 stp_dbg_soc_paged_dump(INT32 dump_sink)
 
 		/*move dump info according to dump_addr & dump_len */
 		osal_memcpy_fromio(&g_paged_dump_buffer[0], dump_vir_addr, dump_len);
+		stage15_coredump_append(&g_paged_dump_buffer[0], dump_len);
 
 		if (dump_len <= 32 * 1024) {
 			STP_DBG_PR_DBG("coredump mode: %d!\n", dump_sink);
