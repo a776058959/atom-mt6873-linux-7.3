@@ -6,14 +6,14 @@ Redmi 10X 5G（代号 atom，天玑 820 / MT6873，软件标识 MT6875）主线 
 
 ## 当前状态（2026-12-23）
 
-**验收基线：`main` 提交 `31d45a8d0447ee8145463a515c9e3950cc912d64`，标签 `stage18-wifi-accepted`。**
-对应内核 CI run `51103337155`（`success`、`builtin-check PASS`）及实机验收。设备 `boot` 分区始终未改写。
+**验收基线：`stage19-gpu-accepted` 标签指向 `29176532339c8fd172d79bded58d3f3427901032`（Stage19 GPU 供电/OPP 验收，构建在 Stage18 内建 Wi‑Fi 基线 `31d45a8d` 之上；`stage18-wifi-accepted` 保留）。**
+Stage19 对应内核 CI run `51113413728`（`success`、`builtin-check PASS`）、recovery SHA-256 `e50d47ee67f2968181e4657d2caf971df51f6ab9283966fc49bda0d9b3b5343d` 及实机验收。设备 `boot` 分区始终未改写。
 
 | 子系统 | 状态 | 说明 |
 |---|---|---|
 | 启动 / 显示 | 可用 | 主线 7.3.8 启动进桌面；显示与背光工作 |
 | 触控 | 可用 | FT3518 主线驱动；修复 MT6875 I2C 时钟分频后稳定约 180 Hz 上报 |
-| GPU | 可用（bring-up 固定策略） | Panfrost 硬件加速可用；当前为 358 MHz bring-up 频点、固定 800 mV VGPU 代理且 runtime-active，未开启真正省电 |
+| GPU | **实机验收（真实供电 + 单点 OPP）** | Panfrost 硬件加速可用（Mali‑G57 MC5，5 核）；真实 MT6315 VBUCK1/Vgpu 供电 + 358 MHz / 562500 uV 单点 OPP 已实机验收；runtime 仍强制 active，待机省电尚未实现 |
 | 音频输出 | 可用 | MT6359 + CS35L41；内核按格式/速率自动计算 SCLK，PipeWire/Denial 中音乐播放实机可闻 |
 | 音频输入（麦克风） | 暂缓 | 只完成只读可行性评估，采集驱动尚未实施 |
 | Wi‑Fi | **已验收** | WMT / WLAN adaptor / gen4m 内建进 vmlinux，不依赖 `.ko` 或内核版本号；2.4 GHz / 5 GHz STA 连接、已连接态直接切换 SSID、断开后重连、开机首次扫描均通过 |
@@ -25,7 +25,7 @@ Wi‑Fi 细节、验收日志口径与已知限制见 [wifi/README.md](wifi/READ
 ## 已知边界（当前不等于最终完成）
 
 - 麦克风采集按用户要求继续后置。
-- GPU 真实 MT6315 VGPU 供电/OPP 与真正 runtime suspend 尚未实机验收；旧 `main` 上的候选已归档到分支 `archive/gpu-stage11-stage12-candidate`，不合入稳定 `main`。
+- GPU 供电与单点 OPP 已验收；真正 runtime suspend/resume（待机省电）与多档 OPP/DVFS 尚未实现与验收（Stage20/21）。
 - CPU 调频未实现，频率由 bootloader / secure world 固定；无效 cpufreq 路径曾导致卡死，不作为当前稳定基线的一部分。
 - BT/GPS、热点/AP/P2P、Wi‑Fi 长时间压测与休眠唤醒不在已验收范围。
 

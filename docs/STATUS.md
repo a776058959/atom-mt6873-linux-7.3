@@ -5,11 +5,10 @@
 ## 验收基线
 
 - 仓库：`a776058959/atom-mt6873-linux-7.3`
-- `main`：`31d45a8d0447ee8145463a515c9e3950cc912d64`（tag `stage18-wifi-accepted`）
-- 同内容分支：`stage18-wifi-builtin`（同一 commit）
-- 最终验收 CI：run `51103337155`（`success`，`builtin-check.txt` PASS，0 error；vendor 历史告警数量与基线一致，无新增告警）
-- 实机候选 recovery SHA-256：`a6ac2f09a6e53418a6300ed2574ba066d080617cec251f3964cdf9911c2fa1c2`；仅写入 `recovery` 并回读一致，`boot` 始终未改写。
-- 2026-12-17 的 GPU Stage11/12 未验收候选完整保存在归档分支 `archive/gpu-stage11-stage12-candidate`（旧 main `ba12f388af6330543d50b7d9df379698578b85ab`），不在当前稳定 `main` 中。
+- 当前验收代码提交：`29176532339c8fd172d79bded58d3f3427901032`（分支 `stage19-gpu-vgpu-opp`，tag `stage19-gpu-accepted`；Stage19 GPU 供电/单点 OPP，构建在 Stage18 内建 Wi‑Fi 基线 `31d45a8d0447ee8145463a515c9e3950cc912d64` 之上；`stage18-wifi-accepted` 标签保留）。
+- Stage19 验收 CI：run `51113413728`（`success`，`builtin-check.txt` PASS，0 error；`stage15-vmlinux.log` 757 warning、`stage15-image.log` 632 warning 与 Stage18 基线一致）。
+- Stage19 实机 recovery SHA-256：`e50d47ee67f2968181e4657d2caf971df51f6ab9283966fc49bda0d9b3b5343d`；仅写入 `recovery` 并回读一致，`boot` 始终未改写。2026-12-23 01:10–01:12 用户手动启动验收通过（显示、触控、GPU 动画正常，Wi‑Fi 可用），证据 `wifi-port/reports/run-20261223-stage19-gpu-vgpu-opp-raw/`。
+- 上一基线 Stage18：`31d45a8d`（tag `stage18-wifi-accepted`，CI `51103337155`，recovery `a6ac2f09…fa1c2`）；2026-12-17 的 Stage11/12 原始归档仍保存在分支 `archive/gpu-stage11-stage12-candidate`（旧 main `ba12f388af6330543d50b7d9df379698578b85ab`）。
 
 ## 已验证能力
 
@@ -18,7 +17,7 @@
 | 主线启动 / Denial 桌面 | 已验收 | Linux 7.3.8；能进桌面并正常使用 |
 | 显示 / 背光 | 已验收 | 面板与显示链路可用；GPU bring-up 期间保持 DIS 域正常 |
 | 触控 | 已验收 | FT3518；400 kHz I2C 修复后稳定约 180 Hz |
-| GPU 渲染 | 可用（固定 bring-up 策略） | Panfrost；358 MHz bring-up 频点、VGPU 800 mV 固定代理、runtime 强制 active |
+| GPU 渲染 | **已验收（真实供电 + 单点 OPP）** | Panfrost，Mali‑G57 MC5（5 核，`shader_present=0x50045`）；真实 MT6315 VBUCK1/Vgpu 供电、单点 OPP 358 MHz / 562500 uV；runtime 仍强制 active，待机省电未实现 |
 | 音频输出 | 已验收 | MT6359 + CS35L41；内核自动计算 SCLK/格式；PipeWire 下播放实机可闻 |
 | 麦克风采集 | 暂缓 | 只读可行性评估完成，采集驱动与 DTS/机器驱动修改尚未实施 |
 | Wi‑Fi | **已验收并内建** | 2.4 GHz / 5 GHz STA、直接切换 SSID、断开后重连、首次扫描列表均通过；不依赖 `.ko` / 内核版本号 |
@@ -29,29 +28,26 @@
 
 ## 后续路线一：GPU 供电与省电
 
-当前稳定 `main` 的保守基线：`dts/mt6875-atom-usb.dts` 用 `atom_vgpu_on` 固定 800 mV always-on 代理；Panfrost 补丁 `0107` 在 probe 中 `pm_runtime_forbid()` 强制 runtime-active，避免挂起后丢失 GPU 状态。这保证了正确性，但**不是省电状态**。
+当前基线（Stage19，`2917653`）：DTS 已移除 `atom_vgpu_on` 固定 800 mV 代理，`MFG0` 域与 Panfrost `mali-supply` 改用真实 MT6315 `USID7 VBUCK1/Vgpu`，GPU 只有单点 OPP `358 MHz / 562500 uV`；Panfrost 补丁 `0107` 仍在 probe 中 `pm_runtime_forbid()` 强制 runtime-active，因此**尚未进入省电状态**。
 
-### 阶段 1：真实 MT6315 VGPU 供电与单点 OPP（先降电压，未实机验收）
+### 阶段 1：真实 MT6315 VGPU 供电与单点 OPP（2026-12-23 实机验收通过）
 
-归档分支 `archive/gpu-stage11-stage12-candidate` 已有三个候选提交，应从最新 `main` 另起实验分支验证，不直接并入稳定 `main`：
+分支 `stage19-gpu-vgpu-opp` 将归档 Stage11 的 `eb06c3d`、`8d5352a` 重放到 Stage18 基线上，合并为提交 `29176532`：
 
 - `eb06c3d`：新增 `patches/0111-spmi-mediatek-extend-wfvldclr-timeout.patch`，把 SPMI PMIF 冷启动 `WFVLDCLR` 等待从正常命令超时放宽到 50 ms（公开上游同类修复）；此前 Stage8A 记录到 `failed to wait for SWINF_WFVLDCLR` 导致 MT6315 `Vgpu` 读电压 `-ETIMEDOUT`、probe `-110`。
 - `8d5352a`：DTS 使用真实 `mediatek,mt6873-spmi` + `mt6315_7` 的 USID7 `VBUCK1`/`Vgpu`（300000–1193750 uV），MFG0 domain-supply 与 Panfrost `mali-supply` 改接该 regulator；GPU 单点 OPP `358 MHz / 562500 uV`，保留 DIS 电源域与 MFG0 `mfg` clock。
 
-实机验收要点（尚待执行）：
-1. 仅刷 `recovery` 启动，`dmesg` 检查 SPMI 无 `SWINF_WFVLDCLR` 超时、MT6315 7 regulator probe 成功、Vgpu 电压/消费者正常、不再走 800 mV 固定代理；
-2. 桌面/显示/触控正常，GPU 渲染工作正常，无 `gpu sched timeout`、`AS_ACTIVE`、`wait_ready fail`、reset failed；
-3. 通过后才把真实供电/OPP 作为新基线；若仍失败，下一步只补 PMIF 失败路径的时钟/寄存器状态诊断，不盲改硬件。
+验收结果（2026-12-23 01:10:32 启动，01:12:24 正常关机回 Android）：内核 `7.3.8-gd764c0a58cb7-dirty`；日志无 `SWINF_WFVLDCLR`/`ETIMEDOUT`/probe 失败，Panfrost probe 成功（`mali-g57 id 0x9093`、`shader_present=0x50045`、`clock rate = 357999878 Hz`），硬件 GLES 渲染正常；`gpu sched timeout`、`AS_ACTIVE`、`wait_ready fail`、`reset failed`、`Oops`、`panic`、`WARNING` 均 0 命中；内建 Wi‑Fi `common driver init finish:0`/`wlanProbe: probe success`、触控、音频正常。限制：MT6315 驱动成功时不打印 probe 行，`562500 uV` 为 DTB OPP 配置值，尚未抓取运行中电压/OPP 遥测。详见 `wifi-port/reports/stage19-gpu-vgpu-opp.md` 第 7 节。
 
 ### 阶段 2：真正的 GPU runtime suspend/resume（当前最大省电缺口）
 
-- 归档提交 `ba12f38`（补丁 `0112-panfrost-keep-non-rt-active.patch`）只是把 Stage8B 的强制 active 改成“平台缺少 `GPU_PM_RT` 才 `pm_runtime_forbid`”，并改善日志；MT6875 的能力位目前仍只有 `GPU_PM_CLK_DIS | GPU_PM_VREG_OFF`，所以**该补丁仍保持 runtime-active，不节省待机功耗**。
-- 要真正省电：为 MT6875 实现并验证安全的 suspend/resume 序列——GPU 核心/层级电源域（MFG0–6 中包含 core 的域）、GPU 时钟、总线保护/稳压、复位，以及掉电后 BG3D、JS、MMU 等状态恢复；同时 DIS 域不能受影响。挂起后由渲染/提交作业唤醒，需通过重复 idle→autosuspend→wake 与渲染/虚拟内存回归，无 timeout/fault/reset 后才可移除 forced-active（必要时为平台增加 `GPU_PM_RT` 能力或专用 runtime PM 实现）。
-- 完成前不要把 `pm_runtime_forbid` 直接删除：历史 Stage8 系列已显示状态恢复不完整时会出现 GPU 卡死/超时。
+- 硬件口径：本机为 **MT6875（天玑820），Mali‑G57 MC5（5 个 shader core）**；MT6873（天玑800）是 MC4，不作 GPU 参考；**MT8192 同为 MC5，是主要参考**。本机 GPU 用 `MFG2..MFG6` 五个 core 域（`core0..core4`）。
+- 归档 Stage12 `ba12f38`（补丁 `0112-panfrost-keep-non-rt-active.patch`）只是把 Stage8B 强制 active 改成“平台缺少 `GPU_PM_RT` 才 `pm_runtime_forbid`”；MT6875 当前 `pm_features` 仅 `GPU_PM_CLK_DIS | GPU_PM_VREG_OFF`，故该补丁仍保持 runtime-active，不省电。MT8192 同样不含 `GPU_PM_RT`，其通用路径依靠 GPU 自身 core power off + genpd 关 MFG2–6 域，resume 走 soft reset/power on/MMU/JM reset；本机只有一个 `CLK_MFG_BG3D` 时钟、无 bus/bus_ace 时钟，不宜盲开 `GPU_PM_RT`。
+- 下一步（Stage20 `stage20-gpu-runtime-pm`）：移除 probe 的无条件 `pm_runtime_forbid()`，允许 50 ms autosuspend，加临时 suspend/resume 计数日志与 `trace_armed`，重复 idle→autosuspend→wake（≥5 次）验证显示/渲染正常且无 timeout/fault/reset；通过后再清理诊断并合入。失败则回退 Stage19 recovery 并针对 MFG 域状态/reset/regulator 补诊断。
 
 ### 阶段 3：多档 DVFS/OPP（性能与负载下省电）
 
-- 目前只有 bootloader 选定的 358 MHz 单一 bring-up 频点；在真实稳压与 runtime PM 稳定后，再补多频点/电压表、OPP 与 devfreq/governor，验证负载下动态调频调压、热稳定与游戏/UI 流畅度。
+- 目前只有 bootloader 选定的 358 MHz 单一频点；在 Stage20 runtime PM 稳定后，参考 MT8192 MC5 的 `gpu_opp_table`/devfreq 结构，但频点/电压数值取 MT6875 自己的原厂数据，先验证 MFG PLL（`mfgpll`→`mfg_pll_sel`→`CLK_MFG_BG3D`）`clk_set_rate` 真能改频并回读，再补多档 OPP/governor，验证负载下动态调频调压、热稳定与 UI/游戏流畅度。
 - CPU 调频是另一条平台级难题（受 bootloader/secure world 固定），不属于本条 GPU 路线。
 
 ## 后续路线二：Wi‑Fi 非阻塞尾巴
