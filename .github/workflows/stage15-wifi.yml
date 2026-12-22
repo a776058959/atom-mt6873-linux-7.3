@@ -62,6 +62,8 @@ jobs:
           scripts/kconfig/merge_config.sh -m .config "$GITHUB_WORKSPACE/configs/atom-ufs-drivers.config" || true
           scripts/kconfig/merge_config.sh -m .config "$GITHUB_WORKSPACE/configs/atom-wifi-iwd-crypto.config" || true
           scripts/config --file .config \
+            --set-str LOCALVERSION "-g46f67bbdbdd9-dirty" \
+            --disable LOCALVERSION_AUTO \
             --enable MODULES \
             --enable NET \
             --enable WIRELESS \
