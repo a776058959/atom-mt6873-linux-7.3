@@ -291,14 +291,10 @@ void halEnableInterrupt(IN struct ADAPTER *prAdapter)
 
 	prBusInfo = prAdapter->chip_info->bus_info;
 
-	pr_info("stage15-diag: halEnable-enter int_enable=%u cb_enable=%d\n",
-		prAdapter->fgIsIntEnable, prBusInfo->enableInterrupt != NULL);
 	if (prBusInfo->enableInterrupt)
 		prBusInfo->enableInterrupt(prAdapter);
 
 	prAdapter->fgIsIntEnable = TRUE;
-	pr_info("stage15-diag: halEnable-exit int_enable=%u cb_disable=%d\n",
-		prAdapter->fgIsIntEnable, prBusInfo->disableInterrupt != NULL);
 }
 
 /*----------------------------------------------------------------------------*/
@@ -318,13 +314,10 @@ void halDisableInterrupt(IN struct ADAPTER *prAdapter)
 
 	prBusInfo = prAdapter->chip_info->bus_info;
 
-	pr_info("stage15-diag: halDisable-enter int_enable=%u cb_disable=%d\n",
-		prAdapter->fgIsIntEnable, prBusInfo->disableInterrupt != NULL);
 	if (prBusInfo->disableInterrupt)
 		prBusInfo->disableInterrupt(prAdapter);
 
 	prAdapter->fgIsIntEnable = FALSE;
-	pr_info("stage15-diag: halDisable-exit int_enable=%u\n", prAdapter->fgIsIntEnable);
 }
 
 static u_int8_t halDriverOwnCheckCR4(struct ADAPTER *prAdapter)
