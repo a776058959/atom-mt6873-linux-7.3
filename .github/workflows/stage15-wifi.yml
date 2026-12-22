@@ -1,4 +1,4 @@
-name: Stage15 Wi-Fi 7.3.8 compile probe
+name: MT6875 7.3.8 kernel + Wi-Fi modules
 
 on:
   workflow_dispatch:
@@ -14,9 +14,6 @@ jobs:
   compile-probe:
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    env:
-      # Keep UTS_RELEASE identical to the Stage15 modules already on linuxdata.
-      LOCALVERSION: "-g46f67bbdbdd9-dirty"
     steps:
       - uses: actions/checkout@v4
 
@@ -32,7 +29,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: linux
-          key: stage15-linux-7.3.8-iwd-v2-${{ hashFiles('patches/*.patch', 'configs/atom-ufs-drivers.config', 'configs/atom-iommu-dma-debug.config', 'configs/atom-wifi-iwd-crypto.config') }}
+          key: stage15-linux-7.3.8-iwd-v3-${{ hashFiles('patches/*.patch', 'configs/atom-ufs-drivers.config', 'configs/atom-iommu-dma-debug.config', 'configs/atom-wifi-iwd-crypto.config', '.github/workflows/stage15-wifi.yml') }}
 
       - name: Fetch Linux 7.3.8
         if: steps.kernel-cache.outputs.cache-hit != 'true'
@@ -65,7 +62,6 @@ jobs:
           scripts/kconfig/merge_config.sh -m .config "$GITHUB_WORKSPACE/configs/atom-ufs-drivers.config" || true
           scripts/kconfig/merge_config.sh -m .config "$GITHUB_WORKSPACE/configs/atom-wifi-iwd-crypto.config" || true
           scripts/config --file .config \
-            --disable LOCALVERSION_AUTO \
             --enable MODULES \
             --enable NET \
             --enable WIRELESS \
@@ -211,6 +207,22 @@ jobs:
             wifi/vendor/wlan/adaptor/wmt_chrdev_wifi.o
             wifi/vendor/wlan/core/gen4m/wlan_drv_gen4m.o
             wifi/vendor/**/Module.symvers
+
+      - name: Verify Wi-Fi modules match kernel release
+        if: steps.probe.outcome == 'success'
+        run: |
+          set -euo pipefail
+          krel="$(cat linux/include/config/kernel.release)"
+          echo "kernelrelease=${krel}"
+          for module in \
+            wifi/vendor/common/wmt_drv.ko \
+            wifi/vendor/wlan/adaptor/wmt_chrdev_wifi.ko \
+            wifi/vendor/wlan/core/gen4m/wlan_drv_gen4m.ko; do
+            test -s "${module}"
+            vermagic="$(modinfo -F vermagic "${module}" | awk '{print $1}')"
+            echo "${module}: vermagic=${vermagic}"
+            test "${vermagic}" = "${krel}"
+          done
 
       - name: Report probe outcome
         if: steps.probe.outcome != 'success'
