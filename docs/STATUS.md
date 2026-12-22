@@ -5,10 +5,11 @@
 ## 验收基线
 
 - 仓库：`a776058959/atom-mt6873-linux-7.3`
-- 当前验收代码提交：`29176532339c8fd172d79bded58d3f3427901032`（分支 `stage19-gpu-vgpu-opp`，tag `stage19-gpu-accepted`；Stage19 GPU 供电/单点 OPP，构建在 Stage18 内建 Wi‑Fi 基线 `31d45a8d0447ee8145463a515c9e3950cc912d64` 之上；`stage18-wifi-accepted` 标签保留）。
-- Stage19 验收 CI：run `51113413728`（`success`，`builtin-check.txt` PASS，0 error；`stage15-vmlinux.log` 757 warning、`stage15-image.log` 632 warning 与 Stage18 基线一致）。
-- Stage19 实机 recovery SHA-256：`e50d47ee67f2968181e4657d2caf971df51f6ab9283966fc49bda0d9b3b5343d`；仅写入 `recovery` 并回读一致，`boot` 始终未改写。2026-12-23 01:10–01:12 用户手动启动验收通过（显示、触控、GPU 动画正常，Wi‑Fi 可用），证据 `wifi-port/reports/run-20261223-stage19-gpu-vgpu-opp-raw/`。
-- 上一基线 Stage18：`31d45a8d`（tag `stage18-wifi-accepted`，CI `51103337155`，recovery `a6ac2f09…fa1c2`）；2026-12-17 的 Stage11/12 原始归档仍保存在分支 `archive/gpu-stage11-stage12-candidate`（旧 main `ba12f388af6330543d50b7d9df379698578b85ab`）。
+- 当前验收代码提交：`67ea124c2655894b8bb92beb561a286f9724852b`（分支 `stage20-gpu-runtime-pm`，tag `stage20-gpu-runtime-pm-accepted`；Stage20 Panfrost runtime autosuspend **最低证据通过**，构建在 Stage19 GPU 供电/单点 OPP `2917653` 与 Stage18 内建 Wi‑Fi 基线 `31d45a8d0447ee8145463a515c9e3950cc912d64` 之上；`stage19-gpu-accepted` 保留作回退验收基线，`stage18-wifi-accepted` 保留）。
+- Stage20 验收 CI：run `51122099162`（`success`，`builtin-check.txt` PASS，0 error；`stage15-vmlinux.log` 757 warning、`stage15-image.log` 632 warning 与 Stage19 基线一致）；产物 `Image.gz` SHA-256 `4f345773…4156d`，recovery SHA-256 `32be6e7ec2d26be2bf1a42e9e381b46c12ff860f79da406bc93e46c73aa2afc7`。
+- Stage20 实机：仅写入 `recovery` 并回读一致，`boot` 始终未改写（`b600ed30…a1c4c`）。2026-12-23 01:55:28–02:00:46 用户手动启动（Linux `7.3.8-gd4d8e5028709-dirty`）：`runtime PM autosuspend enabled`，`runtime suspend #1..#5` / `runtime resume #1..#5` 成对成功（clock 357999878 Hz，首次挂起在开机空闲约 4.08 s），全日志 `gpu sched timeout`/`AS_ACTIVE`/`wait_ready fail`/`reset failed`/`Oops`/`panic`/`WARNING:`/`Tainted` 均 0；内建 Wi‑Fi `common driver init finish:0` 与 `wlanProbe: probe success` 正常。证据 `wifi-port/reports/run-20261223-stage20-gpu-runtime-pm-lock-raw/`（`verification.txt` 与 `SHA256SUMS`），主报告 `wifi-port/reports/stage20-gpu-runtime-pm.md` 第 7 节。
+- **Stage20 限制（必须保留）**：① 用户 6–10 个 idle→wake 循环被 Denial 锁屏打断，未走完；01:56:39 黑屏经日志判定为 Denial shell 主动锁屏并关 DPMS，不是 GPU 挂死；② 计数器只打印前 5 次，20 s 静止后是否每次真正挂起无法确认；③ 按电源键亮屏瞬间的白斜纹闪帧根因未定位，属独立显示 DPMS wake 问题，未在 Stage20 修改。只算最低证据通过，不等同完整循环验收。
+- 回退基线 Stage19：`2917653`（tag `stage19-gpu-accepted`，CI `51113413728`，recovery `e50d47ee67f2968181e4657d2caf971df51f6ab9283966fc49bda0d9b3b5343d` 已实机验收）。更早 Stage18：`31d45a8d`（tag `stage18-wifi-accepted`，CI `51103337155`）；Stage11/12 原始归档仍在分支 `archive/gpu-stage11-stage12-candidate`（旧 main `ba12f388af6330543d50b7d9df379698578b85ab`）。
 
 ## 已验证能力
 
@@ -17,7 +18,7 @@
 | 主线启动 / Denial 桌面 | 已验收 | Linux 7.3.8；能进桌面并正常使用 |
 | 显示 / 背光 | 已验收 | 面板与显示链路可用；GPU bring-up 期间保持 DIS 域正常 |
 | 触控 | 已验收 | FT3518；400 kHz I2C 修复后稳定约 180 Hz |
-| GPU 渲染 | **已验收（真实供电 + 单点 OPP）** | Panfrost，Mali‑G57 MC5（5 核，`shader_present=0x50045`）；真实 MT6315 VBUCK1/Vgpu 供电、单点 OPP 358 MHz / 562500 uV；runtime 仍强制 active，待机省电未实现 |
+| GPU 渲染 | **最低证据通过（真实供电 + 单点 OPP + runtime autosuspend）** | Panfrost，Mali‑G57 MC5（5 核，`shader_present=0x50045`）；真实 MT6315 VBUCK1/Vgpu 供电、单点 OPP 358 MHz / 562500 uV；Stage20 移除无条件 `pm_runtime_forbid()`，实测 5 对 runtime suspend/resume、零 GPU fault/reset/Oops；6–10 循环未走完，亮屏白斜纹闪帧为独立显示问题待查；多档 OPP/DVFS 未做 |
 | 音频输出 | 已验收 | MT6359 + CS35L41；内核自动计算 SCLK/格式；PipeWire 下播放实机可闻 |
 | 麦克风采集 | 暂缓 | 只读可行性评估完成，采集驱动与 DTS/机器驱动修改尚未实施 |
 | Wi‑Fi | **已验收并内建** | 2.4 GHz / 5 GHz STA、直接切换 SSID、断开后重连、首次扫描列表均通过；不依赖 `.ko` / 内核版本号 |
@@ -28,7 +29,7 @@
 
 ## 后续路线一：GPU 供电与省电
 
-当前基线（Stage19，`2917653`）：DTS 已移除 `atom_vgpu_on` 固定 800 mV 代理，`MFG0` 域与 Panfrost `mali-supply` 改用真实 MT6315 `USID7 VBUCK1/Vgpu`，GPU 只有单点 OPP `358 MHz / 562500 uV`；Panfrost 补丁 `0107` 仍在 probe 中 `pm_runtime_forbid()` 强制 runtime-active，因此**尚未进入省电状态**。
+当前基线（Stage20，`67ea124`）：DTS 已移除 `atom_vgpu_on` 固定 800 mV 代理，`MFG0` 域与 Panfrost `mali-supply` 改用真实 MT6315 `USID7 VBUCK1/Vgpu`，GPU 只有单点 OPP `358 MHz / 562500 uV`；补丁 `0112` 移除 probe 中无条件 `pm_runtime_forbid()`，runtime autosuspend 已开启（50 ms autosuspend delay，保留 `trace_armed`，前 5 次 suspend/resume 打印计数日志）；沿用 MT8192 MC5 的 `GPU_PM_CLK_DIS | GPU_PM_VREG_OFF` 通用路径，不启用 `GPU_PM_RT`。
 
 ### 阶段 1：真实 MT6315 VGPU 供电与单点 OPP（2026-12-23 实机验收通过）
 
@@ -39,15 +40,17 @@
 
 验收结果（2026-12-23 01:10:32 启动，01:12:24 正常关机回 Android）：内核 `7.3.8-gd764c0a58cb7-dirty`；日志无 `SWINF_WFVLDCLR`/`ETIMEDOUT`/probe 失败，Panfrost probe 成功（`mali-g57 id 0x9093`、`shader_present=0x50045`、`clock rate = 357999878 Hz`），硬件 GLES 渲染正常；`gpu sched timeout`、`AS_ACTIVE`、`wait_ready fail`、`reset failed`、`Oops`、`panic`、`WARNING` 均 0 命中；内建 Wi‑Fi `common driver init finish:0`/`wlanProbe: probe success`、触控、音频正常。限制：MT6315 驱动成功时不打印 probe 行，`562500 uV` 为 DTB OPP 配置值，尚未抓取运行中电压/OPP 遥测。详见 `wifi-port/reports/stage19-gpu-vgpu-opp.md` 第 7 节。
 
-### 阶段 2：真正的 GPU runtime suspend/resume（当前最大省电缺口）
+### 阶段 2：真正的 GPU runtime suspend/resume（Stage20，最低证据通过）
 
 - 硬件口径：本机为 **MT6875（天玑820），Mali‑G57 MC5（5 个 shader core）**；MT6873（天玑800）是 MC4，不作 GPU 参考；**MT8192 同为 MC5，是主要参考**。本机 GPU 用 `MFG2..MFG6` 五个 core 域（`core0..core4`）。
 - 归档 Stage12 `ba12f38`（补丁 `0112-panfrost-keep-non-rt-active.patch`）只是把 Stage8B 强制 active 改成“平台缺少 `GPU_PM_RT` 才 `pm_runtime_forbid`”；MT6875 当前 `pm_features` 仅 `GPU_PM_CLK_DIS | GPU_PM_VREG_OFF`，故该补丁仍保持 runtime-active，不省电。MT8192 同样不含 `GPU_PM_RT`，其通用路径依靠 GPU 自身 core power off + genpd 关 MFG2–6 域，resume 走 soft reset/power on/MMU/JM reset；本机只有一个 `CLK_MFG_BG3D` 时钟、无 bus/bus_ace 时钟，不宜盲开 `GPU_PM_RT`。
-- 下一步（Stage20 `stage20-gpu-runtime-pm`）：移除 probe 的无条件 `pm_runtime_forbid()`，允许 50 ms autosuspend，加临时 suspend/resume 计数日志与 `trace_armed`，重复 idle→autosuspend→wake（≥5 次）验证显示/渲染正常且无 timeout/fault/reset；通过后再清理诊断并合入。失败则回退 Stage19 recovery 并针对 MFG 域状态/reset/regulator 补诊断。
+- 已实施（Stage20 `stage20-gpu-runtime-pm`，提交 `67ea124c2655894b8bb92beb561a286f9724852b`，补丁 `patches/0112-panfrost-allow-runtime-autosuspend.patch` 改 `panfrost_drv.c`/`panfrost_device.h`/`panfrost_device.c`）：移除 probe 的无条件 `pm_runtime_forbid()` 与旧 forced-active 日志，保留 `trace_armed`，对前 5 次成功返回的 runtime suspend/resume 计数并打印；未改 `pm_features`、DTS、OPP、Wi‑Fi。
+- 实机结果（最低证据通过）：开机后 GPU 空闲约 4.08 s 自动挂起、桌面首帧唤醒；5 对 suspend/resume 全部成功（01:55:28.719–01:55:34.071），clock 357999878 Hz；全 boot 日志无 GPU timeout/AS_ACTIVE/wait_ready fail/reset failed/Oops/panic/WARNING:/Tainted；用户确认首次静止 20 s 后触摸/滑动/设置页正常、再静止后亮屏可渲染锁屏界面。
+- 已知限制：6–10 个 idle→wake 循环未完成（用户快速点屏幕触发 Denial shell 锁屏/DPMS off，01:56:39；非 GPU 故障）；计数器仅前 5 次；亮屏白斜纹闪帧根因未定位，另列显示 DPMS wake 调查。回退为 Stage19 recovery（`e50d47ee…343d`）。
 
-### 阶段 3：多档 DVFS/OPP（性能与负载下省电）
+### 阶段 3：多档 DVFS/OPP（Stage21 `stage21-gpu-dvfs`，待实施）
 
-- 目前只有 bootloader 选定的 358 MHz 单一频点；在 Stage20 runtime PM 稳定后，参考 MT8192 MC5 的 `gpu_opp_table`/devfreq 结构，但频点/电压数值取 MT6875 自己的原厂数据，先验证 MFG PLL（`mfgpll`→`mfg_pll_sel`→`CLK_MFG_BG3D`）`clk_set_rate` 真能改频并回读，再补多档 OPP/governor，验证负载下动态调频调压、热稳定与 UI/游戏流畅度。
+- 目前只有单一频点 358 MHz / 562500 uV；Stage20 收口后从更新后的 `main` 新建 `stage21-gpu-dvfs`。先确认 MFG 时钟链（`mfg_bg3d` gate 与 `mfg_pll_sel` mux 均带 `CLK_SET_RATE_PARENT`，`mfgpll` 走 `mtk_pll_set_rate`）的 `clk_set_rate` 能实际改频并回读；频点/电压数值取 MT6875 自己的原厂 GPU OPP 数据，MT8192 MC5 仅作 `gpu_opp_table`/devfreq 结构参考，不照抄其电压；保留 358 MHz/562500 uV 作回退。CI 构建 recovery 候选、仅刷 recovery 回读校验（boot 不动），由用户手动测试负载/静止下频率与电压切换、UI/游戏流畅度、无 timeout/reset/过热；通过后收口，失败回退 Stage20 单点基线。
 - CPU 调频是另一条平台级难题（受 bootloader/secure world 固定），不属于本条 GPU 路线。
 
 ## 后续路线二：Wi‑Fi 非阻塞尾巴
