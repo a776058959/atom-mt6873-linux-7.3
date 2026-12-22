@@ -1761,7 +1761,7 @@ static int wlanSetMacAddress(struct net_device *ndev, void *addr)
 		wlanGetBssIdx(ndev));
 
 	COPY_MAC_ADDR(prAisBssInfo->aucOwnMacAddr, sa->sa_data);
-	COPY_MAC_ADDR(ndev->dev_addr, sa->sa_data);
+	dev_addr_set(ndev, (const u8 *)sa->sa_data);
 	DBGLOG(INIT, INFO,
 		"[wlan%d] Set connect random macaddr to " MACSTR ".\n",
 		prAisBssInfo->ucBssIndex,
@@ -4180,8 +4180,8 @@ static int32_t wlanOnPreNetRegister(struct GLUE_INFO *prGlueInfo,
 			DBGLOG(INIT, WARN, "set MAC addr fail 0x%x\n",
 							rStatus);
 		} else {
-			kalMemCopy(prGlueInfo->prDevHandler->dev_addr,
-					&MacAddr.sa_data, ETH_ALEN);
+			dev_addr_set(prGlueInfo->prDevHandler,
+				     (const u8 *)&MacAddr.sa_data);
 			kalMemCopy(prGlueInfo->prDevHandler->perm_addr,
 					prGlueInfo->prDevHandler->dev_addr,
 					ETH_ALEN);
@@ -4196,9 +4196,8 @@ static int32_t wlanOnPreNetRegister(struct GLUE_INFO *prGlueInfo,
 		if (KAL_AIS_NUM > 1) {
 			prDevHandler = wlanGetNetDev(prGlueInfo, 1);
 			if (prDevHandler) {
-				kalMemCopy(prDevHandler->dev_addr,
-					&prAdapter->rWifiVar.aucMacAddress1,
-					ETH_ALEN);
+				dev_addr_set(prDevHandler,
+					     &prAdapter->rWifiVar.aucMacAddress1);
 				kalMemCopy(prDevHandler->perm_addr,
 					prDevHandler->dev_addr,
 					ETH_ALEN);
