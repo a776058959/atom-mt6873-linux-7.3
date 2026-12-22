@@ -1,0 +1,75 @@
+From f82682a77f68e2c57c10e45cff2aa4a797faa856 Mon Sep 17 00:00:00 2001
+From: atom-build <atom-build@localhost>
+Date: Wed, 23 Dec 2026 01:22:40 +0800
+Subject: [PATCH] drm/panfrost: allow runtime autosuspend on MT6875
+
+---
+ drivers/gpu/drm/panfrost/panfrost_device.c | 9 +++++++++
+ drivers/gpu/drm/panfrost/panfrost_device.h | 2 ++
+ drivers/gpu/drm/panfrost/panfrost_drv.c    | 9 ++++++---
+ 3 files changed, 17 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/panfrost/panfrost_device.c b/drivers/gpu/drm/panfrost/panfrost_device.c
+index bcd0f1b..5e723c5 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_device.c
++++ b/drivers/gpu/drm/panfrost/panfrost_device.c
+@@ -464,6 +464,10 @@ static int panfrost_device_runtime_resume(struct device *dev)
+ 	if (ret)
+ 		goto err_bus_ace_clk;
+ 	panfrost_devfreq_resume(pfdev);
++	pfdev->runtime_resume_count++;
++	if (pfdev->runtime_resume_count <= 5)
++		dev_info(pfdev->base.dev, "runtime resume #%u (clock=%lu Hz)\n",
++			 pfdev->runtime_resume_count, clk_get_rate(pfdev->clock));
+ 
+ 	return 0;
+ 
+@@ -499,6 +503,11 @@ static int panfrost_device_runtime_suspend(struct device *dev)
+ 		reset_control_assert(pfdev->rstc);
+ 	}
+ 
++	pfdev->runtime_suspend_count++;
++	if (pfdev->runtime_suspend_count <= 5)
++		dev_info(pfdev->base.dev, "runtime suspend #%u (clock=%lu Hz)\n",
++			 pfdev->runtime_suspend_count, clk_get_rate(pfdev->clock));
++
+ 	return 0;
+ }
+ 
+diff --git a/drivers/gpu/drm/panfrost/panfrost_device.h b/drivers/gpu/drm/panfrost/panfrost_device.h
+index d1d314f..44eedc5 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_device.h
++++ b/drivers/gpu/drm/panfrost/panfrost_device.h
+@@ -169,6 +169,8 @@ struct panfrost_device {
+ 		atomic_t pending;
+ 	} reset;
+ 	bool trace_armed;
++	unsigned int runtime_suspend_count;
++	unsigned int runtime_resume_count;
+ 
+ 	struct mutex shrinker_lock;
+ 	struct list_head shrinker_list;
+diff --git a/drivers/gpu/drm/panfrost/panfrost_drv.c b/drivers/gpu/drm/panfrost/panfrost_drv.c
+index 88cfe81..894fdde 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_drv.c
++++ b/drivers/gpu/drm/panfrost/panfrost_drv.c
+@@ -993,10 +993,13 @@ static int panfrost_probe(struct platform_device *pdev)
+ 	pm_runtime_enable(pfdev->base.dev);
+ 	pm_runtime_set_autosuspend_delay(pfdev->base.dev, 50); /* ~3 frames */
+ 	pm_runtime_use_autosuspend(pfdev->base.dev);
+-	/* Temporary Stage8B A/B: keep GPU runtime-active while keeping the fixed rail. */
+-	pm_runtime_forbid(pfdev->base.dev);
++	/*
++	 * Stage20: MT6875 has only the core clock (no GPU_PM_RT), so allow the
++	 * generic runtime autosuspend path like MT8192. Keep the first-hang
++	 * trace armed while validating suspend/resume.
++	 */
+ 	pfdev->trace_armed = true;
+-	dev_info(&pdev->dev, "PANFROST_TRACE forced runtime active (power/control=on)\n");
++	dev_info(&pdev->dev, "runtime PM autosuspend enabled\n");
+ 
+ 	/*
+ 	 * Register the DRM device with the core and the connectors with
+-- 
+2.55.0.windows.5
+
