@@ -1,5 +1,7 @@
 # Linux 7.3.8 补丁状态
 
+> **历史快照（2026-12-15 早期 bring-up）**：本页的补丁数、编译状态与“尚未上机”等结论只代表当日阶段，不代表当前 `main`。当前验收状态见 [STATUS.md](STATUS.md) 与根 [README.md](../README.md)。
+
 基线：`src/linux-7.3.8`（git 8ac032a0c pristine → d1d713ba2）
 状态时间：2026-12-15
 
