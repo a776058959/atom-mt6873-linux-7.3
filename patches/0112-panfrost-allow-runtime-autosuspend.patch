@@ -60,9 +60,9 @@ index 88cfe81..894fdde 100644
 -	/* Temporary Stage8B A/B: keep GPU runtime-active while keeping the fixed rail. */
 -	pm_runtime_forbid(pfdev->base.dev);
 +	/*
-+	 * Stage20: MT6875 has only the core clock (no GPU_PM_RT), so allow the
-+	 * generic runtime autosuspend path like MT8192. Keep the first-hang
-+	 * trace armed while validating suspend/resume.
++	 * Stage22: enable MT6875 runtime autosuspend; GPU_PM_RT lets runtime
++	 * callbacks gate clocks/reset and VREG_OFF stays for system sleep.
++	 * GPU_PM_CLK_DIS is omitted to avoid double gating. Keep first-hang trace.
 +	 */
  	pfdev->trace_armed = true;
 -	dev_info(&pdev->dev, "PANFROST_TRACE forced runtime active (power/control=on)\n");
@@ -72,4 +72,3 @@ index 88cfe81..894fdde 100644
  	 * Register the DRM device with the core and the connectors with
 -- 
 2.55.0.windows.5
-

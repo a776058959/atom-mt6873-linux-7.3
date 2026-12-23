@@ -228,7 +228,7 @@ index 3eb5ca75d..14a404749 100644
 +	.supply_names = default_supplies,
 +	.num_pm_domains = 5,
 +	.pm_domain_names = mediatek_pm_domains,
-+	.pm_features = BIT(GPU_PM_CLK_DIS) | BIT(GPU_PM_VREG_OFF),
++	.pm_features = BIT(GPU_PM_RT) | BIT(GPU_PM_VREG_OFF),
 +	.gpu_quirks = BIT(GPU_QUIRK_FORCE_AARCH64_PGTABLE),
 +};
 +
@@ -284,4 +284,3 @@ index 1e4cc031a..2ff4a34ef 100644
  #define CLK_MM_DISP_CONFIG		2
 -- 
 2.55.0.windows.5
-
