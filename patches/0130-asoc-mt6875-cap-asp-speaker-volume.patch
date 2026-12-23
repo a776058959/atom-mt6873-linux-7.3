@@ -9,7 +9,7 @@ diff --git a/sound/soc/mediatek/mt6875/mt6875-mt6359.c b/sound/soc/mediatek/mt68
  #include <sound/soc.h>
  #include <sound/pcm_params.h>
  
-@@ -318,6 +319,94 @@
+@@ -318,6 +319,90 @@
  	SOC_DAPM_PIN_SWITCH("Earpiece"),
  };
  
@@ -50,8 +50,6 @@ diff --git a/sound/soc/mediatek/mt6875/mt6875-mt6359.c b/sound/soc/mediatek/mt68
 +		goto out;
 +	}
 +
-+	dev_info(card->dev, "%s current=%ld, limiting to %d\n", name,
-+		 uctl->value.integer.value[0], limit);
 +	mc->platform_max = limit;
 +
 +	if (uctl->value.integer.value[0] > limit) {
@@ -96,15 +94,13 @@ diff --git a/sound/soc/mediatek/mt6875/mt6875-mt6359.c b/sound/soc/mediatek/mt68
 +		return ret;
 +	}
 +
-+	dev_info(card->dev,
-+		 "ASP gain caps applied: Digital PCM Volume <= 741 (-9.5 dB), Analog PCM Volume <= 1 (+1.5 dB)\n");
 +	return 0;
 +}
 +
  static struct snd_soc_card mt6875_mt6359_card = {
  	.name = CARD_NAME,
  	.driver_name = DRIVER_NAME,
-@@ -330,6 +419,7 @@
+@@ -330,6 +415,7 @@
  	.num_dapm_widgets = ARRAY_SIZE(mt6875_mt6359_widgets),
  	.dapm_routes = mt6875_mt6359_routes,
  	.num_dapm_routes = ARRAY_SIZE(mt6875_mt6359_routes),

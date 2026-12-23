@@ -12,7 +12,7 @@ diff --git a/sound/soc/mediatek/mt6875/mt6875-mt6359.c b/sound/soc/mediatek/mt68
  #include "../../codecs/mt6359.h"
  #include "../common/mtk-afe-platform-driver.h"
  #include "../common/mtk-soundcard-driver.h"
-@@ -196,6 +198,74 @@
+@@ -196,6 +198,70 @@
  						   "mt6359-snd-codec-aif1")),
  		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
  
@@ -46,10 +46,6 @@ diff --git a/sound/soc/mediatek/mt6875/mt6875-mt6359.c b/sound/soc/mediatek/mt68
 +	unsigned int sclk = rate * 2 * slot_width;
 +	unsigned int rx_slot = 0;
 +	int ret;
-+
-+	dev_info(codec_dai->dev,
-+		 "speaker hw_params: rate=%u physical_width=%u slot_width=%u sclk=%u\n",
-+		 rate, params_physical_width(params), slot_width, sclk);
 +
 +	ret = snd_soc_component_set_sysclk(codec_dai->component,
 +					   CS35L41_CLKID_SCLK, 0,
@@ -87,7 +83,7 @@ diff --git a/sound/soc/mediatek/mt6875/mt6875-mt6359.c b/sound/soc/mediatek/mt68
  static struct snd_soc_dai_link mt6875_mt6359_dai_links[] = {
  	{
  		.name = "Playback_1",
-@@ -211,6 +281,24 @@
+@@ -211,6 +277,24 @@
  		.ignore_suspend = 1,
  		.init = mt6875_mt6359_init,
  		SND_SOC_DAILINK_REG(primary_codec),
