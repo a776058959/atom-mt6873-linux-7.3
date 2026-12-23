@@ -1,0 +1,60 @@
+diff --git a/drivers/pmdomain/mediatek/mtk-pm-domains.c b/drivers/pmdomain/mediatek/mtk-pm-domains.c
+--- a/drivers/pmdomain/mediatek/mtk-pm-domains.c
++++ b/drivers/pmdomain/mediatek/mtk-pm-domains.c
+@@ -1470,6 +1470,7 @@
+ 	int num_domains, ret;
+ 	u8 num_added_pds = 0;
+ 	u8 *added_pds_idx;
++	struct regulator *stage27_held_vsram = NULL;
+ 
+ 	soc = of_device_get_match_data(&pdev->dev);
+ 	if (!soc) {
+@@ -1544,15 +1545,47 @@
+ 		return ret;
+ 	}
+ 
++	/*
++	 * Stage27 E1 diagnostic only: keep one extra enable reference on MT6875
++	 * VSRAM_OTHERS so mfg1 power cycling cannot disable the hardware rail.
++	 * This masks the rail switch globally until reboot, not a final fix.
++	 */
++	if (soc == &mt6875_scpsys_data) {
++		struct generic_pm_domain *mfg1_genpd;
++		struct scpsys_domain *mfg1;
++
++		mfg1_genpd = scpsys->pd_data.domains[MT6875_POWER_DOMAIN_MFG1];
++		if (!mfg1_genpd) {
++			ret = -ENODEV;
++			goto err_cleanup_domains;
++		}
++		mfg1 = to_scpsys_domain(mfg1_genpd);
++		if (!mfg1->supply) {
++			ret = -ENODEV;
++			goto err_cleanup_domains;
++		}
++		stage27_held_vsram = mfg1->supply;
++		ret = regulator_enable(stage27_held_vsram);
++		if (ret) {
++			stage27_held_vsram = NULL;
++			dev_err(dev, "Stage27 E1: failed to hold VSRAM_OTHERS: %d\n", ret);
++			goto err_cleanup_domains;
++		}
++		pr_info("PANFROST_TRACE stage27_e1 vsram_hold=1 ret=0\n");
++	}
++
+ 	ret = of_genpd_add_provider_onecell(np, &scpsys->pd_data);
+ 	if (ret) {
+ 		dev_err(dev, "failed to add provider: %d\n", ret);
+-		goto err_cleanup_domains;
++		goto err_release_stage27;
+ 	}
+ 
+ 	devm_kfree(dev, added_pds_idx);
+ 	return 0;
+ 
++err_release_stage27:
++	if (stage27_held_vsram)
++		regulator_disable(stage27_held_vsram);
+ err_cleanup_domains:
+ 	scpsys_domain_cleanup(scpsys, added_pds_idx, num_added_pds);
+ 	return ret;
