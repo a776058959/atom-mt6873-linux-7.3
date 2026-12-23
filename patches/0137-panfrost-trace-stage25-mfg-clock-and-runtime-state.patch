@@ -260,13 +260,15 @@ index f169544..c8fef5e 100644
  	unsigned long current_frequency;
  	unsigned long fast_rate;
 diff --git a/drivers/gpu/drm/panfrost/panfrost_device.c b/drivers/gpu/drm/panfrost/panfrost_device.c
-index 5e723c5..ac7299a 100644
+index 5e723c5..fc1e27b 100644
 --- a/drivers/gpu/drm/panfrost/panfrost_device.c
 +++ b/drivers/gpu/drm/panfrost/panfrost_device.c
-@@ -19,6 +19,17 @@
+@@ -18,6 +18,18 @@
+ #include "panfrost_job.h"
  #include "panfrost_mmu.h"
  #include "panfrost_perfcnt.h"
- 
++#include "panfrost_regs.h"
++
 +/* Temporary Stage25 read-only diagnostics. */
 +#define PANFROST_PM_TRACE_MAX	512
 +
@@ -277,11 +279,10 @@ index 5e723c5..ac7299a 100644
 +
 +	return regulator_get_voltage(reg);
 +}
-+
+ 
  static int panfrost_reset_init(struct panfrost_device *pfdev)
  {
- 	pfdev->rstc = devm_reset_control_array_get_optional_exclusive(pfdev->base.dev);
-@@ -465,9 +476,21 @@ static int panfrost_device_runtime_resume(struct device *dev)
+@@ -465,9 +477,21 @@ static int panfrost_device_runtime_resume(struct device *dev)
  		goto err_bus_ace_clk;
  	panfrost_devfreq_resume(pfdev);
  	pfdev->runtime_resume_count++;
@@ -300,13 +301,13 @@ index 5e723c5..ac7299a 100644
 +			 gpu_read(pfdev, GPU_INT_MASK),
 +			 readl(pfdev->iomem + JOB_INT_RAWSTAT),
 +			 readl(pfdev->iomem + JOB_INT_JS_STATE),
-+			 mmu_read(pfdev, MMU_INT_RAWSTAT),
-+			 mmu_read(pfdev, AS_STATUS(0)),
-+			 mmu_read(pfdev, AS_STATUS(1)));
++			 readl(pfdev->iomem + MMU_INT_RAWSTAT),
++			 readl(pfdev->iomem + AS_STATUS(0)),
++			 readl(pfdev->iomem + AS_STATUS(1)));
  
  	return 0;
  
-@@ -486,10 +509,22 @@ static int panfrost_device_runtime_resume(struct device *dev)
+@@ -486,10 +510,22 @@ static int panfrost_device_runtime_resume(struct device *dev)
  static int panfrost_device_runtime_suspend(struct device *dev)
  {
  	struct panfrost_device *pfdev = dev_get_drvdata(dev);
@@ -321,15 +322,15 @@ index 5e723c5..ac7299a 100644
 +	gpu_int_before = gpu_read(pfdev, GPU_INT_RAWSTAT);
 +	job_int_before = readl(pfdev->iomem + JOB_INT_RAWSTAT);
 +	js_state_before = readl(pfdev->iomem + JOB_INT_JS_STATE);
-+	as0_before = mmu_read(pfdev, AS_STATUS(0));
-+	as1_before = mmu_read(pfdev, AS_STATUS(1));
++	as0_before = readl(pfdev->iomem + AS_STATUS(0));
++	as1_before = readl(pfdev->iomem + AS_STATUS(1));
 +	vgpu_before = panfrost_pm_regulator_uv(pfdev->pfdevfreq.vgpu_reg);
 +	vsram_before = panfrost_pm_regulator_uv(pfdev->pfdevfreq.vsram_reg);
 +
  	panfrost_devfreq_suspend(pfdev);
  	panfrost_jm_suspend_irq(pfdev);
  	panfrost_mmu_suspend_irq(pfdev);
-@@ -504,9 +539,23 @@ static int panfrost_device_runtime_suspend(struct device *dev)
+@@ -504,9 +540,23 @@ static int panfrost_device_runtime_suspend(struct device *dev)
  	}
  
  	pfdev->runtime_suspend_count++;
@@ -351,8 +352,8 @@ index 5e723c5..ac7299a 100644
 +			 gpu_read(pfdev, GPU_INT_RAWSTAT),
 +			 readl(pfdev->iomem + JOB_INT_RAWSTAT),
 +			 readl(pfdev->iomem + JOB_INT_JS_STATE),
-+			 mmu_read(pfdev, AS_STATUS(0)),
-+			 mmu_read(pfdev, AS_STATUS(1)));
++			 readl(pfdev->iomem + AS_STATUS(0)),
++			 readl(pfdev->iomem + AS_STATUS(1)));
  
  	return 0;
  }
