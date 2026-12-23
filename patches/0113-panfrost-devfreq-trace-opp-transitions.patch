@@ -1,5 +1,5 @@
 diff --git a/drivers/gpu/drm/panfrost/panfrost_devfreq.c b/drivers/gpu/drm/panfrost/panfrost_devfreq.c
-index 0fe81d2..14d7a13 100644
+index 0fe81d2..6a920fb 100644
 --- a/drivers/gpu/drm/panfrost/panfrost_devfreq.c
 +++ b/drivers/gpu/drm/panfrost/panfrost_devfreq.c
 @@ -7,12 +7,15 @@
@@ -28,7 +28,7 @@ index 0fe81d2..14d7a13 100644
  	int err;
  
  	opp = devfreq_recommended_opp(dev, freq, flags);
-@@ -41,10 +46,25 @@ static int panfrost_devfreq_target(struct device *dev, unsigned long *freq,
+@@ -41,10 +46,26 @@ static int panfrost_devfreq_target(struct device *dev, unsigned long *freq,
  	dev_pm_opp_put(opp);
  
  	err = dev_pm_opp_set_rate(dev, *freq);
@@ -41,7 +41,8 @@ index 0fe81d2..14d7a13 100644
 +	}
 +
 +	pfdevfreq->current_frequency = *freq;
-+	if (pfdevfreq->opp_log_count < PANFROST_DEVFREQ_TRACE_MAX) {
++	if (old_freq != *freq &&
++	    pfdevfreq->opp_log_count < PANFROST_DEVFREQ_TRACE_MAX) {
 +		int volt = -1;
 +
 +		if (pfdevfreq->vgpu_reg)
@@ -57,7 +58,7 @@ index 0fe81d2..14d7a13 100644
  }
  
  static void panfrost_devfreq_reset(struct panfrost_devfreq *pfdevfreq)
-@@ -198,6 +218,16 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
+@@ -198,6 +219,16 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
  
  	dev_pm_opp_put(opp);
  
@@ -74,7 +75,7 @@ index 0fe81d2..14d7a13 100644
  	/*
  	 * Setup default thresholds for the simple_ondemand governor.
  	 * The values are chosen based on experiments.
-@@ -214,6 +244,9 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
+@@ -214,6 +245,9 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
  	}
  	pfdevfreq->devfreq = devfreq;
  

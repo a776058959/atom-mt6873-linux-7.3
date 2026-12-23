@@ -1,0 +1,66 @@
+diff --git a/drivers/clk/mediatek/clk-mt6873.c b/drivers/clk/mediatek/clk-mt6873.c
+index 38647b6..06fe66b 100644
+--- a/drivers/clk/mediatek/clk-mt6873.c
++++ b/drivers/clk/mediatek/clk-mt6873.c
+@@ -27,6 +27,7 @@
+  */
+ 
+ #include <dt-bindings/clock/mt6873-clk.h>
++#include <linux/clk.h>
+ #include <linux/io.h>
+ #include <linux/of_address.h>
+ #include <linux/mod_devicetable.h>
+@@ -497,6 +498,39 @@ static bool clk_mt6873_root_is_supported(void)
+ 	       of_device_is_compatible(of_root, "mediatek,mt6873");
+ }
+ 
++/*
++ * MFGPLL must not be reprogrammed while mfg_pll_sel drives the GPU from it.
++ * Park the mux on its first parent (mfg_ref_sel -> clk26m) for the rate
++ * change, then restore the original parent. The mux callback is invoked by
++ * the common clock framework when a consumer such as Panfrost scales through
++ * mfg_bg3d -> mfg_pll_sel -> mfgpll.
++ */
++static int clk_mt6873_register_mfg_mux_notifier(struct device *dev,
++						struct clk *mfg_mux_clk)
++{
++	struct mtk_mux_nb *mfg_mux_nb;
++	int i;
++
++	if (!mfg_mux_clk)
++		return -EINVAL;
++
++	mfg_mux_nb = devm_kzalloc(dev, sizeof(*mfg_mux_nb), GFP_KERNEL);
++	if (!mfg_mux_nb)
++		return -ENOMEM;
++
++	for (i = 0; i < ARRAY_SIZE(top_muxes); i++)
++		if (top_muxes[i].id == CLK_TOP_MUX_MFG_PLL)
++			break;
++	if (i == ARRAY_SIZE(top_muxes))
++		return -EINVAL;
++
++	mfg_mux_nb->ops = top_muxes[i].ops;
++	mfg_mux_nb->bypass_index = 0; /* mfg_ref_sel -> clk26m */
++
++	return devm_mtk_clk_mux_notifier_register(dev, mfg_mux_clk,
++						  mfg_mux_nb);
++}
++
+ static int clk_mt6873_probe(struct platform_device *pdev)
+ {
+ 	const struct mt6873_clk_desc *desc;
+@@ -562,6 +596,13 @@ static int clk_mt6873_probe(struct platform_device *pdev)
+ 			goto unregister_composites;
+ 	}
+ 
++	if (desc == &topck_desc) {
++		ret = clk_mt6873_register_mfg_mux_notifier(&pdev->dev,
++				clk_data->hws[CLK_TOP_MUX_MFG_PLL]->clk);
++		if (ret)
++			goto unregister_gates;
++	}
++
+ 	ret = of_clk_add_hw_provider(node, of_clk_hw_onecell_get, clk_data);
+ 	if (ret)
+ 		goto unregister_gates;
