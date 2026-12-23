@@ -1,0 +1,58 @@
+diff --git a/drivers/pmdomain/mediatek/mtk-pm-domains.c b/drivers/pmdomain/mediatek/mtk-pm-domains.c
+--- a/drivers/pmdomain/mediatek/mtk-pm-domains.c
++++ b/drivers/pmdomain/mediatek/mtk-pm-domains.c
+@@ -958,6 +958,7 @@
+ 	struct clk *clk;
+ 	int clk_ind = 0;
+ 	u32 id;
++	bool stage28_hold_mfg;
+ 
+ 	ret = of_property_read_u32(node, "reg", &id);
+ 	if (ret) {
+@@ -1087,12 +1088,20 @@
+ 	}
+ 
+ 	/*
++	 * Stage28 E3 diagnostic only: on MT6875 keep outer MFG domains powered
++	 * while Panfrost's runtime callbacks still power-cycle GPU internals.
++	 * This is not a final power policy.
++	 */
++	stage28_hold_mfg = scpsys->soc_data == &mt6875_scpsys_data &&
++			   pd->genpd.name && !strncmp(pd->genpd.name, "mfg", 3);
++
++	/*
+ 	 * Initially turn on all domains to make the domains usable
+ 	 * with !CONFIG_PM and to get the hardware in sync with the
+ 	 * software.  The unused domains will be switched off during
+ 	 * late_init time.
+ 	 */
+-	if (MTK_SCPD_CAPS(pd, MTK_SCPD_KEEP_DEFAULT_OFF)) {
++	if (MTK_SCPD_CAPS(pd, MTK_SCPD_KEEP_DEFAULT_OFF) && !stage28_hold_mfg) {
+ 		bool domain_is_on;
+ 
+ 		if (scpsys->soc_data->type == SCPSYS_MTCMOS_TYPE_HW_VOTER)
+@@ -1110,18 +1119,22 @@
+ 			goto err_put_subsys_clocks;
+ 		}
+ 
+-		if (MTK_SCPD_CAPS(pd, MTK_SCPD_ALWAYS_ON))
++		if (MTK_SCPD_CAPS(pd, MTK_SCPD_ALWAYS_ON) || stage28_hold_mfg)
+ 			pd->genpd.flags |= GENPD_FLAG_ALWAYS_ON;
+ 	}
+ 
+ 	if (MTK_SCPD_CAPS(pd, MTK_SCPD_ACTIVE_WAKEUP))
+ 		pd->genpd.flags |= GENPD_FLAG_ACTIVE_WAKEUP;
+ 
+-	if (MTK_SCPD_CAPS(pd, MTK_SCPD_KEEP_DEFAULT_OFF))
++	if (MTK_SCPD_CAPS(pd, MTK_SCPD_KEEP_DEFAULT_OFF) && !stage28_hold_mfg)
+ 		pm_genpd_init(&pd->genpd, NULL, true);
+ 	else
+ 		pm_genpd_init(&pd->genpd, NULL, false);
+ 
++	if (stage28_hold_mfg)
++		pr_info("PANFROST_TRACE stage28_e3 mfg_always_on name=%s\n",
++			pd->genpd.name);
++
+ 	domains_idx[(*num_domains)++] = (u8) id;
+ 	scpsys->domains[id] = &pd->genpd;
+ 
