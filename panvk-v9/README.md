@@ -1,7 +1,7 @@
 # PanVK v9 用户态驱动：随 Atom 内核构建自动交付
 
 本目录把已验证的私有 PanVK v9（Mali-G57 v9，Mesa 26.3.0-devel 参考树）接入内核仓库的构建链。
-**它是用户态 Vulkan ICD（`libvulkan_panfrost.so`），不编进内核 `Image` 或 `vmlinux`**；内核侧仍只是 Panfrost DRM（含 Stage31 `mfg1` 总线保护），本接入不修改任何内核代码、电压/PLL/复位或电源策略。
+**它是用户态 Vulkan ICD（`libvulkan_panvk_v9.so`），不编进内核 `Image` 或 `vmlinux`**；内核侧仍只是 Panfrost DRM（含 Stage31 `mfg1` 总线保护），本接入不修改任何内核代码、电压/PLL/复位或电源策略。
 
 ## 产出
 
@@ -21,6 +21,7 @@
 | `v9-drm-physical-device.patch` | 把 arch 9 接入 DRM 枚举分支（SHA-256 `a327002a…a636e`） |
 | `v9-drm-tiler-no-mmap.patch` | 恢复 v9 tiler_heap 的 `NO_MMAP`（SHA-256 `798d1f5e…f3949`） |
 | `v9-system-icd-gate.patch` | 仅对 DRM 路径 arch 9 去掉 `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER` 环境门控（SHA-256 `41f52b4b…2948d`）；其它架构与 Android/kbase 路径保持原门控 |
+| `v9-unique-soname.patch` | 共享库目标名改为 `vulkan_panvk_v9`，让链接器原生写入唯一 `DT_SONAME`（SHA-256 `29cb9531…a535`），避免与系统 Mesa 的 `libvulkan_panfrost.so` 冲突 |
 
 构建参数与原实验 `build-panvk-v9-wayland.yml` 相同：`meson==1.12.0`、`debugoptimized`、`-Dvulkan-drivers=panfrost -Dplatforms=wayland -Dpanfrost-kmds=panfrost,panthor` 等。
 
@@ -29,13 +30,13 @@
 overlay 只写入以下新路径，不覆盖系统 Mesa / OpenGL / 既有 Vulkan ICD：
 
 ```text
-/usr/lib/atom-panvk-v9/libvulkan_panfrost.so       # 0755，约 148 MB，debugoptimized
+/usr/lib/atom-panvk-v9/libvulkan_panvk_v9.so      # 0755，约 148 MB，debugoptimized，DT_SONAME 同名
 /usr/share/vulkan/icd.d/atom-panvk-v9.json          # 唯一文件名；api_version 1.3.0
 /usr/share/doc/atom-panvk-v9/manifest.json          # 版本、来源提交、补丁/文件 SHA-256
 /usr/share/doc/atom-panvk-v9/SHA256SUMS
 ```
 
-Vulkan loader 默认扫描 `/usr/share/vulkan/icd.d/`，因此正常应用无需设置 `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER`、`VK_DRIVER_FILES` 或 `VK_ICD_FILENAMES`。系统 Mesa 已有的旧 PanVK ICD 对 G57 会在枚举阶段返回 `VK_ERROR_INCOMPATIBLE_DRIVER` 并被 loader 跳过。
+Vulkan loader 默认扫描 `/usr/share/vulkan/icd.d/`，因此正常应用无需设置 `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER`、`VK_DRIVER_FILES` 或 `VK_ICD_FILENAMES`。系统 Mesa 已有的旧 PanVK ICD 对 G57 会在枚举阶段返回 `VK_ERROR_INCOMPATIBLE_DRIVER` 并被 loader 跳过。候选库必须使用独立的 `DT_SONAME=libvulkan_panvk_v9.so`；若沿用系统 Mesa 的 SONAME，动态链接器会把系统 `panfrost_icd.json` 的相对名解析到已加载候选，同一驱动被注册两次并出现两个相同 GPU。系统 `/usr/lib/libvulkan_panfrost.so` 与 `panfrost_icd.json` 始终不改。
 
 Rollback：删除 `/usr/share/vulkan/icd.d/atom-panvk-v9.json`（可再移除 `/usr/lib/atom-panvk-v9` 与 `/usr/share/doc/atom-panvk-v9`）。
 
@@ -45,14 +46,14 @@ Rollback：删除 `/usr/share/vulkan/icd.d/atom-panvk-v9.json`（可再移除 `/
 
    ```sh
    sudo tools/panvk-v9/apply-overlay-to-rootfs.sh /path/to/unpacked-rootfs \
-        atom-panvk-v9-overlay-20261224-r1.tar.zst
+         atom-panvk-v9-overlay-20261225-r1.tar.zst
    ```
 
 2. 从脱敏基础 ext4 镜像生成新版（Linux + root + loop，先复制副本，基础镜像保持不变）：
 
    ```sh
    sudo tools/panvk-v9/inject-overlay-into-image.sh \
-        atom-rootfs-20261224.img.zst atom-panvk-v9-overlay-20261224-r1.tar.zst \
+         atom-rootfs-20261224.img.zst atom-panvk-v9-overlay-20261225-r1.tar.zst \
         atom-rootfs-20261224-with-panvk-v9.img
    ```
 
@@ -68,11 +69,11 @@ Rollback：删除 `/usr/share/vulkan/icd.d/atom-panvk-v9.json`（可再移除 `/
 
 ## 验收判据（候选标记：`candidate_pending_device_validation`）
 
-新二进制因去掉 arch9 环境门控，哈希与已验证的 `354fbe26…b7bc` 不同，**必须重新实机验收后才能作为系统默认发布**：
+新二进制因去掉 arch9 环境门控并改为唯一 SONAME，哈希与已验证的 `354fbe26…b7bc` 不同，**必须重新实机验收后才能作为系统默认发布**：
 
-1. 清空 `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER`、`VK_DRIVER_FILES`、`VK_ICD_FILENAMES` 后运行 `vulkaninfo --summary`：退出 0，列出 `GPU0: Mali-G57 MC5`、`DRIVER_ID_MESA_PANVK`。
+1. 清空 `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER`、`VK_DRIVER_FILES`、`VK_ICD_FILENAMES` 后运行 `vulkaninfo --summary`：退出 0，只列出 **1 个** `Mali-G57 MC5`、`DRIVER_ID_MESA_PANVK`，且只有一次 PanVK 启动 warning。
 2. `vk_v9_smoke`：`SMOKE_ALL_PASS`（compute 64/64、像素 4096/4096）。
-3. `vkcube --wsi wayland --width 480 --height 480`：可见旋转窗口，30 秒 `WSI_RC=124`；180 秒 `SOAK_RC=124`、错误关键字增量 0、无 `gpu sched timeout`/`AS_ACTIVE`/`reset failed`/panic/Oops/`VK_ERROR` 新增。
+3. `vkcube --wsi wayland --width 480 --height 480`：可见旋转窗口，30 秒 `WSI_RC=124`；180 秒 `SOAK_RC=124`、错误关键字增量 0、无 `gpu sched timeout`/`AS_ACTIVE`/`reset failed`/panic/Oops/`VK_ERROR` 新增。另做正常帧数退出对照，区分渲染缺陷与 timeout 终止竞态。
 4. 系统 OpenGL/Denial 桌面正常（未覆盖系统 Mesa 文件，可对比改动前哈希）。
 5. 失败则只保留候选包与日志，回退旧 `/opt/atom-panvk-v9` 私有 ICD；不推广为默认。
 

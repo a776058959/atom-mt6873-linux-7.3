@@ -49,8 +49,8 @@ for logname in build-wayland-wsi.log library.file.txt meson-setup.log SHA256SUMS
 done
 
 PKG_VERSION="$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8")); print(m["version"])' "$PMANIFEST")"
-PKG_LIB_SHA="$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8")); print(next(v["sha256"] for k,v in m["files"].items() if k.endswith("libvulkan_panfrost.so")))' "$PMANIFEST")"
-PKG_LIB_SIZE="$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8")); print(next(v["size"] for k,v in m["files"].items() if k.endswith("libvulkan_panfrost.so")))' "$PMANIFEST")"
+PKG_LIB_SHA="$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8")); print(next(v["sha256"] for k,v in m["files"].items() if k.endswith("libvulkan_panvk_v9.so")))' "$PMANIFEST")"
+PKG_LIB_SIZE="$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8")); print(next(v["size"] for k,v in m["files"].items() if k.endswith("libvulkan_panvk_v9.so")))' "$PMANIFEST")"
 
 sha256_of() { sha256sum "$1" | awk '{print $1}'; }
 size_of() { stat -c %s "$1"; }
@@ -97,7 +97,7 @@ cat > "$OUT/RELEASE-MANIFEST.json" <<EOF
     "library_size": $PKG_LIB_SIZE,
     "manifest": "panvk/panvk-v9-manifest.json",
     "install_layout": {
-      "library": "/usr/lib/atom-panvk-v9/libvulkan_panfrost.so",
+      "library": "/usr/lib/atom-panvk-v9/libvulkan_panvk_v9.so",
       "icd": "/usr/share/vulkan/icd.d/atom-panvk-v9.json"
     }
   },
@@ -123,7 +123,7 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   {
     echo "### Atom release bundle"
     echo "- PanVK v9 version: \`$PKG_VERSION\`"
-    echo "- libvulkan_panfrost.so SHA-256: \`$PKG_LIB_SHA\`"
+    echo "- libvulkan_panvk_v9.so SHA-256: \`$PKG_LIB_SHA\`"
     echo "- kernel Image.gz SHA-256: \`$IMAGE_SHA\`"
     echo "- DTB SHA-256: \`$DTB_SHA\`"
     echo "- recovery_image: not assembled in CI (AVB template external)"
