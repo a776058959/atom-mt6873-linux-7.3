@@ -13,7 +13,8 @@ DIST="${DIST:-$ROOT/dist}"
 WORK="${PANVK_BUILD_WORK:-$ROOT/.panvk-v9-work}"
 PKG_NAME="atom-panvk-v9-$VERSION"
 PKG_DIR="$DIST/$PKG_NAME"
-LIB_REL="usr/lib/atom-panvk-v9/libvulkan_panfrost.so"
+LIB_NAME="libvulkan_panvk_v9.so"
+LIB_REL="usr/lib/atom-panvk-v9/$LIB_NAME"
 ICD_REL="usr/share/vulkan/icd.d/atom-panvk-v9.json"
 DOC_REL="usr/share/doc/atom-panvk-v9"
 BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -68,11 +69,14 @@ echo "== apply v9 DRM fixes and the Atom system-ICD arch9 gate patch =="
 apply_patch v9-drm-physical-device.patch "$PATCH_DRM_PHYSICAL_DEVICE_SHA256"
 apply_patch v9-drm-tiler-no-mmap.patch "$PATCH_TILER_NO_MMAP_SHA256"
 apply_patch v9-system-icd-gate.patch "$PATCH_SYSTEM_ICD_GATE_SHA256"
+apply_patch v9-unique-soname.patch "$PATCH_UNIQUE_SONAME_SHA256"
 grep -q 'if (arch != 9 && !os_get_option("PAN_I_WANT_A_BROKEN_VULKAN_DRIVER"))' \
   "$SRC/src/panfrost/vulkan/panvk_physical_device.c"
 # The Android/kbase gate must remain untouched.
 [ "$(grep -c 'PAN_I_WANT_A_BROKEN_VULKAN_DRIVER' "$SRC/src/panfrost/vulkan/panvk_physical_device.c")" -ge 2 ]
 echo "arch9 system ICD gate patch verified in source"
+grep -q "'vulkan_panvk_v9'," "$SRC/src/panfrost/vulkan/meson.build"
+echo "unique PanVK v9 SONAME target patch verified in source"
 
 echo "== configure Mesa (Wayland WSI, panfrost kmd only) =="
 cd "$WORK"
@@ -94,15 +98,20 @@ meson setup build "$SRC" \
   2>&1 | tee "$DIST/meson-setup.log"
 grep -E 'PANVK|wayland' build/build.ninja | grep -m 20 'VK_USE_PLATFORM_WAYLAND_KHR\|PANVK_USE_WSI_PLATFORM' || true
 
-echo "== build libvulkan_panfrost.so =="
+echo "== build $LIB_NAME =="
 set -o pipefail
-ninja -C build -j2 -k 0 src/panfrost/vulkan/libvulkan_panfrost.so 2>&1 | tee "$DIST/build-wayland-wsi.log"
-LIB="$WORK/build/src/panfrost/vulkan/libvulkan_panfrost.so"
+ninja -C build -j2 -k 0 "src/panfrost/vulkan/$LIB_NAME" 2>&1 | tee "$DIST/build-wayland-wsi.log"
+LIB="$WORK/build/src/panfrost/vulkan/$LIB_NAME"
 [ -s "$LIB" ]
 file "$LIB" | tee "$DIST/library.file.txt"
 grep -q 'ARM aarch64' "$DIST/library.file.txt"
 grep -a -q 'vkCreateWaylandSurfaceKHR' "$LIB"
 grep -a -q 'KHR_surface' "$LIB"
+readelf -d "$LIB" | grep -F "Library soname: [$LIB_NAME]" | tee "$DIST/library.soname.txt"
+if readelf -d "$LIB" | grep -q 'Library soname: \[libvulkan_panfrost.so\]'; then
+  echo "colliding system SONAME remains in candidate: $LIB" >&2
+  exit 1
+fi
 
 echo "== stage system ICD package =="
 mkdir -p "$PKG_DIR/$(dirname "$LIB_REL")" "$PKG_DIR/$(dirname "$ICD_REL")" "$PKG_DIR/$DOC_REL"
@@ -112,7 +121,7 @@ cat > "$PKG_DIR/$ICD_REL" <<'JSON'
     "file_format_version": "1.0.1",
     "ICD": {
         "api_version": "1.3.0",
-        "library_path": "/usr/lib/atom-panvk-v9/libvulkan_panfrost.so"
+        "library_path": "/usr/lib/atom-panvk-v9/$LIB_NAME"
     }
 }
 JSON
@@ -158,7 +167,8 @@ cat > "$PKG_DIR/$DOC_REL/manifest.json" <<EOF
   "patches": [
     { "file": "v9-drm-physical-device.patch", "sha256": "$PATCH_DRM_PHYSICAL_DEVICE_SHA256" },
     { "file": "v9-drm-tiler-no-mmap.patch", "sha256": "$PATCH_TILER_NO_MMAP_SHA256" },
-    { "file": "v9-system-icd-gate.patch", "sha256": "$PATCH_SYSTEM_ICD_GATE_SHA256" }
+    { "file": "v9-system-icd-gate.patch", "sha256": "$PATCH_SYSTEM_ICD_GATE_SHA256" },
+    { "file": "v9-unique-soname.patch", "sha256": "$PATCH_UNIQUE_SONAME_SHA256" }
   ],
   "build": {
     "meson_version": "1.12.0",
@@ -167,7 +177,8 @@ cat > "$PKG_DIR/$DOC_REL/manifest.json" <<EOF
     "vulkan_drivers": "panfrost",
     "platforms": "wayland",
     "panfrost_kmds": "panfrost,panthor",
-    "wsi": "wayland"
+    "wsi": "wayland",
+    "soname": "$LIB_NAME"
   },
   "files": {
     "/$LIB_REL": { "size": $LIB_SIZE, "sha256": "$LIB_SHA", "mode": "0755" },
@@ -177,7 +188,7 @@ cat > "$PKG_DIR/$DOC_REL/manifest.json" <<EOF
     "enabled_by_default": true,
     "env_gate_removed_for_arch": 9,
     "requires_broken_driver_env": false,
-    "note": "Unique ICD file name; existing system Mesa files are not overwritten."
+    "note": "Unique ICD file name and DT_SONAME; the system Mesa ICD and its libvulkan_panfrost.so remain untouched and are not aliased by this package."
   },
   "acceptance_status": "candidate_pending_device_validation"
 }
@@ -203,7 +214,11 @@ rm -f "$WORK/$PKG_NAME.tar" "$WORK/overlay.tar"
 zstd -dc "$DIST/$PKG_NAME-arm64.tar.zst" | tar -tf - > "$WORK/package.list"
 grep -q 'usr/share/vulkan/icd.d/atom-panvk-v9.json' "$WORK/package.list"
 zstd -dc "$DIST/atom-panvk-v9-overlay-$VERSION.tar.zst" | tar -tf - > "$WORK/overlay.list"
-grep -q 'usr/lib/atom-panvk-v9/libvulkan_panfrost.so' "$WORK/overlay.list"
+grep -q "usr/lib/atom-panvk-v9/$LIB_NAME" "$WORK/overlay.list"
+if grep -q 'usr/lib/atom-panvk-v9/libvulkan_panfrost.so' "$WORK/overlay.list"; then
+  echo "overlay contains the forbidden colliding system SONAME filename" >&2
+  exit 1
+fi
 
 (cd "$DIST" && sha256sum "$PKG_NAME-arm64.tar.zst" "atom-panvk-v9-overlay-$VERSION.tar.zst" \
   "panvk-v9-manifest.json" "build-wayland-wsi.log" > SHA256SUMS.txt)

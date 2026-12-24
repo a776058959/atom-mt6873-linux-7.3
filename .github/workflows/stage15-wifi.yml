@@ -255,9 +255,12 @@ jobs:
           OVERLAY="$(find dist-release/panvk -type f -name 'atom-panvk-v9-overlay-*.tar.zst' | head -n 1)"
           test -n "$OVERLAY"
           sudo env "PATH=$PATH" bash tools/panvk-v9/apply-overlay-to-rootfs.sh "$FAKE" "$OVERLAY"
-          test -s "$FAKE/usr/lib/atom-panvk-v9/libvulkan_panfrost.so"
+          test -s "$FAKE/usr/lib/atom-panvk-v9/libvulkan_panvk_v9.so"
+          test ! -e "$FAKE/usr/lib/atom-panvk-v9/libvulkan_panfrost.so"
           test -s "$FAKE/usr/share/vulkan/icd.d/atom-panvk-v9.json"
           test -s "$FAKE/usr/share/doc/atom-panvk-v9/SHA256SUMS"
+          readelf -d "$FAKE/usr/lib/atom-panvk-v9/libvulkan_panvk_v9.so" | grep -F 'Library soname: [libvulkan_panvk_v9.so]'
+          grep -q '"library_path": "/usr/lib/atom-panvk-v9/libvulkan_panvk_v9.so"' "$FAKE/usr/share/vulkan/icd.d/atom-panvk-v9.json"
           echo "rootfs overlay sandbox install PASS"
 
       - name: Upload combined Atom release bundle

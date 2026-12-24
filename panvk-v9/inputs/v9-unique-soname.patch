@@ -1,0 +1,5 @@
+--- a/src/panfrost/vulkan/meson.build
++++ b/src/panfrost/vulkan/meson.build
+@@ -209 +209 @@
+-  'vulkan_panfrost',
++  'vulkan_panvk_v9',

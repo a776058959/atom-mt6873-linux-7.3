@@ -44,18 +44,29 @@ if grep -Eq '^usr/lib/(libvulkan_panfrost\.so|libvulkan\.so)|^usr/share/vulkan/i
   echo "overlay targets a system Mesa path; refusing" >&2
   exit 1
 fi
+if grep -qx 'usr/lib/atom-panvk-v9/libvulkan_panfrost\.so' "$LIST"; then
+  echo "overlay contains the colliding libvulkan_panfrost.so filename; refusing" >&2
+  exit 1
+fi
 
 echo "== applying PanVK v9 overlay to $ROOTFS =="
+# Remove the orphaned library from the rejected 20261224 candidate only.
+rm -f "$ROOTFS/usr/lib/atom-panvk-v9/libvulkan_panfrost.so"
 zstd -dc "$OVERLAY" | tar --numeric-owner --same-owner -xpf - -C "$ROOTFS"
 
-LIB="$ROOTFS/usr/lib/atom-panvk-v9/libvulkan_panfrost.so"
+LIB="$ROOTFS/usr/lib/atom-panvk-v9/libvulkan_panvk_v9.so"
 ICD="$ROOTFS/usr/share/vulkan/icd.d/atom-panvk-v9.json"
 MAN="$ROOTFS/usr/share/doc/atom-panvk-v9/manifest.json"
 SUMS="$ROOTFS/usr/share/doc/atom-panvk-v9/SHA256SUMS"
 for f in "$LIB" "$ICD" "$MAN" "$SUMS"; do
   [ -s "$f" ] || { echo "overlay install incomplete, missing: $f" >&2; exit 1; }
 done
-grep -q '"library_path": "/usr/lib/atom-panvk-v9/libvulkan_panfrost.so"' "$ICD"
+grep -q '"library_path": "/usr/lib/atom-panvk-v9/libvulkan_panvk_v9.so"' "$ICD"
+if readelf -d "$LIB" | grep -q 'Library soname: \[libvulkan_panfrost.so\]'; then
+  echo "installed library still carries the colliding system SONAME" >&2
+  exit 1
+fi
+readelf -d "$LIB" | grep -F 'Library soname: [libvulkan_panvk_v9.so]'
 (cd "$ROOTFS" && sha256sum -c --quiet usr/share/doc/atom-panvk-v9/SHA256SUMS)
 echo "== installed =="
 sha256sum "$LIB" "$ICD" "$MAN"
