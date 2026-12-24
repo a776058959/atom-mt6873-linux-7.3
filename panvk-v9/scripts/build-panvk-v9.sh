@@ -195,8 +195,12 @@ zstd -T0 -q -3 -f "$WORK/overlay.tar" -o "$DIST/atom-panvk-v9-overlay-$VERSION.t
 rm -f "$WORK/$PKG_NAME.tar" "$WORK/overlay.tar"
 
 # Sanity: the archives must be readable zstd tar streams and contain the ICD.
-zstd -dc "$DIST/$PKG_NAME-arm64.tar.zst" | tar -tf - | grep -q 'usr/share/vulkan/icd.d/atom-panvk-v9.json'
-zstd -dc "$DIST/atom-panvk-v9-overlay-$VERSION.tar.zst" | tar -tf - | grep -q 'usr/lib/atom-panvk-v9/libvulkan_panfrost.so'
+# Consume the full archive listing first: piping tar into grep -q makes tar hit
+# SIGPIPE after the first match, which pipefail reports as a tar write error.
+zstd -dc "$DIST/$PKG_NAME-arm64.tar.zst" | tar -tf - > "$WORK/package.list"
+grep -q 'usr/share/vulkan/icd.d/atom-panvk-v9.json' "$WORK/package.list"
+zstd -dc "$DIST/atom-panvk-v9-overlay-$VERSION.tar.zst" | tar -tf - > "$WORK/overlay.list"
+grep -q 'usr/lib/atom-panvk-v9/libvulkan_panfrost.so' "$WORK/overlay.list"
 
 sha256sum "$DIST/$PKG_NAME-arm64.tar.zst" "$DIST/atom-panvk-v9-overlay-$VERSION.tar.zst" \
   "$DIST/panvk-v9-manifest.json" "$DIST/build-wayland-wsi.log" > "$DIST/SHA256SUMS.txt"
