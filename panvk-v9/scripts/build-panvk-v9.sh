@@ -183,7 +183,10 @@ cat > "$PKG_DIR/$DOC_REL/manifest.json" <<EOF
 }
 EOF
 cp "$PKG_DIR/$DOC_REL/manifest.json" "$DIST/panvk-v9-manifest.json"
-(cd "$PKG_DIR" && find usr -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+# Checksums are recorded relative to the rootfs/package root so they can be
+# verified both from the tar package and after installing the overlay.
+(cd "$PKG_DIR" && sha256sum "$LIB_REL" "$ICD_REL" "$DOC_REL/manifest.json" > "$DOC_REL/SHA256SUMS")
+cp "$PKG_DIR/$DOC_REL/SHA256SUMS" "$PKG_DIR/SHA256SUMS"
 
 echo "== archive package and rootfs overlay =="
 TAR_OPTS=(--sort=name --owner=0 --group=0 --numeric-owner "--mtime=@$BUILT_EPOCH")
@@ -202,8 +205,8 @@ grep -q 'usr/share/vulkan/icd.d/atom-panvk-v9.json' "$WORK/package.list"
 zstd -dc "$DIST/atom-panvk-v9-overlay-$VERSION.tar.zst" | tar -tf - > "$WORK/overlay.list"
 grep -q 'usr/lib/atom-panvk-v9/libvulkan_panfrost.so' "$WORK/overlay.list"
 
-sha256sum "$DIST/$PKG_NAME-arm64.tar.zst" "$DIST/atom-panvk-v9-overlay-$VERSION.tar.zst" \
-  "$DIST/panvk-v9-manifest.json" "$DIST/build-wayland-wsi.log" > "$DIST/SHA256SUMS.txt"
+(cd "$DIST" && sha256sum "$PKG_NAME-arm64.tar.zst" "atom-panvk-v9-overlay-$VERSION.tar.zst" \
+  "panvk-v9-manifest.json" "build-wayland-wsi.log" > SHA256SUMS.txt)
 
 echo "== summary =="
 cat "$DIST/SHA256SUMS.txt"

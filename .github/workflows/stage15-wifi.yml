@@ -245,6 +245,21 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: bash tools/panvk-v9/assemble-release-bundle.sh downloaded/kernel downloaded/panvk dist-release
 
+      - name: Validate rootfs overlay install into a sandbox directory
+        run: |
+          set -euo pipefail
+          command -v zstd >/dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd; }
+          FAKE="$RUNNER_TEMP/fake-rootfs"
+          rm -rf "$FAKE"
+          mkdir -p "$FAKE/usr"
+          OVERLAY="$(find dist-release/panvk -type f -name 'atom-panvk-v9-overlay-*.tar.zst' | head -n 1)"
+          test -n "$OVERLAY"
+          sudo env "PATH=$PATH" bash tools/panvk-v9/apply-overlay-to-rootfs.sh "$FAKE" "$OVERLAY"
+          test -s "$FAKE/usr/lib/atom-panvk-v9/libvulkan_panfrost.so"
+          test -s "$FAKE/usr/share/vulkan/icd.d/atom-panvk-v9.json"
+          test -s "$FAKE/usr/share/doc/atom-panvk-v9/SHA256SUMS"
+          echo "rootfs overlay sandbox install PASS"
+
       - name: Upload combined Atom release bundle
         uses: actions/upload-artifact@v4
         with:
