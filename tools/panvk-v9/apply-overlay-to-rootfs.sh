@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Install the PanVK v9 driver overlay into an unpacked Linux rootfs tree.
+# Only new files under dedicated paths are written; system Mesa / OpenGL / Vulkan
+# files are left untouched. Run as root so ownership and modes are preserved.
+#
+# Usage: sudo apply-overlay-to-rootfs.sh <rootfs-dir> <atom-panvk-v9-overlay-*.tar.zst>
+set -euo pipefail
+
+if [ "$#" -ne 2 ]; then
+  echo "usage: sudo $0 <rootfs-dir> <atom-panvk-v9-overlay.tar.zst>" >&2
+  exit 2
+fi
+ROOTFS="$1"
+OVERLAY="$2"
+[ -d "$ROOTFS" ] || { echo "rootfs dir missing: $ROOTFS" >&2; exit 1; }
+[ -f "$OVERLAY" ] || { echo "overlay archive missing: $OVERLAY" >&2; exit 1; }
+[ -d "$ROOTFS/usr" ] || { echo "refusing: $ROOTFS does not look like a rootfs (no usr/)" >&2; exit 1; }
+if [ "$(id -u)" -ne 0 ]; then
+  echo "must run as root (use sudo) to preserve root ownership and modes" >&2
+  exit 1
+fi
+command -v zstd >/dev/null || { echo "zstd is required" >&2; exit 1; }
+
+LIST="$(mktemp)"
+trap 'rm -f "$LIST"' EXIT
+zstd -dc "$OVERLAY" | tar -tf - > "$LIST"
+[ -s "$LIST" ] || { echo "empty overlay archive" >&2; exit 1; }
+if grep -Eq '(^/|(^|/)\.\.(/|$))' "$LIST"; then
+  echo "unsafe path in overlay archive" >&2
+  exit 1
+fi
+# Whitelist: the overlay may only add/modify the Atom PanVK v9 system ICD layout.
+if grep -Ev '^(usr/(lib/atom-panvk-v9|share/vulkan/icd\.d|share/doc/atom-panvk-v9)(/|$))' "$LIST" | grep -q .; then
+  echo "overlay contains paths outside the Atom PanVK v9 layout:" >&2
+  grep -Ev '^(usr/(lib/atom-panvk-v9|share/vulkan/icd\.d|share/doc/atom-panvk-v9)(/|$))' "$LIST" | head -n 20 >&2
+  exit 1
+fi
+# Never overwrite the system Mesa Vulkan ICD or library paths.
+if grep -Eq '^usr/lib/(libvulkan_panfrost\.so|libvulkan\.so)|^usr/share/vulkan/icd\.d/(panfrost|intel|radeon|nvidia|virtio|lvp)' "$LIST"; then
+  echo "overlay targets a system Mesa path; refusing" >&2
+  exit 1
+fi
+
+echo "== applying PanVK v9 overlay to $ROOTFS =="
+zstd -dc "$OVERLAY" | tar --numeric-owner --same-owner -xpf - -C "$ROOTFS"
+
+LIB="$ROOTFS/usr/lib/atom-panvk-v9/libvulkan_panfrost.so"
+ICD="$ROOTFS/usr/share/vulkan/icd.d/atom-panvk-v9.json"
+MAN="$ROOTFS/usr/share/doc/atom-panvk-v9/manifest.json"
+SUMS="$ROOTFS/usr/share/doc/atom-panvk-v9/SHA256SUMS"
+for f in "$LIB" "$ICD" "$MAN" "$SUMS"; do
+  [ -s "$f" ] || { echo "overlay install incomplete, missing: $f" >&2; exit 1; }
+done
+grep -q '"library_path": "/usr/lib/atom-panvk-v9/libvulkan_panfrost.so"' "$ICD"
+(cd "$ROOTFS" && sha256sum -c --quiet usr/share/doc/atom-panvk-v9/SHA256SUMS)
+echo "== installed =="
+sha256sum "$LIB" "$ICD" "$MAN"
+echo "Overlay installed. Default Vulkan now includes /usr/share/vulkan/icd.d/atom-panvk-v9.json"
+echo "Rollback: remove /usr/share/vulkan/icd.d/atom-panvk-v9.json (and optionally /usr/lib/atom-panvk-v9)."

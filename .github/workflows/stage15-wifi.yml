@@ -217,3 +217,37 @@ jobs:
             wmt_launcher_lite
             stage15_wifi_scan
             portable-wifi/runtime/**
+
+  panvk-v9-userspace:
+    uses: ./.github/workflows/panvk-v9-userspace.yml
+
+  release-bundle:
+    needs: [compile-probe, panvk-v9-userspace]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release tooling
+        uses: actions/checkout@v4
+
+      - name: Download kernel compile artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: stage15-wifi-probe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: downloaded/kernel
+
+      - name: Download PanVK v9 userspace package
+        uses: actions/download-artifact@v4
+        with:
+          name: atom-panvk-v9-userspace-${{ github.run_id }}-${{ github.run_attempt }}
+          path: downloaded/panvk
+
+      - name: Assemble combined Atom release bundle
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash tools/panvk-v9/assemble-release-bundle.sh downloaded/kernel downloaded/panvk dist-release
+
+      - name: Upload combined Atom release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: atom-release-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: dist-release/**
