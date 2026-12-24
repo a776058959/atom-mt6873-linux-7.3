@@ -116,7 +116,7 @@ fi
 echo "== stage system ICD package =="
 mkdir -p "$PKG_DIR/$(dirname "$LIB_REL")" "$PKG_DIR/$(dirname "$ICD_REL")" "$PKG_DIR/$DOC_REL"
 install -m 0755 "$LIB" "$PKG_DIR/$LIB_REL"
-cat > "$PKG_DIR/$ICD_REL" <<'JSON'
+cat > "$PKG_DIR/$ICD_REL" <<JSON
 {
     "file_format_version": "1.0.1",
     "ICD": {
@@ -126,6 +126,11 @@ cat > "$PKG_DIR/$ICD_REL" <<'JSON'
 }
 JSON
 chmod 0644 "$PKG_DIR/$ICD_REL"
+if grep -q '\$LIB_NAME' "$PKG_DIR/$ICD_REL"; then
+  echo "ICD JSON still contains an unexpanded library name" >&2
+  exit 1
+fi
+grep -q "\"library_path\": \"/usr/lib/atom-panvk-v9/$LIB_NAME\"" "$PKG_DIR/$ICD_REL"
 
 LIB_SHA="$(sha256sum "$PKG_DIR/$LIB_REL" | awk '{print $1}')"
 LIB_SIZE="$(stat -c %s "$PKG_DIR/$LIB_REL")"
