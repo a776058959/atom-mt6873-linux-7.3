@@ -22,17 +22,21 @@ fi
 command -v zstd >/dev/null || { echo "zstd is required" >&2; exit 1; }
 
 LIST="$(mktemp)"
-trap 'rm -f "$LIST"' EXIT
+BAD="$(mktemp)"
+trap 'rm -f "$LIST" "$BAD"' EXIT
 zstd -dc "$OVERLAY" | tar -tf - > "$LIST"
 [ -s "$LIST" ] || { echo "empty overlay archive" >&2; exit 1; }
 if grep -Eq '(^/|(^|/)\.\.(/|$))' "$LIST"; then
   echo "unsafe path in overlay archive" >&2
   exit 1
 fi
-# Whitelist: the overlay may only add/modify the Atom PanVK v9 system ICD layout.
-if grep -Ev '^(usr/(lib/atom-panvk-v9|share/vulkan/icd\.d|share/doc/atom-panvk-v9)(/|$))' "$LIST" | grep -q .; then
+# Whitelist: the overlay may only create the standard parent directories and
+# write the Atom PanVK v9 system ICD layout inside them.
+ALLOWED_RE='^(usr/?|usr/lib/?|usr/share/?|usr/share/doc/?|usr/share/vulkan/?|usr/share/vulkan/icd\.d/?|usr/lib/atom-panvk-v9/?|usr/share/doc/atom-panvk-v9/?|usr/lib/atom-panvk-v9/[A-Za-z0-9._-]+|usr/share/vulkan/icd\.d/atom-panvk-v9\.json|usr/share/doc/atom-panvk-v9/[A-Za-z0-9._-]+)$'
+grep -Ev "$ALLOWED_RE" "$LIST" > "$BAD" || true
+if [ -s "$BAD" ]; then
   echo "overlay contains paths outside the Atom PanVK v9 layout:" >&2
-  grep -Ev '^(usr/(lib/atom-panvk-v9|share/vulkan/icd\.d|share/doc/atom-panvk-v9)(/|$))' "$LIST" | head -n 20 >&2
+  head -n 20 "$BAD" >&2
   exit 1
 fi
 # Never overwrite the system Mesa Vulkan ICD or library paths.
