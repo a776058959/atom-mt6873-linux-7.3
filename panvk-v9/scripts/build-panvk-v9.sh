@@ -187,12 +187,16 @@ cp "$PKG_DIR/$DOC_REL/manifest.json" "$DIST/panvk-v9-manifest.json"
 
 echo "== archive package and rootfs overlay =="
 TAR_OPTS=(--sort=name --owner=0 --group=0 --numeric-owner "--mtime=@$BUILT_EPOCH")
-tar "${TAR_OPTS[@]}" -C "$DIST" -cf - "$PKG_NAME" | zstd -T0 -q -3 -o "$DIST/$PKG_NAME-arm64.tar.zst"
-tar "${TAR_OPTS[@]}" -C "$PKG_DIR" -cf - usr | zstd -T0 -q -3 -o "$DIST/atom-panvk-v9-overlay-$VERSION.tar.zst"
+rm -f "$WORK/$PKG_NAME.tar" "$WORK/overlay.tar"
+tar "${TAR_OPTS[@]}" -C "$DIST" -cf "$WORK/$PKG_NAME.tar" "$PKG_NAME"
+zstd -T0 -q -3 -f "$WORK/$PKG_NAME.tar" -o "$DIST/$PKG_NAME-arm64.tar.zst"
+tar "${TAR_OPTS[@]}" -C "$PKG_DIR" -cf "$WORK/overlay.tar" usr
+zstd -T0 -q -3 -f "$WORK/overlay.tar" -o "$DIST/atom-panvk-v9-overlay-$VERSION.tar.zst"
+rm -f "$WORK/$PKG_NAME.tar" "$WORK/overlay.tar"
 
 # Sanity: the archives must be readable zstd tar streams and contain the ICD.
-tar --zstd -tf "$DIST/$PKG_NAME-arm64.tar.zst" | grep -q 'usr/share/vulkan/icd.d/atom-panvk-v9.json'
-tar --zstd -tf "$DIST/atom-panvk-v9-overlay-$VERSION.tar.zst" | grep -q 'usr/lib/atom-panvk-v9/libvulkan_panfrost.so'
+zstd -dc "$DIST/$PKG_NAME-arm64.tar.zst" | tar -tf - | grep -q 'usr/share/vulkan/icd.d/atom-panvk-v9.json'
+zstd -dc "$DIST/atom-panvk-v9-overlay-$VERSION.tar.zst" | tar -tf - | grep -q 'usr/lib/atom-panvk-v9/libvulkan_panfrost.so'
 
 sha256sum "$DIST/$PKG_NAME-arm64.tar.zst" "$DIST/atom-panvk-v9-overlay-$VERSION.tar.zst" \
   "$DIST/panvk-v9-manifest.json" "$DIST/build-wayland-wsi.log" > "$DIST/SHA256SUMS.txt"
