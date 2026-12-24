@@ -1,0 +1,55 @@
+diff --git a/include/linux/soc/mediatek/infracfg.h b/include/linux/soc/mediatek/infracfg.h
+index 1f5787f..4123069 100644
+--- a/include/linux/soc/mediatek/infracfg.h
++++ b/include/linux/soc/mediatek/infracfg.h
+@@ -187,10 +187,17 @@
+ #define MT6875_TOP_AXI_PROT_EN_CLR			0x2a4
+ #define MT6875_TOP_AXI_PROT_EN_1_SET			0x2a8
+ #define MT6875_TOP_AXI_PROT_EN_1_CLR			0x2ac
++#define MT6875_TOP_AXI_PROT_EN_2_SET			0x714
++#define MT6875_TOP_AXI_PROT_EN_2_CLR			0x718
++#define MT6875_TOP_AXI_PROT_EN_2_STA1			0x724
+ 
+ #define MT6875_TOP_AXI_PROT_EN_CONN			(BIT(13) | BIT(18))
+ #define MT6875_TOP_AXI_PROT_EN_CONN_2ND			BIT(14)
+ #define MT6875_TOP_AXI_PROT_EN_1_CONN			BIT(10)
++#define MT6875_TOP_AXI_PROT_EN_1_MFG1			BIT(21)
++#define MT6875_TOP_AXI_PROT_EN_MFG1			GENMASK(22, 21)
++#define MT6875_TOP_AXI_PROT_EN_2_MFG1			GENMASK(6, 5)
++#define MT6875_TOP_AXI_PROT_EN_2_MFG1_2ND		BIT(7)
+ 
+ #define MT6875_TOP_AXI_PROT_EN_MM_SET			0x2d4
+ #define MT6875_TOP_AXI_PROT_EN_MM_CLR			0x2d8
+diff --git a/drivers/pmdomain/mediatek/mt6875-pm-domains.h b/drivers/pmdomain/mediatek/mt6875-pm-domains.h
+index ae5e2c4..2c84109 100644
+--- a/drivers/pmdomain/mediatek/mt6875-pm-domains.h
++++ b/drivers/pmdomain/mediatek/mt6875-pm-domains.h
+@@ -81,6 +81,28 @@ static const struct scpsys_domain_data scpsys_domain_data_mt6875[] = {
+ 		.pwr_sta2nd_offs = 0x0170,
+ 		.sram_pdn_bits = GENMASK(8, 8),
+ 		.sram_pdn_ack_bits = GENMASK(12, 12),
++		.bp_cfg = {
++			BUS_PROT_WR(INFRA,
++				    MT6875_TOP_AXI_PROT_EN_1_MFG1,
++				    MT6875_TOP_AXI_PROT_EN_1_SET,
++				    MT6875_TOP_AXI_PROT_EN_1_CLR,
++				    MT6875_TOP_AXI_PROT_EN_1_STA1),
++			BUS_PROT_WR(INFRA,
++				    MT6875_TOP_AXI_PROT_EN_2_MFG1,
++				    MT6875_TOP_AXI_PROT_EN_2_SET,
++				    MT6875_TOP_AXI_PROT_EN_2_CLR,
++				    MT6875_TOP_AXI_PROT_EN_2_STA1),
++			BUS_PROT_WR(INFRA,
++				    MT6875_TOP_AXI_PROT_EN_MFG1,
++				    MT6875_TOP_AXI_PROT_EN_SET,
++				    MT6875_TOP_AXI_PROT_EN_CLR,
++				    MT6875_TOP_AXI_PROT_EN_STA1),
++			BUS_PROT_WR(INFRA,
++				    MT6875_TOP_AXI_PROT_EN_2_MFG1_2ND,
++				    MT6875_TOP_AXI_PROT_EN_2_SET,
++				    MT6875_TOP_AXI_PROT_EN_2_CLR,
++				    MT6875_TOP_AXI_PROT_EN_2_STA1),
++		},
+ 		.caps = MTK_SCPD_DOMAIN_SUPPLY | MTK_SCPD_KEEP_DEFAULT_OFF,
+ 	},
+ 	[MT6875_POWER_DOMAIN_MFG2] = {
