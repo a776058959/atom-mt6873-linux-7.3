@@ -27,10 +27,10 @@ index 0665573..5256437 100644
 +obj-$(CONFIG_MT6875_MCUPM) += mt6875-mcupm.o
 diff --git a/drivers/soc/mediatek/mt6875-mcupm.c b/drivers/soc/mediatek/mt6875-mcupm.c
 new file mode 100644
-index 0000000..4cd2834
+index 0000000..248b4ab
 --- /dev/null
 +++ b/drivers/soc/mediatek/mt6875-mcupm.c
-@@ -0,0 +1,341 @@
+@@ -0,0 +1,373 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * MediaTek MT6875 MCUPM minimal mailbox transport.
@@ -42,7 +42,8 @@ index 0000000..4cd2834
 + *
 + * The reference vendor driver sends CH_S_PLATFORM through rpmsg on mbox 0:
 + *   TX: mbox0_base + 0x00, three 32-bit words (cmd = 0xDEAD, arg = 0, pad = 0)
-+ *   RX: mbox0_base + 0x14, one 32-bit acknowledgement
++ *   RX: mbox0_base + 0x50, one 32-bit acknowledgement
++ *       (PIN_R_OFFSET_PLATFORM = 0x14 slots; MBOX_SLOT_SIZE = 4 bytes)
 + * The shared set/clr/send/recv registers are at the addresses described by
 + * the vendor DT node.  This driver uses polling first so the probe path needs
 + * no AP-side IRQ handler; the eight DTS interrupts stay reserved for the
@@ -71,7 +72,9 @@ index 0000000..4cd2834
 +#define MT6875_MCUPM_TX_CMD_OFFSET		0x00
 +#define MT6875_MCUPM_TX_ARG_OFFSET		0x04
 +#define MT6875_MCUPM_TX_PAD_OFFSET		0x08
-+#define MT6875_MCUPM_RX_ACK_OFFSET		0x14
++#define MT6875_MCUPM_RX_ACK_OFFSET		0x50
++#define MT6875_MCUPM_RX_RAW_COUNT		4
++#define MT6875_MCUPM_OLD_ACK_OFFSET		0x14
 +#define MT6875_MCUPM_ALIVE_TIMEOUT_US		(2000 * USEC_PER_MSEC)
 +#define MT6875_MCUPM_ALIVE_POLL_US		10
 +
@@ -91,6 +94,8 @@ index 0000000..4cd2834
 +	bool attempted;
 +	int last_ret;
 +	u32 ack;
++	u32 rx_raw[MT6875_MCUPM_RX_RAW_COUNT];
++	u32 old_ack_off_0x14;
 +	u32 tx_status_before;
 +	u32 rx_status_before;
 +	u32 tx_status_after;
@@ -130,6 +135,14 @@ index 0000000..4cd2834
 +	return 0;
 +}
 +
++static void mt6875_mcupm_snapshot_rx(struct mt6875_mcupm *m, u32 *raw)
++{
++	int i;
++
++	for (i = 0; i < MT6875_MCUPM_RX_RAW_COUNT; i++)
++		raw[i] = readl(m->mbox_base + MT6875_MCUPM_RX_ACK_OFFSET + i * 4);
++}
++
 +/*
 + * Send one CH_S_PLATFORM alive request and poll for its reply.  Caller holds
 + * m->lock and this runs in process context.  No retry is performed: a timeout
@@ -139,6 +152,8 @@ index 0000000..4cd2834
 +{
 +	const u32 pin = BIT(MT6875_MCUPM_PLATFORM_PIN);
 +	u32 val, ack = 0, tx_after = 0, rx_after = 0, late_ack = 0;
++	u32 raw[MT6875_MCUPM_RX_RAW_COUNT] = {0};
++	int i;
 +	u64 start_ns;
 +	int ret;
 +
@@ -175,13 +190,19 @@ index 0000000..4cd2834
 +		rx_after = readl(m->recv_status);
 +		if (rx_after & pin) {
 +			late_ack = readl(m->mbox_base + MT6875_MCUPM_RX_ACK_OFFSET);
++			mt6875_mcupm_snapshot_rx(m, raw);
 +			writel(pin, m->clr_irq);
 +			rx_after = readl(m->recv_status);
 +		}
 +		goto out;
 +	}
 +
-+	ack = readl(m->mbox_base + MT6875_MCUPM_RX_ACK_OFFSET);
++	/*
++	 * Read the whole 4-word platform RX window for diagnostics; the
++	 * CH_S_PLATFORM pin table only declares the first word (msg_size=1).
++	 */
++	mt6875_mcupm_snapshot_rx(m, raw);
++	ack = raw[0];
 +	/* Match the vendor polling path: acknowledge the receive pin bit. */
 +	writel(pin, m->clr_irq);
 +	rx_after = readl(m->recv_status);
@@ -194,6 +215,9 @@ index 0000000..4cd2834
 +	if (!tx_after)
 +		tx_after = readl(m->send_status);
 +	m->ack = ack;
++	for (i = 0; i < MT6875_MCUPM_RX_RAW_COUNT; i++)
++		m->rx_raw[i] = raw[i];
++	m->old_ack_off_0x14 = readl(m->mbox_base + MT6875_MCUPM_OLD_ACK_OFFSET);
 +	m->late_ack = late_ack;
 +	m->rx_status_after = rx_after;
 +	m->tx_status_after = tx_after;
@@ -206,7 +230,7 @@ index 0000000..4cd2834
 +				       size_t len, loff_t *ppos)
 +{
 +	struct mt6875_mcupm *m = file->private_data;
-+	char buf[320];
++	char buf[512];
 +	int n;
 +
 +	mutex_lock(&m->lock);
@@ -214,6 +238,11 @@ index 0000000..4cd2834
 +		      "attempted=%u\n"
 +		      "last_ret=%d\n"
 +		      "ack=0x%08x\n"
++		      "rx_raw_0x50=0x%08x\n"
++		      "rx_raw_0x54=0x%08x\n"
++		      "rx_raw_0x58=0x%08x\n"
++		      "rx_raw_0x5c=0x%08x\n"
++		      "old_ack_off_0x14=0x%08x\n"
 +		      "tx_status_before=0x%08x\n"
 +		      "rx_status_before=0x%08x\n"
 +		      "tx_status_after=0x%08x\n"
@@ -221,6 +250,8 @@ index 0000000..4cd2834
 +		      "late_ack=0x%08x\n"
 +		      "elapsed_us=%llu\n",
 +		      m->attempted, m->last_ret, m->ack,
++		      m->rx_raw[0], m->rx_raw[1], m->rx_raw[2], m->rx_raw[3],
++		      m->old_ack_off_0x14,
 +		      m->tx_status_before, m->rx_status_before,
 +		      m->tx_status_after, m->rx_status_after, m->late_ack,
 +		      (unsigned long long)m->elapsed_us);
@@ -266,8 +297,9 @@ index 0000000..4cd2834
 +	}
 +
 +	dev_info(m->dev,
-+		 "alive handshake passed: ack=0x%08x tx_after=0x%08x rx_after=0x%08x elapsed_us=%llu\n",
-+		 m->ack, m->tx_status_after, m->rx_status_after,
++		 "alive handshake passed: ack=0x%08x rx_raw=%08x,%08x,%08x,%08x old_0x14=0x%08x tx_after=0x%08x rx_after=0x%08x elapsed_us=%llu\n",
++		 m->ack, m->rx_raw[0], m->rx_raw[1], m->rx_raw[2], m->rx_raw[3],
++		 m->old_ack_off_0x14, m->tx_status_after, m->rx_status_after,
 +		 (unsigned long long)m->elapsed_us);
 +	*ppos += len;
 +	return len;
