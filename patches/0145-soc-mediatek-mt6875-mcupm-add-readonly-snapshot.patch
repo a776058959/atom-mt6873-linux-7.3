@@ -1,0 +1,144 @@
+--- a/drivers/soc/mediatek/mt6875-mcupm.c
++++ b/drivers/soc/mediatek/mt6875-mcupm.c
+@@ -29,6 +29,7 @@
+ #include <linux/of.h>
+ #include <linux/of_reserved_mem.h>
+ #include <linux/platform_device.h>
++#include <linux/seq_file.h>
+ #include <linux/sprintf.h>
+ #include <linux/time.h>
+ #include <linux/timekeeping.h>
+@@ -45,6 +46,15 @@
+ #define MT6875_MCUPM_ALIVE_TIMEOUT_US		(2000 * USEC_PER_MSEC)
+ #define MT6875_MCUPM_ALIVE_POLL_US		10
+ 
++#define MT6875_MCUPM_MBOX_LEN			0xa0
++#define MT6875_MCUPM_DVFSP_PHYS			0x0011bc00
++#define MT6875_MCUPM_DVFSP_LEN			0x1400
++#define MT6875_MCUPM_CODE_PHYS			0x0c540000
++#define MT6875_MCUPM_CODE_MAP_LEN		0x11400
++#define MT6875_MCUPM_CODE_OFFSET		0x20
++#define MT6875_MCUPM_CODE_LEN			(MT6875_MCUPM_CODE_MAP_LEN - \
++						 MT6875_MCUPM_CODE_OFFSET)
++
+ #define MT6875_MCUPM_RMEM_COMPATIBLE		"mediatek,MCUPM-reserved"
+ 
+ struct mt6875_mcupm {
+@@ -70,6 +80,9 @@
+ 	u32 late_ack;
+ 	u64 elapsed_us;
+ 	struct dentry *debugfs_dir;
++	void __iomem *mbox1_base;
++	void __iomem *dvfsp_base;
++	void __iomem *code_base;
+ };
+ 
+ static int mt6875_mcupm_find_rmem(phys_addr_t *base, phys_addr_t *size)
+@@ -279,11 +292,52 @@
+ 	.write = mt6875_mcupm_alive_write,
+ };
+ 
++/*
++ * Stage34C-0 G0: strictly read-only snapshot for a same-boot comparison with
++ * the userspace /dev/mem probe.  This path performs only readl() reads from
++ * read-only ioremaps; it never writes mailbox/CSRAM/clock/PMIC state and does
++ * not send any IPI.  The raw windows come from the vendor MCUPM DT and the
++ * vendor dvfsp@0011bc00 node; readl() here uses the kernel's ioremap path.
++ */
++static void mt6875_mcupm_ro_dump(struct seq_file *s, const char *name,
++				 void __iomem *base, size_t len)
++{
++	u32 i;
++
++	seq_printf(s, "SECTION %s %u\n", name, (u32)len);
++	for (i = 0; i < (u32)len; i += 4) {
++		seq_printf(s, "%08x", readl(base + i));
++		if (((i / 4) % 8) == 7)
++			seq_putc(s, '\n');
++		else
++			seq_putc(s, ' ');
++	}
++	if ((i / 4) % 8)
++		seq_putc(s, '\n');
++}
++
++static int mt6875_mcupm_ro_show(struct seq_file *s, void *unused)
++{
++	struct mt6875_mcupm *m = s->private;
++
++	seq_puts(s, "# stage34c0-ro-snapshot-v1\n");
++	seq_printf(s, "STATUS recv=0x%08x send=0x%08x\n",
++		   readl(m->recv_status), readl(m->send_status));
++	mt6875_mcupm_ro_dump(s, "mbox0", m->mbox_base, MT6875_MCUPM_MBOX_LEN);
++	mt6875_mcupm_ro_dump(s, "mbox1", m->mbox1_base, MT6875_MCUPM_MBOX_LEN);
++	mt6875_mcupm_ro_dump(s, "csram", m->dvfsp_base, MT6875_MCUPM_DVFSP_LEN);
++	mt6875_mcupm_ro_dump(s, "code",
++			     m->code_base + MT6875_MCUPM_CODE_OFFSET,
++			     MT6875_MCUPM_CODE_LEN);
++	return 0;
++}
++DEFINE_SHOW_ATTRIBUTE(mt6875_mcupm_ro);
++
+ static int mt6875_mcupm_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+ 	struct mt6875_mcupm *m;
+-	struct dentry *alive;
++	struct dentry *alive, *ro;
+ 	int ret;
+ 
+ 	m = devm_kzalloc(dev, sizeof(*m), GFP_KERNEL);
+@@ -318,6 +372,24 @@
+ 	m->recv_status = devm_platform_ioremap_resource_byname(pdev, "mbox0_recv");
+ 	if (IS_ERR(m->recv_status))
+ 		return PTR_ERR(m->recv_status);
++	m->mbox1_base = devm_platform_ioremap_resource_byname(pdev, "mbox1_base");
++	if (IS_ERR(m->mbox1_base))
++		return PTR_ERR(m->mbox1_base);
++	/* dvfsp@0011bc00 is not in the compiled mt6875 DTB yet; vendor DTS
++	 * (mt6873-atom-usb.dts:1485) gives the same physical window/size.
++	 */
++	m->dvfsp_base = devm_ioremap(dev, MT6875_MCUPM_DVFSP_PHYS,
++				     MT6875_MCUPM_DVFSP_LEN);
++	if (!m->dvfsp_base) {
++		dev_err(dev, "ro_snapshot: ioremap DVFSP CSRAM failed\n");
++		return -ENOMEM;
++	}
++	m->code_base = devm_ioremap(dev, MT6875_MCUPM_CODE_PHYS,
++				    MT6875_MCUPM_CODE_MAP_LEN);
++	if (!m->code_base) {
++		dev_err(dev, "ro_snapshot: ioremap MCUPM code window failed\n");
++		return -ENOMEM;
++	}
+ 
+ 	platform_set_drvdata(pdev, m);
+ 
+@@ -335,9 +407,20 @@
+ 		debugfs_remove_recursive(m->debugfs_dir);
+ 		return -ENOMEM;
+ 	}
++	ro = debugfs_create_file("ro_snapshot", 0444, m->debugfs_dir, m,
++				 &mt6875_mcupm_ro_fops);
++	if (IS_ERR(ro)) {
++		ret = PTR_ERR(ro);
++		debugfs_remove_recursive(m->debugfs_dir);
++		return ret;
++	}
++	if (!ro) {
++		debugfs_remove_recursive(m->debugfs_dir);
++		return -ENOMEM;
++	}
+ 
+ 	dev_info(dev,
+-		 "MCUPM mailbox ready (poll mode): rmem found=%d base=0x%llx size=0x%llx, debugfs mcupm/alive\n",
++		 "MCUPM mailbox ready (poll mode): rmem found=%d base=0x%llx size=0x%llx, debugfs mcupm/alive and mcupm/ro_snapshot\n",
+ 		 m->rmem_found,
+ 		 (unsigned long long)m->rmem_base,
+ 		 (unsigned long long)m->rmem_size);
+@@ -369,5 +452,5 @@
+ };
+ module_platform_driver(mt6875_mcupm_driver);
+ 
+-MODULE_DESCRIPTION("MediaTek MT6875 MCUPM minimal polling mailbox transport");
++MODULE_DESCRIPTION("MediaTek MT6875 MCUPM minimal polling mailbox transport + Stage34C-0 read-only snapshot");
+ MODULE_LICENSE("GPL");
