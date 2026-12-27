@@ -119,6 +119,19 @@
 			     <GIC_PPI 10 IRQ_TYPE_LEVEL_HIGH>;
 		clock-frequency = <0xc65d40>; /* 13 MHz, vendor value */
 	};
+
+	/*
+	 * Stage34C read-only diagnostic: expose the standard ARM PMUv3 blocks
+	 * already present in the CPU clusters.  The vendor MT6873 DT uses PPI 7
+	 * for the shared PMU interrupt; the CPU compatible strings identify the
+	 * A55 and A76 PMU event mappings.  This adds no clock/regulator writes
+	 * and does not register cpufreq.
+	 */
+	pmu: pmu {
+		compatible = "arm,armv8-pmuv3";
+		interrupt-parent = <&gic>;
+		interrupts = <GIC_PPI 7 IRQ_TYPE_LEVEL_HIGH>;
+	};
 	/*
 	 * Low-speed / always-on bus.  Register windows taken from vendor-base.dts.
 	 * Clock and reset providers are attached block by block as the mt6875
