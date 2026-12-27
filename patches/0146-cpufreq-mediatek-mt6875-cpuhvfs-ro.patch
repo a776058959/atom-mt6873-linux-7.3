@@ -31,7 +31,7 @@ index 6c7a39b7f..1b62af1f3 100644
  obj-$(CONFIG_SPARC_US3_CPUFREQ)		+= sparc-us3-cpufreq.o
 diff --git a/drivers/cpufreq/mt6875-cpuhvfs-ro.c b/drivers/cpufreq/mt6875-cpuhvfs-ro.c
 new file mode 100644
-index 000000000..f2f2999bd
+index 000000000..9bb62048a
 --- /dev/null
 +++ b/drivers/cpufreq/mt6875-cpuhvfs-ro.c
 @@ -0,0 +1,195 @@
@@ -153,6 +153,8 @@ index 000000000..f2f2999bd
 +				 unsigned int index)
 +{
 +	/* Read-only observer: never change PLL/divider/voltage. */
++	(void)policy;
++	(void)index;
 +	return -EOPNOTSUPP;
 +}
 +
@@ -176,13 +178,11 @@ index 000000000..f2f2999bd
 +}
 +
 +static struct cpufreq_driver mt6875_cpufreq_driver = {
-+	.name		= "mt6875-cpuhvfs-ro",
-+	.owner		= THIS_MODULE,
++	.name		= "mt6875-cpuhvfs",
 +	.init		= mt6875_cpufreq_init,
-+	.verify		= cpufreq_generic_verify,
++	.verify		= cpufreq_generic_frequency_table_verify,
 +	.get		= mt6875_cpufreq_get,
 +	.target_index	= mt6875_cpufreq_target,
-+	.attr		= cpufreq_generic_attr,
 +};
 +
 +static void __init fill_table(struct cpufreq_frequency_table *t,
@@ -191,7 +191,7 @@ index 000000000..f2f2999bd
 +	unsigned int i;
 +
 +	for (i = 0; i < n; i++) {
-+		t[i].index = i;
++		t[i].driver_data = i;
 +		t[i].frequency = khz[i];
 +	}
 +	t[n].frequency = CPUFREQ_TABLE_END;
