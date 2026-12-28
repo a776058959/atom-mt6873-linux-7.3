@@ -2,6 +2,7 @@
 /dts-v1/;
 #include "mt6875.dtsi"
 #include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/phy/phy.h>
 #include <dt-bindings/input/input.h>
 #include <dt-bindings/iio/adc/mediatek,mt6359-auxadc.h>
 
@@ -378,7 +379,24 @@
 	};
 };
 
+&usbphy0 {
+	status = "okay";
+};
+
+&u2port0 {
+	status = "okay";
+};
+
+&u3port0 {
+	status = "okay";
+};
+
 &mtu3 {
+	status = "okay";
+	phys = <&u2port0 PHY_TYPE_USB2>, <&u3port0 PHY_TYPE_USB3>;
+	vusb33-supply = <&mt6359_vusb>;
+	dr_mode = "peripheral";
+	maximum-speed = "high-speed";
 	pinctrl-names = "default";
 	pinctrl-0 = <&atom_mtu3_usb_pins>;
 };
