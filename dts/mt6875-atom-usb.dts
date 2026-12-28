@@ -37,13 +37,14 @@
 	};
 
 	/*
-	 * Phase 1A conservative CPU DVFS subset.  Values come from the atom
-	 * vendor dvfsp L-table (A55) / B-table (A76): voltage = code * 6250 uV,
-	 * clamped to the MT6315 300000 uV minimum.  Only low points are
-	 * exposed for the first cpufreq boot (A55 <= 1.075 GHz, A76 <= 998 MHz);
+	 * Phase 1B conservative CPU DVFS subset: real MT6875 values read from
+	 * the running Android /proc/cpufreq/MT_CPU_DVFS_LL|L/cpufreq_oppidx
+	 * tables (freq kHz, voltage code * 10 uV).  The older dvfsp L/B tables
+	 * copied from mt6873-atom-usb.dts are not valid for this MT6875:
+	 * they under-volt A55 1075 MHz to 306 mV (real OPP needs 656.25 mV).
+	 * Subset keeps A55 <= 1075 MHz and A76 <= 925 MHz for first validation;
 	 * extend to the full 16-point tables after on-device validation.
-	 * Vendor cpufreq rail mapping: LL (A55) -> Vproc2 (6_vbuck3),
-	 * L (A76) -> Vproc1 (6_vbuck1).
+	 * Rail mapping: LL (A55) -> Vproc2 (6_vbuck3), L (A76) -> Vproc1 (6_vbuck1).
 	 */
 	cluster0_opp: opp-table-cluster0 {
 		compatible = "operating-points-v2";
@@ -51,27 +52,32 @@
 
 		opp-1075000000 {
 			opp-hz = /bits/ 64 <1075000000>;
-			opp-microvolt = <306250>;
+			opp-microvolt = <656250>;
 		};
 
-		opp-999000000 {
-			opp-hz = /bits/ 64 <999000000>;
-			opp-microvolt = <300000>;
+		opp-968000000 {
+			opp-hz = /bits/ 64 <968000000>;
+			opp-microvolt = <637500>;
 		};
 
-		opp-925000000 {
-			opp-hz = /bits/ 64 <925000000>;
-			opp-microvolt = <300000>;
+		opp-862000000 {
+			opp-hz = /bits/ 64 <862000000>;
+			opp-microvolt = <618750>;
 		};
 
-		opp-850000000 {
-			opp-hz = /bits/ 64 <850000000>;
-			opp-microvolt = <300000>;
+		opp-756000000 {
+			opp-hz = /bits/ 64 <756000000>;
+			opp-microvolt = <600000>;
 		};
 
-		opp-774000000 {
-			opp-hz = /bits/ 64 <774000000>;
-			opp-microvolt = <300000>;
+		opp-650000000 {
+			opp-hz = /bits/ 64 <650000000>;
+			opp-microvolt = <600000>;
+		};
+
+		opp-500000000 {
+			opp-hz = /bits/ 64 <500000000>;
+			opp-microvolt = <600000>;
 		};
 	};
 
@@ -79,19 +85,19 @@
 		compatible = "operating-points-v2";
 		opp-shared;
 
-		opp-998000000 {
-			opp-hz = /bits/ 64 <998000000>;
-			opp-microvolt = <300000>;
+		opp-925000000 {
+			opp-hz = /bits/ 64 <925000000>;
+			opp-microvolt = <600000>;
 		};
 
-		opp-909000000 {
-			opp-hz = /bits/ 64 <909000000>;
-			opp-microvolt = <300000>;
+		opp-841000000 {
+			opp-hz = /bits/ 64 <841000000>;
+			opp-microvolt = <600000>;
 		};
 
-		opp-850000000 {
-			opp-hz = /bits/ 64 <850000000>;
-			opp-microvolt = <300000>;
+		opp-774000000 {
+			opp-hz = /bits/ 64 <774000000>;
+			opp-microvolt = <600000>;
 		};
 	};
 
