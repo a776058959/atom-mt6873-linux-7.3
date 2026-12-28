@@ -31,10 +31,10 @@ index 6c7a39b7f..1b62af1f3 100644
  obj-$(CONFIG_SPARC_US3_CPUFREQ)		+= sparc-us3-cpufreq.o
 diff --git a/drivers/cpufreq/mt6875-cpuhvfs-ro.c b/drivers/cpufreq/mt6875-cpuhvfs-ro.c
 new file mode 100644
-index 000000000..9bb62048a
+index 000000000..b5d7e85f4
 --- /dev/null
 +++ b/drivers/cpufreq/mt6875-cpuhvfs-ro.c
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,197 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * MT6875 (mt6873) read-only CPU DVFS observer.
@@ -42,8 +42,9 @@ index 000000000..9bb62048a
 + * The extracted official cpu_level=1 table is exposed to cpufreq so userspace
 + * can see the nominal OPP list, while ->get reports the live ARMPLL/CKDIV
 + * frequency decoded from hardware registers.  This driver is strictly a
-+ * measurement aid: it contains no writel/iowrite calls and ->target_index
-+ * rejects every frequency change request.
++ * measurement aid: it contains no writel/iowrite calls.  It is a setpolicy
++ * driver fixed to CPUFREQ_POLICY_POWERSAVE so cpufreq never starts schedutil
++ * or attempts a frequency transition.
 + */
 +#include <linux/bitfield.h>
 +#include <linux/cpufreq.h>
@@ -149,13 +150,13 @@ index 000000000..9bb62048a
 +	return read_cluster_khz(cpu >= 4);
 +}
 +
-+static int mt6875_cpufreq_target(struct cpufreq_policy *policy,
-+				 unsigned int index)
++static int mt6875_cpufreq_setpolicy(struct cpufreq_policy *policy)
 +{
-+	/* Read-only observer: never change PLL/divider/voltage. */
-+	(void)policy;
-+	(void)index;
-+	return -EOPNOTSUPP;
++	/* Read-only observer: accept a policy name without touching hardware. */
++	if (policy->policy != CPUFREQ_POLICY_POWERSAVE &&
++	    policy->policy != CPUFREQ_POLICY_PERFORMANCE)
++		return -EINVAL;
++	return 0;
 +}
 +
 +static int mt6875_cpufreq_init(struct cpufreq_policy *policy)
@@ -168,6 +169,7 @@ index 000000000..9bb62048a
 +					 a55_khz[ARRAY_SIZE(a55_khz) - 1];
 +	policy->cpuinfo.max_freq = big ? a76_khz[0] : a55_khz[0];
 +	policy->cpuinfo.transition_latency = 1000;
++	policy->policy = CPUFREQ_POLICY_POWERSAVE;
 +	cur = read_cluster_khz(big);
 +	policy->cur = cur;
 +	pr_info("mt6875-cpuhvfs-ro: %s readback=%u kHz con1=0x%08x ckdiv=0x%08x\n",
@@ -182,7 +184,7 @@ index 000000000..9bb62048a
 +	.init		= mt6875_cpufreq_init,
 +	.verify		= cpufreq_generic_frequency_table_verify,
 +	.get		= mt6875_cpufreq_get,
-+	.target_index	= mt6875_cpufreq_target,
++	.setpolicy	= mt6875_cpufreq_setpolicy,
 +};
 +
 +static void __init fill_table(struct cpufreq_frequency_table *t,
