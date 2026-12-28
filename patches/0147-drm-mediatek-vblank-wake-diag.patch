@@ -203,7 +203,7 @@
 +			priv->vdiag_irq_total, diag_sta, diag_en,
 +			readl(priv->regs + DISP_REG_RDMA_GLOBAL_CON),
 +			readl(priv->regs + DISP_REG_RDMA_FIFO_CON),
-+			readl(priv->regs + DISP_REG_RDMA_MEM_START_ADDR),
++			readl(priv->regs + DISP_RDMA_MEM_START_ADDR),
 +			readl(priv->regs + DISP_REG_RDMA_SIZE_CON_0),
 +			!!priv->vblank_cb);
 +	}
