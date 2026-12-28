@@ -1,0 +1,284 @@
+--- a/drivers/gpu/drm/mediatek/mtk_crtc.c
++++ b/drivers/gpu/drm/mediatek/mtk_crtc.c
+@@ -70,6 +70,12 @@
+ 	bool				config_updating;
+ 	unsigned int			diag_updates;
+ 	unsigned int			diag_irqs;
++	unsigned int			vdiag_enables;
++	unsigned int			vdiag_disables;
++	unsigned int			vdiag_cfg_seq;
++	unsigned int			vdiag_cfg_budget;
++	unsigned int			vdiag_irq_seq;
++	unsigned int			vdiag_irq_budget;
+ 	/* lock for config_updating to cmd buffer */
+ 	spinlock_t			config_lock;
+ 
+@@ -600,6 +606,16 @@
+ 		mtk_crtc->pending_planes = true;
+ 	if (pending_async_planes)
+ 		mtk_crtc->pending_async_planes = true;
++	if (mtk_crtc->vdiag_cfg_budget) {
++		mtk_crtc->vdiag_cfg_budget--;
++		pr_info("ATOM-VDIAG-CRTC update#%u needs_vblank=%d enabled=%d ev=%d pending_planes=%d pending_async=%d dirty_mask=0x%x async_mask=0x%x layers=%u shadow=%d cmdq=%d\n",
++			++mtk_crtc->vdiag_cfg_seq, needs_vblank,
++			mtk_crtc->enabled, !!mtk_crtc->event,
++			mtk_crtc->pending_planes, mtk_crtc->pending_async_planes,
++			pending_planes, pending_async_planes, mtk_crtc->layer_nr,
++			priv->data->shadow_register,
++			IS_REACHABLE(CONFIG_MTK_CMDQ) && !!mtk_crtc->cmdq_client.chan);
++	}
+ 
+ 	if (priv->data->shadow_register) {
+ 		mtk_mutex_acquire(mtk_crtc->mutex);
+@@ -668,6 +684,12 @@
+ 		mtk_crtc->diag_irqs++;
+ 		pr_info("ATOM-DIAG-CRTC ddp_irq#%u event=%d pending=%d shadow=%d\n", mtk_crtc->diag_irqs, !!mtk_crtc->event, mtk_crtc->pending_needs_vblank, priv->data->shadow_register);
+ 	}
++	if (mtk_crtc->vdiag_irq_budget) {
++		mtk_crtc->vdiag_irq_budget--;
++		pr_info("ATOM-VDIAG-CRTC ddp_irq#%u event=%d pending_needs_vblank=%d enabled=%d\n",
++			++mtk_crtc->vdiag_irq_seq, !!mtk_crtc->event,
++			mtk_crtc->pending_needs_vblank, mtk_crtc->enabled);
++	}
+ 
+ #if IS_REACHABLE(CONFIG_MTK_CMDQ)
+ 	struct drm_device *dev = mtk_crtc->base.dev;
+@@ -699,6 +721,10 @@
+ 
+ 	mtk_ddp_comp_enable_vblank(comp);
+ 	pr_info("ATOM-DIAG-CRTC enable_vblank comp_index=%u\n", mtk_crtc->ddp_comp_nr > 1 ? 1 : 0);
++	mtk_crtc->vdiag_irq_budget = 8;
++	pr_info("ATOM-VDIAG-CRTC enable_vblank#%u comp_index=%u\n",
++		++mtk_crtc->vdiag_enables,
++		mtk_crtc->ddp_comp_nr > 1 ? 1 : 0);
+ 
+ 	return 0;
+ }
+@@ -708,6 +734,7 @@
+ 	struct mtk_crtc *mtk_crtc = to_mtk_crtc(crtc);
+ 	struct mtk_ddp_comp *comp = mtk_crtc_vblank_comp(mtk_crtc);
+ 
++	pr_info("ATOM-VDIAG-CRTC disable_vblank enabled=%d\n", mtk_crtc->enabled);
+ 	mtk_ddp_comp_disable_vblank(comp);
+ }
+ 
+@@ -814,6 +841,13 @@
+ 
+ 	drm_dbg_driver(dev, "%s %d\n", __func__, crtc->base.id);
+ 
++	mtk_crtc->vdiag_enables++;
++	mtk_crtc->vdiag_cfg_budget = 24;
++	mtk_crtc->vdiag_irq_budget = 8;
++	pr_info("ATOM-VDIAG-CRTC en#%u enter enabled=%d event=%d pend=%d\n",
++		mtk_crtc->vdiag_enables, mtk_crtc->enabled,
++		!!mtk_crtc->event, mtk_crtc->pending_planes);
++
+ 	ret = mtk_ddp_comp_power_on(comp);
+ 	if (ret < 0) {
+ 		DRM_DEV_ERROR(comp->dev, "Failed to enable power domain: %d\n", ret);
+@@ -828,8 +862,11 @@
+ 		return;
+ 	}
+ 
++	pr_info("ATOM-VDIAG-CRTC en#%u hw_init_ok\n", mtk_crtc->vdiag_enables);
+ 	drm_crtc_vblank_on(crtc);
+ 	mtk_crtc->enabled = true;
++	pr_info("ATOM-VDIAG-CRTC en#%u done enabled=%d\n",
++		mtk_crtc->vdiag_enables, mtk_crtc->enabled);
+ }
+ 
+ static void mtk_crtc_atomic_disable(struct drm_crtc *crtc,
+@@ -844,6 +881,11 @@
+ 	if (!mtk_crtc->enabled)
+ 		return;
+ 
++	mtk_crtc->vdiag_disables++;
++	mtk_crtc->vdiag_cfg_budget = 24;
++	pr_info("ATOM-VDIAG-CRTC dis#%u enter enabled=%d event=%d\n",
++		mtk_crtc->vdiag_disables, mtk_crtc->enabled, !!mtk_crtc->event);
++
+ 	/* Set all pending plane state to disabled */
+ 	for (i = 0; i < mtk_crtc->layer_nr; i++) {
+ 		struct drm_plane *plane = &mtk_crtc->planes[i];
+@@ -865,12 +907,16 @@
+ #endif
+ 	/* Wait for planes to be disabled */
+ 	drm_crtc_wait_one_vblank(crtc);
++	pr_info("ATOM-VDIAG-CRTC dis#%u wait_vblank_done\n", mtk_crtc->vdiag_disables);
+ 
+ 	drm_crtc_vblank_off(crtc);
+ 	mtk_crtc_ddp_hw_fini(mtk_crtc);
++	pr_info("ATOM-VDIAG-CRTC dis#%u hw_fini_done\n", mtk_crtc->vdiag_disables);
+ 	mtk_ddp_comp_power_off(comp);
+ 
+ 	mtk_crtc->enabled = false;
++	pr_info("ATOM-VDIAG-CRTC dis#%u done enabled=%d\n",
++		mtk_crtc->vdiag_disables, mtk_crtc->enabled);
+ }
+ 
+ static void mtk_crtc_atomic_begin(struct drm_crtc *crtc,
+--- a/drivers/gpu/drm/mediatek/mtk_disp_ovl.c
++++ b/drivers/gpu/drm/mediatek/mtk_disp_ovl.c
+@@ -185,6 +185,10 @@
+ 	unsigned int			diag_irq;
+ 	unsigned int			diag_vblank;
+ 	unsigned int			diag_start;
++	unsigned int			vdiag_starts;
++	unsigned int			vdiag_stops;
++	unsigned int			vdiag_layers;
++	unsigned int			vdiag_layer_budget;
+ };
+ 
+ static irqreturn_t mtk_disp_ovl_irq_handler(int irq, void *dev_id)
+@@ -349,6 +353,15 @@
+ 		ovl->diag_start++;
+ 		pr_info("ATOM-DIAG-OVL start#%u en=0x%08x src=0x%08x dp=0x%08x inten=0x%08x intsta=0x%08x\n", ovl->diag_start, readl(ovl->regs + DISP_REG_OVL_EN), readl(ovl->regs + DISP_REG_OVL_SRC_CON), readl(ovl->regs + DISP_REG_OVL_DATAPATH_CON), readl(ovl->regs + DISP_REG_OVL_INTEN), readl(ovl->regs + DISP_REG_OVL_INTSTA));
+ 	}
++	ovl->vdiag_starts++;
++	ovl->vdiag_layer_budget = 16;
++	pr_info("ATOM-VDIAG-OVL start#%u en=0x%08x src=0x%08x dp=0x%08x inten=0x%08x intsta=0x%08x\n",
++		ovl->vdiag_starts,
++		readl(ovl->regs + DISP_REG_OVL_EN),
++		readl(ovl->regs + DISP_REG_OVL_SRC_CON),
++		readl(ovl->regs + DISP_REG_OVL_DATAPATH_CON),
++		readl(ovl->regs + DISP_REG_OVL_INTEN),
++		readl(ovl->regs + DISP_REG_OVL_INTSTA));
+ }
+ 
+ void mtk_ovl_stop(struct device *dev)
+@@ -363,6 +376,13 @@
+ 		reg = reg & ~OVL_LAYER_SMI_ID_EN;
+ 		writel_relaxed(reg, ovl->regs + DISP_REG_OVL_DATAPATH_CON);
+ 	}
++	ovl->vdiag_stops++;
++	pr_info("ATOM-VDIAG-OVL stop#%u en=0x%08x src=0x%08x dp=0x%08x intsta=0x%08x\n",
++		ovl->vdiag_stops,
++		readl(ovl->regs + DISP_REG_OVL_EN),
++		readl(ovl->regs + DISP_REG_OVL_SRC_CON),
++		readl(ovl->regs + DISP_REG_OVL_DATAPATH_CON),
++		readl(ovl->regs + DISP_REG_OVL_INTSTA));
+ }
+ 
+ static void mtk_ovl_set_afbc(struct mtk_disp_ovl *ovl, struct cmdq_pkt *cmdq_pkt,
+@@ -588,6 +608,15 @@
+ 	unsigned int ignore_pixel_alpha = 0;
+ 	unsigned int con;
+ 
++	if (ovl->vdiag_layer_budget) {
++		ovl->vdiag_layer_budget--;
++		pr_info("ATOM-VDIAG-OVL layer#%u idx=%u en=%d cfg=%d dirty=%d addr=0x%08x pitch=%u size=%ux%u fmt=0x%x rot=0x%x cmdq=%d\n",
++			++ovl->vdiag_layers, idx, pending->enable,
++			pending->config, pending->dirty, addr, pending->pitch,
++			pending->width, pending->height, fmt, rotation,
++			!!cmdq_pkt);
++	}
++
+ 	if (!pending->enable) {
+ 		mtk_ovl_layer_off(dev, idx, cmdq_pkt);
+ 		return;
+--- a/drivers/gpu/drm/mediatek/mtk_disp_rdma.c
++++ b/drivers/gpu/drm/mediatek/mtk_disp_rdma.c
+@@ -90,6 +90,13 @@
+ 	unsigned int			diag_irq;
+ 	unsigned int			diag_enable;
+ 	unsigned int			diag_start;
++	unsigned int			vdiag_starts;
++	unsigned int			vdiag_stops;
++	unsigned int			vdiag_enables;
++	unsigned int			vdiag_irq_total;
++	unsigned int			vdiag_irq_budget;
++	unsigned int			vdiag_layers;
++	unsigned int			vdiag_layer_budget;
+ };
+ 
+ static irqreturn_t mtk_disp_rdma_irq_handler(int irq, void *dev_id)
+@@ -102,6 +109,17 @@
+ 		priv->diag_irq++;
+ 		pr_info("ATOM-DIAG-RDMA irq#%u status=0x%08x inten=0x%08x global=0x%08x fifo=0x%08x cb=%d\n", priv->diag_irq, diag_sta, diag_en, readl(priv->regs + DISP_REG_RDMA_GLOBAL_CON), readl(priv->regs + DISP_REG_RDMA_FIFO_CON), !!priv->vblank_cb);
+ 	}
++	priv->vdiag_irq_total++;
++	if (priv->vdiag_irq_budget) {
++		priv->vdiag_irq_budget--;
++		pr_info("ATOM-VDIAG-RDMA irq#%u status=0x%08x inten=0x%08x global=0x%08x fifo=0x%08x membase=0x%08x size0=0x%08x cb=%d\n",
++			priv->vdiag_irq_total, diag_sta, diag_en,
++			readl(priv->regs + DISP_REG_RDMA_GLOBAL_CON),
++			readl(priv->regs + DISP_REG_RDMA_FIFO_CON),
++			readl(priv->regs + DISP_REG_RDMA_MEM_START_ADDR),
++			readl(priv->regs + DISP_REG_RDMA_SIZE_CON_0),
++			!!priv->vblank_cb);
++	}
+ 
+ 	/* Clear frame completion interrupt */
+ 	writel(0x0, priv->regs + DISP_REG_RDMA_INT_STATUS);
+@@ -152,10 +170,24 @@
+ 		rdma->diag_enable++;
+ 		pr_info("ATOM-DIAG-RDMA enable_vblank#%u inten=0x%08x status=0x%08x global=0x%08x fifo=0x%08x size=%ux%u start=0x%08x\n", rdma->diag_enable, readl(rdma->regs + DISP_REG_RDMA_INT_ENABLE), readl(rdma->regs + DISP_REG_RDMA_INT_STATUS), readl(rdma->regs + DISP_REG_RDMA_GLOBAL_CON), readl(rdma->regs + DISP_REG_RDMA_FIFO_CON), readl(rdma->regs + DISP_REG_RDMA_SIZE_CON_0) & 0xfff, readl(rdma->regs + DISP_REG_RDMA_SIZE_CON_1) & 0xfffff, readl(rdma->regs + DISP_RDMA_MEM_START_ADDR));
+ 	}
++	rdma->vdiag_enables++;
++	rdma->vdiag_irq_budget = 8;
++	rdma->vdiag_layer_budget = 8;
++	pr_info("ATOM-VDIAG-RDMA enable_vblank#%u inten=0x%08x status=0x%08x global=0x%08x membase=0x%08x\n",
++		rdma->vdiag_enables,
++		readl(rdma->regs + DISP_REG_RDMA_INT_ENABLE),
++		readl(rdma->regs + DISP_REG_RDMA_INT_STATUS),
++		readl(rdma->regs + DISP_REG_RDMA_GLOBAL_CON),
++		readl(rdma->regs + DISP_RDMA_MEM_START_ADDR));
+ }
+ 
+ void mtk_rdma_disable_vblank(struct device *dev)
+ {
++	struct mtk_disp_rdma *rdma = dev_get_drvdata(dev);
++
++	pr_info("ATOM-VDIAG-RDMA disable_vblank status=0x%08x inten=0x%08x\n",
++		readl(rdma->regs + DISP_REG_RDMA_INT_STATUS),
++		readl(rdma->regs + DISP_REG_RDMA_INT_ENABLE));
+ 	rdma_update_bits(dev, DISP_REG_RDMA_INT_ENABLE, RDMA_FRAME_END_INT, 0);
+ }
+ 
+@@ -197,11 +229,28 @@
+ 		rdma->diag_start++;
+ 		pr_info("ATOM-DIAG-RDMA start#%u global=0x%08x fifo=0x%08x inten=0x%08x status=0x%08x\n", rdma->diag_start, readl(rdma->regs + DISP_REG_RDMA_GLOBAL_CON), readl(rdma->regs + DISP_REG_RDMA_FIFO_CON), readl(rdma->regs + DISP_REG_RDMA_INT_ENABLE), readl(rdma->regs + DISP_REG_RDMA_INT_STATUS));
+ 	}
++	rdma->vdiag_starts++;
++	rdma->vdiag_irq_budget = 4;
++	rdma->vdiag_layer_budget = 8;
++	pr_info("ATOM-VDIAG-RDMA start#%u global=0x%08x fifo=0x%08x inten=0x%08x status=0x%08x\n",
++		rdma->vdiag_starts,
++		readl(rdma->regs + DISP_REG_RDMA_GLOBAL_CON),
++		readl(rdma->regs + DISP_REG_RDMA_FIFO_CON),
++		readl(rdma->regs + DISP_REG_RDMA_INT_ENABLE),
++		readl(rdma->regs + DISP_REG_RDMA_INT_STATUS));
+ }
+ 
+ void mtk_rdma_stop(struct device *dev)
+ {
++	struct mtk_disp_rdma *rdma = dev_get_drvdata(dev);
++
+ 	rdma_update_bits(dev, DISP_REG_RDMA_GLOBAL_CON, RDMA_ENGINE_EN, 0);
++	rdma->vdiag_stops++;
++	pr_info("ATOM-VDIAG-RDMA stop#%u global=0x%08x inten=0x%08x status=0x%08x\n",
++		rdma->vdiag_stops,
++		readl(rdma->regs + DISP_REG_RDMA_GLOBAL_CON),
++		readl(rdma->regs + DISP_REG_RDMA_INT_ENABLE),
++		readl(rdma->regs + DISP_REG_RDMA_INT_STATUS));
+ }
+ 
+ void mtk_rdma_config(struct device *dev, unsigned int width,
+@@ -315,6 +364,17 @@
+ 		      DISP_RDMA_MEM_GMC_SETTING_0);
+ 	mtk_ddp_write_mask(cmdq_pkt, RDMA_MODE_MEMORY, &rdma->cmdq_reg, rdma->regs,
+ 			   DISP_REG_RDMA_GLOBAL_CON, RDMA_MODE_MEMORY);
++	if (rdma->vdiag_layer_budget) {
++		rdma->vdiag_layer_budget--;
++		pr_info("ATOM-VDIAG-RDMA layer#%u idx=%u en=%d cfg=%d dirty=%d addr=0x%08x pitch=%u fmt=0x%x after: global=0x%08x memcon=0x%08x memstart=0x%08x mempitch=0x%08x cmdq=%d\n",
++			++rdma->vdiag_layers, idx, pending->enable,
++			pending->config, pending->dirty, addr, pitch, fmt,
++			readl(rdma->regs + DISP_REG_RDMA_GLOBAL_CON),
++			readl(rdma->regs + DISP_RDMA_MEM_CON),
++			readl(rdma->regs + DISP_RDMA_MEM_START_ADDR),
++			readl(rdma->regs + DISP_RDMA_MEM_SRC_PITCH),
++			!!cmdq_pkt);
++	}
+ 
+ }
+ 
