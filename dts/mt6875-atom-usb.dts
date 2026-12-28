@@ -36,6 +36,76 @@
 		reg = <0 0x40000000 0 0x80000000>;
 	};
 
+	/*
+	 * Phase 1A conservative CPU DVFS subset.  Values come from the atom
+	 * vendor dvfsp L-table (A55) / B-table (A76): voltage = code * 6250 uV,
+	 * clamped to the MT6315 300000 uV minimum.  Only low points are
+	 * exposed for the first cpufreq boot (A55 <= 1.075 GHz, A76 <= 998 MHz);
+	 * extend to the full 16-point tables after on-device validation.
+	 * Vendor cpufreq rail mapping: LL (A55) -> Vproc2 (6_vbuck3),
+	 * L (A76) -> Vproc1 (6_vbuck1).
+	 */
+	cluster0_opp: opp-table-cluster0 {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		opp-1075000000 {
+			opp-hz = /bits/ 64 <1075000000>;
+			opp-microvolt = <306250>;
+		};
+
+		opp-999000000 {
+			opp-hz = /bits/ 64 <999000000>;
+			opp-microvolt = <300000>;
+		};
+
+		opp-925000000 {
+			opp-hz = /bits/ 64 <925000000>;
+			opp-microvolt = <300000>;
+		};
+
+		opp-850000000 {
+			opp-hz = /bits/ 64 <850000000>;
+			opp-microvolt = <300000>;
+		};
+
+		opp-774000000 {
+			opp-hz = /bits/ 64 <774000000>;
+			opp-microvolt = <300000>;
+		};
+	};
+
+	cluster1_opp: opp-table-cluster1 {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		opp-998000000 {
+			opp-hz = /bits/ 64 <998000000>;
+			opp-microvolt = <300000>;
+		};
+
+		opp-909000000 {
+			opp-hz = /bits/ 64 <909000000>;
+			opp-microvolt = <300000>;
+		};
+
+		opp-850000000 {
+			opp-hz = /bits/ 64 <850000000>;
+			opp-microvolt = <300000>;
+		};
+	};
+
+	mcusys: clock-controller@c53a000 {
+		compatible = "mediatek,mt6873-mcusys";
+		reg = <0 0x0c53a000 0 0x1000>;
+		#clock-cells = <1>;
+		clocks = <&clk26m>,
+			 <&apmixed CLK_APMIXED_MAINPLL>,
+			 <&apmixed CLK_APMIXED_UNIVPLL>;
+		clock-names = "clk26m", "mainpll", "univpll";
+		mediatek,apmixedsys = <&apmixed>;
+	};
+
 
 	/*
 	 * MT6875T GPU operating points (vendor segment 3 / segment table 1,
@@ -189,8 +259,8 @@
 
 /*
  * Real MT6315 VGPU rail. The mainline mt6873 PMIF driver and MT6315 regulator
- * driver are built-in; describe only VBUCK1 at USID 7, which supplies VGPU
- * and the MFG0 parent domain. Leave USID 6 CPU rails untouched.
+ * driver are built-in. USID 7 VBUCK1 supplies VGPU and the MFG0 parent
+ * domain; USID 6 VBUCK1/VBUCK3 supply Vproc1/Vproc2 for the CPU clusters.
  */
 &spmi {
 	compatible = "mediatek,mt6873-spmi";
@@ -201,6 +271,31 @@
 	assigned-clocks = <&topckgen CLK_TOP_MUX_SPMI_MST>;
 	assigned-clock-parents = <&clk26m>;
 	status = "okay";
+
+	mt6315_6: pmic@6 {
+		compatible = "mediatek,mt6315-regulator";
+		reg = <0x6 0x0>; /* SPMI_USID */
+
+		regulators {
+			mt6315_6_vbuck1: vbuck1 {
+				regulator-name = "Vproc1";
+				regulator-always-on;
+				regulator-boot-on;
+				regulator-min-microvolt = <300000>;
+				regulator-max-microvolt = <1193750>;
+				regulator-enable-ramp-delay = <256>;
+			};
+
+			mt6315_6_vbuck3: vbuck3 {
+				regulator-name = "Vproc2";
+				regulator-always-on;
+				regulator-boot-on;
+				regulator-min-microvolt = <300000>;
+				regulator-max-microvolt = <1193750>;
+				regulator-enable-ramp-delay = <256>;
+			};
+		};
+	};
 
 	mt6315_7: pmic@7 {
 		compatible = "mediatek,mt6315-regulator";
@@ -676,4 +771,60 @@
 	pinctrl-5 = <&atom_aud_dat_miso_on>;
 	pinctrl-6 = <&atom_aud_i2s3_off>;
 	pinctrl-7 = <&atom_aud_i2s3_on>;
+};
+
+&cpu0 {
+	clocks = <&mcusys 0>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster0_opp>;
+	proc-supply = <&mt6315_6_vbuck3>;
+};
+
+&cpu1 {
+	clocks = <&mcusys 0>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster0_opp>;
+	proc-supply = <&mt6315_6_vbuck3>;
+};
+
+&cpu2 {
+	clocks = <&mcusys 0>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster0_opp>;
+	proc-supply = <&mt6315_6_vbuck3>;
+};
+
+&cpu3 {
+	clocks = <&mcusys 0>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster0_opp>;
+	proc-supply = <&mt6315_6_vbuck3>;
+};
+
+&cpu4 {
+	clocks = <&mcusys 1>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster1_opp>;
+	proc-supply = <&mt6315_6_vbuck1>;
+};
+
+&cpu5 {
+	clocks = <&mcusys 1>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster1_opp>;
+	proc-supply = <&mt6315_6_vbuck1>;
+};
+
+&cpu6 {
+	clocks = <&mcusys 1>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster1_opp>;
+	proc-supply = <&mt6315_6_vbuck1>;
+};
+
+&cpu7 {
+	clocks = <&mcusys 1>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster1_opp>;
+	proc-supply = <&mt6315_6_vbuck1>;
 };
