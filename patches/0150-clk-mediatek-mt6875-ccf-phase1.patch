@@ -405,8 +405,8 @@ index 052ca7c..4e1e9bf 100644
 +	.min_volt_shift = 100000,
 +	.max_volt_shift = 250000,
 +	.proc_max_volt = 1193750,
-+	.sram_min_volt = 0,
-+	.sram_max_volt = 0,
++	.sram_min_volt = 750000,
++	.sram_max_volt = 1000000,
 +	.ccifreq_supported = false,
 +};
 +

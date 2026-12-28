@@ -37,18 +37,67 @@
 	};
 
 	/*
-	 * Phase 1B conservative CPU DVFS subset: real MT6875 values read from
+	 * Phase 1C full 16-point CPU DVFS tables: real MT6875 values read from
 	 * the running Android /proc/cpufreq/MT_CPU_DVFS_LL|L/cpufreq_oppidx
 	 * tables (freq kHz, voltage code * 10 uV).  The older dvfsp L/B tables
 	 * copied from mt6873-atom-usb.dts are not valid for this MT6875:
 	 * they under-volt A55 1075 MHz to 306 mV (real OPP needs 656.25 mV).
-	 * Subset keeps A55 <= 1075 MHz and A76 <= 925 MHz for first validation;
-	 * extend to the full 16-point tables after on-device validation.
-	 * Rail mapping: LL (A55) -> Vproc2 (6_vbuck3), L (A76) -> Vproc1 (6_vbuck1).
+	 * Rail mapping: LL (A55) -> Vproc2 (6_vbuck3)/VSRAM2 (vsram_proc2),
+	 * L (A76) -> Vproc1 (6_vbuck1)/VSRAM1 (vsram_proc1).
 	 */
 	cluster0_opp: opp-table-cluster0 {
 		compatible = "operating-points-v2";
 		opp-shared;
+
+		opp-2000000000 {
+			opp-hz = /bits/ 64 <2000000000>;
+			opp-microvolt = <850000>;
+		};
+
+		opp-1875000000 {
+			opp-hz = /bits/ 64 <1875000000>;
+			opp-microvolt = <825000>;
+		};
+
+		opp-1812000000 {
+			opp-hz = /bits/ 64 <1812000000>;
+			opp-microvolt = <812500>;
+		};
+
+		opp-1750000000 {
+			opp-hz = /bits/ 64 <1750000000>;
+			opp-microvolt = <800000>;
+		};
+
+		opp-1687000000 {
+			opp-hz = /bits/ 64 <1687000000>;
+			opp-microvolt = <787500>;
+		};
+
+		opp-1625000000 {
+			opp-hz = /bits/ 64 <1625000000>;
+			opp-microvolt = <775000>;
+		};
+
+		opp-1541000000 {
+			opp-hz = /bits/ 64 <1541000000>;
+			opp-microvolt = <762500>;
+		};
+
+		opp-1500000000 {
+			opp-hz = /bits/ 64 <1500000000>;
+			opp-microvolt = <750000>;
+		};
+
+		opp-1358000000 {
+			opp-hz = /bits/ 64 <1358000000>;
+			opp-microvolt = <718750>;
+		};
+
+		opp-1181000000 {
+			opp-hz = /bits/ 64 <1181000000>;
+			opp-microvolt = <681250>;
+		};
 
 		opp-1075000000 {
 			opp-hz = /bits/ 64 <1075000000>;
@@ -84,6 +133,71 @@
 	cluster1_opp: opp-table-cluster1 {
 		compatible = "operating-points-v2";
 		opp-shared;
+
+		opp-2600000000 {
+			opp-hz = /bits/ 64 <2600000000>;
+			opp-microvolt = <893750>;
+		};
+
+		opp-2433000000 {
+			opp-hz = /bits/ 64 <2433000000>;
+			opp-microvolt = <862500>;
+		};
+
+		opp-2266000000 {
+			opp-hz = /bits/ 64 <2266000000>;
+			opp-microvolt = <831250>;
+		};
+
+		opp-2133000000 {
+			opp-hz = /bits/ 64 <2133000000>;
+			opp-microvolt = <800000>;
+		};
+
+		opp-1933000000 {
+			opp-hz = /bits/ 64 <1933000000>;
+			opp-microvolt = <756250>;
+		};
+
+		opp-1800000000 {
+			opp-hz = /bits/ 64 <1800000000>;
+			opp-microvolt = <725000>;
+		};
+
+		opp-1633000000 {
+			opp-hz = /bits/ 64 <1633000000>;
+			opp-microvolt = <700000>;
+		};
+
+		opp-1548000000 {
+			opp-hz = /bits/ 64 <1548000000>;
+			opp-microvolt = <687500>;
+		};
+
+		opp-1383000000 {
+			opp-hz = /bits/ 64 <1383000000>;
+			opp-microvolt = <662500>;
+		};
+
+		opp-1300000000 {
+			opp-hz = /bits/ 64 <1300000000>;
+			opp-microvolt = <650000>;
+		};
+
+		opp-1175000000 {
+			opp-hz = /bits/ 64 <1175000000>;
+			opp-microvolt = <631250>;
+		};
+
+		opp-1133000000 {
+			opp-hz = /bits/ 64 <1133000000>;
+			opp-microvolt = <618750>;
+		};
+
+		opp-1050000000 {
+			opp-hz = /bits/ 64 <1050000000>;
+			opp-microvolt = <606250>;
+		};
 
 		opp-925000000 {
 			opp-hz = /bits/ 64 <925000000>;
@@ -544,6 +658,24 @@
 				regulator-enable-ramp-delay = <240>;
 			};
 
+			mt6359_vsram_proc2_ldo_reg: ldo_vsram_proc2 {
+				regulator-name = "vsram_proc2";
+				regulator-min-microvolt = <500000>;
+				regulator-max-microvolt = <1293750>;
+				regulator-enable-ramp-delay = <240>;
+				regulator-always-on;
+				regulator-boot-on;
+			};
+
+			mt6359_vsram_proc1_ldo_reg: ldo_vsram_proc1 {
+				regulator-name = "vsram_proc1";
+				regulator-min-microvolt = <500000>;
+				regulator-max-microvolt = <1293750>;
+				regulator-enable-ramp-delay = <240>;
+				regulator-always-on;
+				regulator-boot-on;
+			};
+
 			mt6359_vcn18_ldo_reg: ldo_vcn18 {
 				regulator-name = "vcn18";
 				regulator-min-microvolt = <1800000>;
@@ -784,6 +916,7 @@
 	clock-names = "cpu", "intermediate";
 	operating-points-v2 = <&cluster0_opp>;
 	proc-supply = <&mt6315_6_vbuck3>;
+	sram-supply = <&mt6359_vsram_proc2_ldo_reg>;
 };
 
 &cpu1 {
@@ -791,6 +924,7 @@
 	clock-names = "cpu", "intermediate";
 	operating-points-v2 = <&cluster0_opp>;
 	proc-supply = <&mt6315_6_vbuck3>;
+	sram-supply = <&mt6359_vsram_proc2_ldo_reg>;
 };
 
 &cpu2 {
@@ -798,6 +932,7 @@
 	clock-names = "cpu", "intermediate";
 	operating-points-v2 = <&cluster0_opp>;
 	proc-supply = <&mt6315_6_vbuck3>;
+	sram-supply = <&mt6359_vsram_proc2_ldo_reg>;
 };
 
 &cpu3 {
@@ -805,6 +940,7 @@
 	clock-names = "cpu", "intermediate";
 	operating-points-v2 = <&cluster0_opp>;
 	proc-supply = <&mt6315_6_vbuck3>;
+	sram-supply = <&mt6359_vsram_proc2_ldo_reg>;
 };
 
 &cpu4 {
@@ -812,6 +948,7 @@
 	clock-names = "cpu", "intermediate";
 	operating-points-v2 = <&cluster1_opp>;
 	proc-supply = <&mt6315_6_vbuck1>;
+	sram-supply = <&mt6359_vsram_proc1_ldo_reg>;
 };
 
 &cpu5 {
@@ -819,6 +956,7 @@
 	clock-names = "cpu", "intermediate";
 	operating-points-v2 = <&cluster1_opp>;
 	proc-supply = <&mt6315_6_vbuck1>;
+	sram-supply = <&mt6359_vsram_proc1_ldo_reg>;
 };
 
 &cpu6 {
@@ -826,6 +964,7 @@
 	clock-names = "cpu", "intermediate";
 	operating-points-v2 = <&cluster1_opp>;
 	proc-supply = <&mt6315_6_vbuck1>;
+	sram-supply = <&mt6359_vsram_proc1_ldo_reg>;
 };
 
 &cpu7 {
@@ -833,4 +972,5 @@
 	clock-names = "cpu", "intermediate";
 	operating-points-v2 = <&cluster1_opp>;
 	proc-supply = <&mt6315_6_vbuck1>;
+	sram-supply = <&mt6359_vsram_proc1_ldo_reg>;
 };
