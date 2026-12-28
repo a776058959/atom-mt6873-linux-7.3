@@ -44,45 +44,13 @@
 	 * they under-volt A55 1075 MHz to 306 mV (real OPP needs 656.25 mV).
 	 * Rail mapping: LL (A55) -> Vproc2 (6_vbuck3)/VSRAM2 (vsram_proc2),
 	 * L (A76) -> Vproc1 (6_vbuck1)/VSRAM1 (vsram_proc1).
+	 *
+	 * Stability cap (stage34p): sustained 8-core stress on this unit fails
+	 * above A55 1.5 GHz / A76 2.133 GHz; OPPs above those caps are removed.
 	 */
 	cluster0_opp: opp-table-cluster0 {
 		compatible = "operating-points-v2";
 		opp-shared;
-
-		opp-2000000000 {
-			opp-hz = /bits/ 64 <2000000000>;
-			opp-microvolt = <850000>;
-		};
-
-		opp-1875000000 {
-			opp-hz = /bits/ 64 <1875000000>;
-			opp-microvolt = <825000>;
-		};
-
-		opp-1812000000 {
-			opp-hz = /bits/ 64 <1812000000>;
-			opp-microvolt = <812500>;
-		};
-
-		opp-1750000000 {
-			opp-hz = /bits/ 64 <1750000000>;
-			opp-microvolt = <800000>;
-		};
-
-		opp-1687000000 {
-			opp-hz = /bits/ 64 <1687000000>;
-			opp-microvolt = <787500>;
-		};
-
-		opp-1625000000 {
-			opp-hz = /bits/ 64 <1625000000>;
-			opp-microvolt = <775000>;
-		};
-
-		opp-1541000000 {
-			opp-hz = /bits/ 64 <1541000000>;
-			opp-microvolt = <762500>;
-		};
 
 		opp-1500000000 {
 			opp-hz = /bits/ 64 <1500000000>;
@@ -133,21 +101,6 @@
 	cluster1_opp: opp-table-cluster1 {
 		compatible = "operating-points-v2";
 		opp-shared;
-
-		opp-2600000000 {
-			opp-hz = /bits/ 64 <2600000000>;
-			opp-microvolt = <893750>;
-		};
-
-		opp-2433000000 {
-			opp-hz = /bits/ 64 <2433000000>;
-			opp-microvolt = <862500>;
-		};
-
-		opp-2266000000 {
-			opp-hz = /bits/ 64 <2266000000>;
-			opp-microvolt = <831250>;
-		};
 
 		opp-2133000000 {
 			opp-hz = /bits/ 64 <2133000000>;
