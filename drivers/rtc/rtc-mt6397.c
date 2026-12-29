@@ -179,6 +179,7 @@ static int mtk_rtc_set_alarm(struct device *dev, struct rtc_wkalrm *alm)
 {
 	struct rtc_time *tm = &alm->time;
 	struct mt6397_rtc *rtc = dev_get_drvdata(dev);
+	u32 irqen = 0, irqsta = 0;
 	int ret;
 	u16 data[RTC_OFFSET_COUNT];
 
@@ -226,6 +227,12 @@ static int mtk_rtc_set_alarm(struct device *dev, struct rtc_wkalrm *alm)
 		if (ret < 0)
 			goto exit;
 	}
+
+	regmap_read(rtc->regmap, rtc->addr_base + RTC_IRQ_EN, &irqen);
+	regmap_read(rtc->regmap, rtc->addr_base + RTC_IRQ_STA, &irqsta);
+	dev_info(&rtc->rtc_dev->dev,
+		 "set_alarm enabled=%d irqen=%08x irqsta=%08x\n",
+		 alm->enabled, irqen, irqsta);
 
 	/* All alarm time register write to hardware after calling
 	 * mtk_rtc_write_trigger. This can avoid race condition if alarm
