@@ -1,5 +1,5 @@
 diff --git a/drivers/cpufreq/mediatek-cpufreq.c b/drivers/cpufreq/mediatek-cpufreq.c
-index 7172267..da22833 100644
+index 7172267..8f7ff69 100644
 --- a/drivers/cpufreq/mediatek-cpufreq.c
 +++ b/drivers/cpufreq/mediatek-cpufreq.c
 @@ -15,6 +15,9 @@
@@ -21,7 +21,7 @@ index 7172267..da22833 100644
  };
  
  static struct platform_device *cpufreq_pdev;
-@@ -313,6 +318,45 @@ out:
+@@ -313,6 +318,50 @@ out:
  	return ret;
  }
  
@@ -46,6 +46,11 @@ index 7172267..da22833 100644
 +	struct mtk_cpu_dvfs_info *info = policy->driver_data;
 +	int ret;
 +
++	/*
++	 * cpufreq_frequency_table_cpuinfo() only raises cpuinfo.max_freq.
++	 * Reset it so disabling boost also recalculates the non-turbo ceiling.
++	 */
++	policy->cpuinfo.max_freq = 0;
 +	ret = cpufreq_boost_set_sw(policy, enable);
 +	if (ret)
 +		return ret;
@@ -67,7 +72,7 @@ index 7172267..da22833 100644
  static int mtk_cpufreq_opp_notifier(struct notifier_block *nb,
  				    unsigned long event, void *data)
  {
-@@ -562,6 +606,7 @@ out_put_cci_dev:
+@@ -562,6 +611,7 @@ out_put_cci_dev:
  
  static void mtk_cpu_dvfs_info_release(struct mtk_cpu_dvfs_info *info)
  {
@@ -75,7 +80,7 @@ index 7172267..da22833 100644
  	regulator_disable(info->proc_reg);
  	regulator_put(info->proc_reg);
  	if (info->sram_reg) {
-@@ -611,6 +656,7 @@ static void mtk_cpufreq_exit(struct cpufreq_policy *policy)
+@@ -611,6 +661,7 @@ static void mtk_cpufreq_exit(struct cpufreq_policy *policy)
  {
  	struct mtk_cpu_dvfs_info *info = policy->driver_data;
  
@@ -83,7 +88,7 @@ index 7172267..da22833 100644
  	dev_pm_opp_free_cpufreq_table(info->cpu_dev, &policy->freq_table);
  }
  
-@@ -623,6 +669,7 @@ static struct cpufreq_driver mtk_cpufreq_driver = {
+@@ -623,6 +674,7 @@ static struct cpufreq_driver mtk_cpufreq_driver = {
  	.get = cpufreq_generic_get,
  	.init = mtk_cpufreq_init,
  	.exit = mtk_cpufreq_exit,
@@ -91,7 +96,7 @@ index 7172267..da22833 100644
  	.register_em = cpufreq_register_em_with_opp,
  	.name = "mtk-cpufreq",
  };
-@@ -651,6 +698,7 @@ static int mtk_cpufreq_probe(struct platform_device *pdev)
+@@ -651,6 +703,7 @@ static int mtk_cpufreq_probe(struct platform_device *pdev)
  		}
  
  		info->soc_data = data;
