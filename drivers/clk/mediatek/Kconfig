@@ -373,6 +373,18 @@ config COMMON_CLK_MT6797_VENCSYS
 	help
 	  This driver supports MediaTek MT6797 vencsys clocks.
 
+config COMMON_CLK_MT6873
+	tristate "Clock driver for MediaTek MT6873 UART and PMIC bring-up"
+	depends on (ARCH_MEDIATEK && ARM64) || COMPILE_TEST
+	select COMMON_CLK_MEDIATEK
+	default ARCH_MEDIATEK && ARM64
+	help
+	  This driver provides only the clocks in the UART0/UART1 and PMIC
+	  wrapper bring-up chains from APMIXED, TOPCKGEN and INFRACFG_AO.
+	  It does not provide a complete set of MT6873 clocks; other clock
+	  IDs intentionally remain unavailable until their hardware data
+	  is validated.
+
 config COMMON_CLK_MT7622
 	tristate "Clock driver for MediaTek MT7622"
 	depends on ARCH_MEDIATEK || COMPILE_TEST
