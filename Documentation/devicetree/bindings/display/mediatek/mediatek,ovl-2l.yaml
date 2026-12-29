@@ -25,6 +25,9 @@ properties:
           - mediatek,mt8183-disp-ovl-2l
           - mediatek,mt8192-disp-ovl-2l
       - items:
+          - const: mediatek,mt6873-disp-ovl-2l
+          - const: mediatek,mt8192-disp-ovl-2l
+      - items:
           - enum:
               - mediatek,mt8186-disp-ovl-2l
           - const: mediatek,mt8192-disp-ovl-2l
