@@ -313,6 +313,25 @@ config SND_SOC_MT8192_MT6359_RT1015_RT5682
 	  Select Y if you have such device.
 	  If unsure select "N".
 
+
+config SND_SOC_MT6875
+	tristate "ASoC support for MediaTek MT6875 audio front end"
+	depends on ARCH_MEDIATEK || COMPILE_TEST
+	depends on COMMON_CLK
+	select SND_SOC_MEDIATEK
+	help
+	  Say Y or M if you want to add support for the MediaTek MT6875
+	  audio front end (AFE) platform driver. This exposes a minimal
+	  DL1 playback path to the MT6359 codec through ADDA.
+
+config SND_SOC_MT6875_MT6359
+	tristate "ASoC machine driver for MT6875 with MT6359 codec"
+	depends on SND_SOC_MT6875 && MTK_PMIC_WRAP
+	select SND_SOC_MT6359
+	help
+	  Say Y or M if you want to add support for the MediaTek MT6875
+	  sound card using the in-PMIC MT6359 codec (DL1 -> ADDA -> MT6359).
+
 config SND_SOC_MT8195
 	tristate "ASoC support for Mediatek MT8195 chip"
 	depends on ARCH_MEDIATEK || COMPILE_TEST
