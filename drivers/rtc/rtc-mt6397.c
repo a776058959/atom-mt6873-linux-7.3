@@ -208,6 +208,19 @@ static int mtk_rtc_set_alarm(struct device *dev, struct rtc_wkalrm *alm)
 
 	mutex_lock(&rtc->lock);
 	/*
+	 * The first resume can leave RTC_BBPU_2SEC_CK_SEL set. Clear it
+	 * before re-arming so the 1 Hz alarm comparator keeps running.
+	 */
+	ret = regmap_update_bits(rtc->regmap, rtc->addr_base + RTC_BBPU,
+				 RTC_BBPU_KEY | RTC_BBPU_2SEC_CK_SEL,
+				 RTC_BBPU_KEY);
+	if (ret < 0)
+		goto exit;
+	ret = mtk_rtc_write_trigger(rtc);
+	if (ret < 0)
+		goto exit;
+
+	/*
 	 * MT6358/MT6359 keeps RTC_PDN2_PWRON_ALARM set after an alarm wake.
 	 * Clear the previous alarm enable and the power-on pending bit before
 	 * programming the next alarm; otherwise a later suspend alarm can be
