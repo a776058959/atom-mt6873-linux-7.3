@@ -7,11 +7,14 @@
 #include <linux/nvmem-consumer.h>
 #include <linux/platform_device.h>
 #include <linux/pm_opp.h>
+#include <linux/regulator/consumer.h>
 
 #include <drm/drm_print.h>
 
 #include "panfrost_device.h"
 #include "panfrost_devfreq.h"
+
+#define PANFROST_DEVFREQ_TRACE_MAX	128
 
 static void panfrost_devfreq_update_utilization(struct panfrost_devfreq *pfdevfreq)
 {
@@ -32,7 +35,9 @@ static int panfrost_devfreq_target(struct device *dev, unsigned long *freq,
 				   u32 flags)
 {
 	struct panfrost_device *pfdev = dev_get_drvdata(dev);
+	struct panfrost_devfreq *pfdevfreq = &pfdev->pfdevfreq;
 	struct dev_pm_opp *opp;
+	unsigned long old_freq = pfdevfreq->current_frequency;
 	int err;
 
 	opp = devfreq_recommended_opp(dev, freq, flags);
@@ -41,10 +46,26 @@ static int panfrost_devfreq_target(struct device *dev, unsigned long *freq,
 	dev_pm_opp_put(opp);
 
 	err = dev_pm_opp_set_rate(dev, *freq);
-	if (!err)
-		pfdev->pfdevfreq.current_frequency = *freq;
+	if (err) {
+		dev_err_ratelimited(dev, "devfreq set_rate %lu Hz failed: %d\n",
+				    *freq, err);
+		return err;
+	}
 
-	return err;
+	pfdevfreq->current_frequency = *freq;
+	if (old_freq != *freq &&
+	    pfdevfreq->opp_log_count < PANFROST_DEVFREQ_TRACE_MAX) {
+		int volt = -1;
+
+		if (pfdevfreq->vgpu_reg)
+			volt = regulator_get_voltage(pfdevfreq->vgpu_reg);
+		pfdevfreq->opp_log_count++;
+		dev_info(dev, "devfreq transition #%u: %lu -> %lu Hz, hw readback %lu Hz, vgpu %d uV\n",
+			 pfdevfreq->opp_log_count, old_freq, *freq,
+			 clk_get_rate(pfdev->clock), volt);
+	}
+
+	return 0;
 }
 
 static void panfrost_devfreq_reset(struct panfrost_devfreq *pfdevfreq)
@@ -198,6 +219,16 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
 
 	dev_pm_opp_put(opp);
 
+	/* Optional handle for voltage readback in transition logs. */
+	pfdevfreq->vgpu_reg = devm_regulator_get_optional(dev, pfdev->comp->supply_names[0]);
+	if (IS_ERR(pfdevfreq->vgpu_reg)) {
+		int reg_err = PTR_ERR(pfdevfreq->vgpu_reg);
+
+		pfdevfreq->vgpu_reg = NULL;
+		if (reg_err != -ENODEV)
+			dev_info(dev, "devfreq voltage readback unavailable (%d)\n", reg_err);
+	}
+
 	/*
 	 * Setup default thresholds for the simple_ondemand governor.
 	 * The values are chosen based on experiments.
@@ -213,6 +244,9 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
 		return PTR_ERR(devfreq);
 	}
 	pfdevfreq->devfreq = devfreq;
+
+	dev_info(dev, "devfreq simple_ondemand ready: fast_rate=%lu Hz, initial=%lu Hz\n",
+		 pfdevfreq->fast_rate, pfdevfreq->current_frequency);
 
 	cooling = devfreq_cooling_em_register(devfreq, NULL);
 	if (IS_ERR(cooling))

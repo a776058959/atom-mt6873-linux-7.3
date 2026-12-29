@@ -10,6 +10,7 @@
 
 struct devfreq;
 struct thermal_cooling_device;
+struct regulator;
 
 struct panfrost_device;
 
@@ -18,6 +19,8 @@ struct panfrost_devfreq {
 	struct thermal_cooling_device *cooling;
 	struct devfreq_simple_ondemand_data gov_data;
 	bool opp_of_table_added;
+	struct regulator *vgpu_reg;
+	unsigned int opp_log_count;
 
 	unsigned long current_frequency;
 	unsigned long fast_rate;
