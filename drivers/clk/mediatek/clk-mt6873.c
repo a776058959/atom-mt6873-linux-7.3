@@ -417,6 +417,9 @@ static const struct mtk_gate imp_iic_wrap_n_clks[] = {
 	GATE_IMP_IIC_WRAP_N(CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO,
 			    "imp_iic_wrap_n_ap_i2c0_cg_ro",
 			    "infracfg_ao_i2c0_cg", 0),
+	GATE_IMP_IIC_WRAP_N(CLK_IMP_IIC_WRAP_N_AP_I2C6_CG_RO,
+			    "imp_iic_wrap_n_ap_i2c6_cg_ro",
+			    "infracfg_ao_i2c0_cg", 1),
 };
 
 /*
