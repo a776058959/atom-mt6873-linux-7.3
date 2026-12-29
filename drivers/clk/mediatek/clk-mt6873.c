@@ -4,13 +4,16 @@
  *
  * Register layout and values are derived from the vendor MT6873 clock
  * driver. This provider intentionally exposes only the clocks needed by
- * the UART console, PMIC wrapper, initial UFS bring-up and SPI:
+ * the UART console, PMIC wrapper, initial UFS bring-up, SPI and USB:
  *
  *   univpll_d6_d8 -> uart_sel -> uart0/1 gate
  *   clk26m -> f26m_sel -> pmic_tmr/pmic_ap gates
  *   PLL factors -> ufs_sel -> UFS/UNIPRO gates
  *   PLL factors -> aes_ufsfde_sel -> UFS FDE gate
  *   mainpll -> mainpll_d5_d4 -> spi_sel -> SPI0..7 gates
+ *   univpll_d5_d4 -> usb_top_sel
+ *   univpll_d5_d4 -> ssusb_xhci_sel -> SSUSB_XHCI gate
+ *   usbpll -> SSUSB gate
  *
  * Unsupported clock IDs remain -ENOENT.
  */
@@ -43,7 +46,10 @@ static const struct mtk_fixed_factor top_divs[] = {
 	FACTOR(CLK_TOP_MAINPLL_D6_D4, "mainpll_d6_d4", "mainpll", 1, 24),
 	FACTOR(CLK_TOP_UNIVPLL_D4_D2, "univpll_d4_d2", "univpll", 1, 8),
 	FACTOR(CLK_TOP_UNIVPLL_D4_D4, "univpll_d4_d4", "univpll", 1, 16),
+	FACTOR(CLK_TOP_UNIVPLL_D5_D2, "univpll_d5_d2", "univpll", 1, 10),
+	FACTOR(CLK_TOP_UNIVPLL_D5_D4, "univpll_d5_d4", "univpll", 1, 20),
 	FACTOR(CLK_TOP_UNIVPLL_D6, "univpll_d6", "univpll", 1, 6),
+	FACTOR(CLK_TOP_UNIVPLL_D6_D4, "univpll_d6_d4", "univpll", 1, 24),
 	FACTOR(CLK_TOP_UNIVPLL_D6_D8, "univpll_d6_d8", "univpll", 1, 48),
 	FACTOR(CLK_TOP_MSDCPLL_D2, "msdcpll_d2", "msdcpll", 1, 2),
 	FACTOR(CLK_TOP_MSDCPLL_D4, "msdcpll_d4", "msdcpll", 1, 4),
@@ -81,11 +87,24 @@ static const char * const spi_parents[] = {
 	"msdcpll_d4",
 };
 
+static const char * const usb_top_parents[] = {
+	"clk26m",
+	"univpll_d5_d4",
+	"univpll_d6_d4",
+	"univpll_d5_d2",
+};
+
 static const struct mtk_mux top_muxes[] = {
 	MUX_CLR_SET_UPD(CLK_TOP_MUX_UART, "uart_sel", uart_parents,
 			0x70, 0x74, 0x78, 8, 1, 0x004, 25),
 	MUX_CLR_SET_UPD(CLK_TOP_MUX_SPI, "spi_sel", spi_parents,
 			0x70, 0x74, 0x78, 16, 2, 0x004, 26),
+	MUX_CLR_SET_UPD(CLK_TOP_MUX_USB_TOP, "usb_top_sel",
+			usb_top_parents, 0xa0, 0xa4, 0xa8, 24, 2,
+			0x004, 8),
+	MUX_CLR_SET_UPD(CLK_TOP_MUX_SSUSB_XHCI, "ssusb_xhci_sel",
+			usb_top_parents, 0xb0, 0xb4, 0xb8, 0, 2,
+			0x004, 9),
 	MUX_CLR_SET_UPD(CLK_TOP_MUX_AES_UFSFDE, "aes_ufsfde_sel",
 			aes_ufsfde_parents, 0xd0, 0xd4, 0xd8, 16, 3,
 			0x004, 19),
@@ -133,6 +152,9 @@ static const struct mtk_gate infra_ao_clks[] = {
 	GATE_MTK(CLK_INFRA_AO_SPI0_CG, "infracfg_ao_spi0_cg",
 		 "spi_sel", &infra_ao_cg1_regs, 1,
 		 &mtk_clk_gate_ops_setclr),
+	GATE_MTK(CLK_INFRA_AO_SSUSB_CG, "infracfg_ao_ssusb_cg",
+		 "usbpll", &infra_ao_cg2_regs, 1,
+		 &mtk_clk_gate_ops_setclr),
 	GATE_MTK(CLK_INFRA_AO_SPI1_CG, "infracfg_ao_spi1_cg",
 		 "spi_sel", &infra_ao_cg2_regs, 6,
 		 &mtk_clk_gate_ops_setclr),
@@ -163,6 +185,9 @@ static const struct mtk_gate infra_ao_clks[] = {
 		 &infra_ao_cg2_regs, 29, &mtk_clk_gate_ops_setclr),
 	GATE_MTK(CLK_INFRA_AO_UFS_TICK_CG, "infracfg_ao_ufs_tick_cg",
 		 "ufs_sel", &infra_ao_cg2_regs, 30,
+		 &mtk_clk_gate_ops_setclr),
+	GATE_MTK(CLK_INFRA_AO_SSUSB_XHCI_CG, "infracfg_ao_ssusb_xhci_cg",
+		 "ssusb_xhci_sel", &infra_ao_cg2_regs, 31,
 		 &mtk_clk_gate_ops_setclr),
 	GATE_MTK(CLK_INFRA_AO_SPI4_CG, "infracfg_ao_spi4_cg",
 		 "spi_sel", &infra_ao_cg2_regs, 25,
@@ -338,5 +363,5 @@ static struct platform_driver clk_mt6873_driver = {
 };
 module_platform_driver(clk_mt6873_driver);
 
-MODULE_DESCRIPTION("MediaTek MT6873 minimal UART, PMIC, UFS and SPI clocks");
+MODULE_DESCRIPTION("MediaTek MT6873 minimal UART, PMIC, UFS, SPI and USB clocks");
 MODULE_LICENSE("GPL");
