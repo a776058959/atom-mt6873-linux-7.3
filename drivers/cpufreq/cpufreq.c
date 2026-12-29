@@ -2882,6 +2882,42 @@ EXPORT_SYMBOL_GPL(cpufreq_boost_set_sw);
 
 static DEFINE_MUTEX(cpufreq_boost_mutex);
 
+/**
+ * cpufreq_boost_set_policy - Toggle boost for one cpufreq policy.
+ * @cpu: Any CPU in the target policy.
+ * @enable: Whether boost frequencies should be available.
+ *
+ * This is the locked, CPU-safe counterpart of the sysfs per-policy boost
+ * toggle for kernel users that need to revoke a boost window on a timer.
+ */
+int cpufreq_boost_set_policy(unsigned int cpu, bool enable)
+{
+	struct cpufreq_policy *policy __free(put_cpufreq_policy);
+	int ret;
+
+	if (!cpufreq_driver->set_boost)
+		return -EOPNOTSUPP;
+
+	guard(mutex)(&cpufreq_boost_mutex);
+
+	policy = cpufreq_cpu_get(cpu);
+	if (!policy)
+		return -ENODEV;
+
+	guard(cpufreq_policy_write)(policy);
+	if (policy_is_inactive(policy))
+		return -EBUSY;
+	if (!policy->boost_supported)
+		return -EOPNOTSUPP;
+
+	ret = policy_set_boost(policy, enable);
+	if (ret)
+		pr_err("%s: CPU%u: cannot %s boost: %d\n", __func__, cpu,
+		       str_enable_disable(enable), ret);
+	return ret;
+}
+EXPORT_SYMBOL_GPL(cpufreq_boost_set_policy);
+
 static int cpufreq_boost_trigger_state(int state)
 {
 	struct cpufreq_policy *policy;

@@ -812,6 +812,7 @@ ssize_t cpufreq_show_cpus(const struct cpumask *mask, char *buf);
 #ifdef CONFIG_CPU_FREQ
 bool cpufreq_boost_enabled(void);
 int cpufreq_boost_set_sw(struct cpufreq_policy *policy, int state);
+int cpufreq_boost_set_policy(unsigned int cpu, bool enable);
 
 /* Find lowest freq at or above target in a table in ascending order */
 static inline int cpufreq_table_find_index_al(struct cpufreq_policy *policy,
