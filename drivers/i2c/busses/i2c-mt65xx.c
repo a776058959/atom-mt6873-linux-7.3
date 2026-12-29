@@ -1229,7 +1229,8 @@ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
 	}
 
 	if (i2c->irq_stat & (I2C_HS_NACKERR | I2C_ACKERR)) {
-		dev_dbg(i2c->dev, "addr: %x, transfer ACK error\n", msgs->addr);
+		dev_info(i2c->dev, "addr: 0x%x, transfer ACK error, irq_stat=0x%x\n",
+			 msgs->addr, i2c->irq_stat);
 		mtk_i2c_init_hw(i2c);
 		return -ENXIO;
 	}
