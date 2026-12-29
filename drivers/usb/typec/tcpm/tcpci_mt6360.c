@@ -66,6 +66,13 @@ static int mt6360_tcpc_init(struct tcpci *tcpci, struct tcpci_data *tdata)
 	if (ret)
 		return ret;
 
+	/* Enable LOOK4CONNECTION alert */
+	ret = regmap_update_bits(regmap, TCPC_TCPC_CTRL,
+				 TCPC_TCPC_CTRL_EN_LK4CONN_ALRT,
+				 TCPC_TCPC_CTRL_EN_LK4CONN_ALRT);
+	if (ret)
+		return ret;
+
 	/* config I2C timeout reset enable , and timeout to 200ms */
 	ret = regmap_write(regmap, MT6360_REG_I2CTORST, 0x8F);
 	if (ret)
@@ -172,6 +179,13 @@ static int mt6360_tcpc_probe(struct platform_device *pdev)
 		return ret;
 	}
 
+	ret = tcpci_enable_alert_mask(mti->tcpci, true);
+	if (ret) {
+		dev_err(mti->dev, "Failed to enable TCPC alerts: %d\n", ret);
+		tcpci_unregister_port(mti->tcpci);
+		return ret;
+	}
+
 	device_init_wakeup(&pdev->dev, true);
 	platform_set_drvdata(pdev, mti);
 
@@ -181,8 +195,13 @@ static int mt6360_tcpc_probe(struct platform_device *pdev)
 static void mt6360_tcpc_remove(struct platform_device *pdev)
 {
 	struct mt6360_tcpc_info *mti = platform_get_drvdata(pdev);
+	int ret;
 
 	disable_irq(mti->irq);
+	ret = tcpci_enable_alert_mask(mti->tcpci, false);
+	if (ret)
+		dev_warn(mti->dev, "Failed to disable TCPC alerts: %d\n", ret);
+
 	tcpci_unregister_port(mti->tcpci);
 }
 

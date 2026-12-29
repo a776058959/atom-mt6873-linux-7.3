@@ -715,6 +715,13 @@ static int tcpci_init(struct tcpc_dev *tcpc)
 	return 0;
 }
 
+int tcpci_enable_alert_mask(struct tcpci *tcpci, bool enable)
+{
+	return tcpci_write16(tcpci, TCPC_ALERT_MASK,
+			     enable ? tcpci->alert_mask : 0);
+}
+EXPORT_SYMBOL_GPL(tcpci_enable_alert_mask);
+
 irqreturn_t tcpci_irq(struct tcpci *tcpci)
 {
 	u16 status;
@@ -970,7 +977,7 @@ static int tcpci_probe(struct i2c_client *client)
 		goto unregister_port;
 
 	/* Enable chip interrupts at last */
-	err = tcpci_write16(chip->tcpci, TCPC_ALERT_MASK, chip->tcpci->alert_mask);
+	err = tcpci_enable_alert_mask(chip->tcpci, true);
 	if (err < 0)
 		goto unregister_port;
 
@@ -989,7 +996,7 @@ static void tcpci_remove(struct i2c_client *client)
 	int err;
 
 	/* Disable chip interrupts before unregistering port */
-	err = tcpci_write16(chip->tcpci, TCPC_ALERT_MASK, 0);
+	err = tcpci_enable_alert_mask(chip->tcpci, false);
 	if (err < 0)
 		dev_warn(&client->dev, "Failed to disable irqs (%pe)\n", ERR_PTR(err));
 
@@ -1005,7 +1012,7 @@ static int tcpci_suspend(struct device *dev)
 	if (device_may_wakeup(dev))
 		ret = enable_irq_wake(i2c->irq);
 	else
-		ret = tcpci_write16(chip->tcpci, TCPC_ALERT_MASK, 0);
+		ret = tcpci_enable_alert_mask(chip->tcpci, false);
 
 	return ret;
 }
@@ -1019,7 +1026,7 @@ static int tcpci_resume(struct device *dev)
 	if (device_may_wakeup(dev))
 		ret = disable_irq_wake(i2c->irq);
 	else
-		ret = tcpci_write16(chip->tcpci, TCPC_ALERT_MASK, chip->tcpci->alert_mask);
+		ret = tcpci_enable_alert_mask(chip->tcpci, true);
 
 	return ret;
 }
