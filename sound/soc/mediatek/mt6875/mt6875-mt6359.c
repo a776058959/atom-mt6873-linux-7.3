@@ -10,7 +10,9 @@
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
 #include <sound/soc.h>
+#include <sound/pcm_params.h>
 
+#include "../../codecs/cs35l41.h"
 #include "../../codecs/mt6359.h"
 #include "../common/mtk-afe-platform-driver.h"
 #include "../common/mtk-soundcard-driver.h"
@@ -196,6 +198,74 @@ SND_SOC_DAILINK_DEFS(primary_codec,
 						   "mt6359-snd-codec-aif1")),
 		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
 
+SND_SOC_DAILINK_DEFS(playback2,
+		     DAILINK_COMP_ARRAY(COMP_CPU("DL2")),
+		     DAILINK_COMP_ARRAY(COMP_DUMMY()),
+		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+
+SND_SOC_DAILINK_DEFS(speaker_i2s3,
+		     DAILINK_COMP_ARRAY(COMP_CPU("I2S3")),
+		     DAILINK_COMP_ARRAY(COMP_CODEC("cs35l41.2-0040",
+						   "cs35l41-pcm")),
+		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+
+static int mt6875_cs35l41_startup(struct snd_pcm_substream *substream)
+{
+	return snd_pcm_hw_constraint_mask64(substream->runtime,
+					    SNDRV_PCM_HW_PARAM_FORMAT,
+					    SNDRV_PCM_FMTBIT_S16_LE |
+					    SNDRV_PCM_FMTBIT_S24_LE);
+}
+
+static int mt6875_cs35l41_hw_params(struct snd_pcm_substream *substream,
+				    struct snd_pcm_hw_params *params)
+{
+	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+	struct snd_soc_dai *codec_dai = snd_soc_rtd_to_codec(rtd, 0);
+	unsigned int rate = params_rate(params);
+	unsigned int slot_width = params_physical_width(params) <= 16 ? 16 : 32;
+	unsigned int sclk = rate * 2 * slot_width;
+	unsigned int rx_slot = 0;
+	int ret;
+
+	dev_info(codec_dai->dev,
+		 "speaker hw_params: rate=%u physical_width=%u slot_width=%u sclk=%u\n",
+		 rate, params_physical_width(params), slot_width, sclk);
+
+	ret = snd_soc_component_set_sysclk(codec_dai->component,
+					   CS35L41_CLKID_SCLK, 0,
+					   sclk, SND_SOC_CLOCK_IN);
+	if (ret) {
+		dev_err(codec_dai->dev, "CS35L41 set SCLK failed: %d\n", ret);
+		return ret;
+	}
+
+	ret = snd_soc_dai_set_sysclk(codec_dai, CS35L41_CLKID_SCLK,
+				     sclk, SND_SOC_CLOCK_IN);
+	if (ret) {
+		dev_err(codec_dai->dev, "CS35L41 set sysclk failed: %d\n", ret);
+		return ret;
+	}
+
+	ret = snd_soc_dai_set_channel_map(codec_dai, 0, NULL, 1, &rx_slot);
+	if (ret) {
+		dev_err(codec_dai->dev, "CS35L41 set RX slot failed: %d\n", ret);
+		return ret;
+	}
+
+	ret = snd_soc_dai_set_sysclk(cpu_dai, 0, rate * 128,
+				     SND_SOC_CLOCK_OUT);
+	if (ret)
+		dev_err(cpu_dai->dev, "I2S3 set MCLK failed: %d\n", ret);
+	return ret;
+}
+
+static const struct snd_soc_ops mt6875_cs35l41_ops = {
+	.startup = mt6875_cs35l41_startup,
+	.hw_params = mt6875_cs35l41_hw_params,
+};
+
 static struct snd_soc_dai_link mt6875_mt6359_dai_links[] = {
 	{
 		.name = "Playback_1",
@@ -211,6 +281,24 @@ static struct snd_soc_dai_link mt6875_mt6359_dai_links[] = {
 		.ignore_suspend = 1,
 		.init = mt6875_mt6359_init,
 		SND_SOC_DAILINK_REG(primary_codec),
+	},
+	{
+		.name = "Playback_2",
+		.stream_name = "Playback_2",
+		.trigger = {SND_SOC_DPCM_TRIGGER_PRE, SND_SOC_DPCM_TRIGGER_PRE},
+		.dynamic = 1,
+		.playback_only = 1,
+		SND_SOC_DAILINK_REG(playback2),
+	},
+	{
+		.name = "Speaker I2S3",
+		.no_pcm = 1,
+		.playback_only = 1,
+		.ignore_suspend = 1,
+		.dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_CBC_CFC |
+			   SND_SOC_DAIFMT_GATED,
+		.ops = &mt6875_cs35l41_ops,
+		SND_SOC_DAILINK_REG(speaker_i2s3),
 	},
 };
 
