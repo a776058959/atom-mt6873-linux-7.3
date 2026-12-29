@@ -2240,6 +2240,10 @@ static int mt6875_afe_pcm_dev_probe(struct platform_device *pdev)
 	regcache_cache_only(afe->regmap, true);
 	regcache_mark_dirty(afe->regmap);
 
+	ret = mt6875_afe_gpio_init(dev);
+	if (ret)
+		dev_warn(dev, "AFE gpio init failed: %d; keeping inherited pin state\n", ret);
+
 	/* init memif */
 	afe->memif_size = MT6875_MEMIF_NUM;
 	afe->memif = devm_kcalloc(dev, afe->memif_size, sizeof(*afe->memif),
