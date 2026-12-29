@@ -45,7 +45,7 @@
 	 * Rail mapping: LL (A55) -> Vproc2 (6_vbuck3)/VSRAM2 (vsram_proc2),
 	 * L (A76) -> Vproc1 (6_vbuck1)/VSRAM1 (vsram_proc1).
 	 *
-	 * Sustained cap: A55 extended one OPP step to 1.625 GHz for the Stage38 stress test; A76 remains capped at 2.133 GHz. Higher OPPs carry turbo-mode and are exposed briefly through the standard cpufreq boost interface (auto-triggered by the driver).
+	 * Sustained cap: A55 extended one OPP step to 1.687 GHz for the Stage39 stress test; A76 remains capped at 2.133 GHz. Higher OPPs carry turbo-mode and are exposed briefly through the standard cpufreq boost interface (auto-triggered by the driver).
 	 */
 	cluster0_opp: opp-table-cluster0 {
 		compatible = "operating-points-v2";
@@ -78,7 +78,6 @@
 		opp-1687000000 {
 			opp-hz = /bits/ 64 <1687000000>;
 			opp-microvolt = <787500>;
-			turbo-mode;
 		};
 
 		opp-1625000000 {
