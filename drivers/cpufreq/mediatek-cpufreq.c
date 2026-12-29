@@ -21,12 +21,20 @@
 #include <linux/workqueue.h>
 
 #define MTK_BOOST_WINDOW_MS 5000
+#define MTK_BOOST_MID_WINDOW_MS 30000
+#define MTK_BOOST_MID_STEP_KHZ 200000
 #define MTK_AUTO_BOOST_POLL_MS 200
 #define MTK_AUTO_BOOST_BUSY_PCT 85
 #define MTK_AUTO_BOOST_HIGH_SAMPLES 2
 #define MTK_AUTO_BOOST_QUIET_PCT 50
 #define MTK_AUTO_BOOST_QUIET_SAMPLES 2
 #define MTK_AUTO_BOOST_FREQ_TOL_KHZ 2000
+
+enum mtk_boost_phase {
+	MTK_BOOST_NONE,
+	MTK_BOOST_PEAK,
+	MTK_BOOST_MID,
+};
 
 struct mtk_cpufreq_platform_data {
 	int min_volt_shift;
@@ -74,6 +82,9 @@ struct mtk_cpu_dvfs_info {
 	struct delayed_work auto_boost_work;
 	unsigned int sustained_max_freq;
 	unsigned int boost_max_freq;
+	unsigned int boost_mid_freq;
+	enum mtk_boost_phase boost_phase;
+	bool boost_ladder;
 	u64 auto_prev_idle[NR_CPUS];
 	u64 auto_prev_wall[NR_CPUS];
 	unsigned int auto_high_count;
@@ -343,6 +354,37 @@ static void mtk_cpufreq_boost_work(struct work_struct *work)
 	unsigned int cpu = info->boost_cpu;
 	int ret;
 
+	if (READ_ONCE(info->boost_phase) == MTK_BOOST_PEAK &&
+	    READ_ONCE(info->boost_ladder) && info->boost_mid_freq) {
+		WRITE_ONCE(info->boost_phase, MTK_BOOST_NONE);
+		ret = cpufreq_boost_set_policy(cpu, false);
+		if (ret) {
+			dev_warn(info->cpu_dev,
+				 "cpu%u: failed to leave peak boost: %d\n",
+				 cpu, ret);
+			WRITE_ONCE(info->boost_ladder, false);
+			return;
+		}
+
+		WRITE_ONCE(info->boost_phase, MTK_BOOST_MID);
+		WRITE_ONCE(info->boost_ladder, true);
+		ret = cpufreq_boost_set_policy(cpu, true);
+		if (ret) {
+			dev_warn(info->cpu_dev,
+				 "cpu%u: failed to enter mid boost: %d\n",
+				 cpu, ret);
+			WRITE_ONCE(info->boost_phase, MTK_BOOST_NONE);
+			WRITE_ONCE(info->boost_ladder, false);
+			return;
+		}
+		dev_info(info->cpu_dev,
+			 "cpu%u: boost phase transition peak->mid, target=%u kHz, window=%u ms\n",
+			 cpu, info->boost_mid_freq, MTK_BOOST_MID_WINDOW_MS);
+		return;
+	}
+
+	WRITE_ONCE(info->boost_phase, MTK_BOOST_NONE);
+	WRITE_ONCE(info->boost_ladder, false);
 	ret = cpufreq_boost_set_policy(cpu, false);
 	if (ret)
 		dev_warn(info->cpu_dev, "cpu%u: failed to revoke timed boost: %d\n",
@@ -355,6 +397,9 @@ static void mtk_cpufreq_boost_work(struct work_struct *work)
 static int mtk_cpufreq_set_boost(struct cpufreq_policy *policy, int enable)
 {
 	struct mtk_cpu_dvfs_info *info = policy->driver_data;
+	enum mtk_boost_phase phase;
+	unsigned int target_freq = 0;
+	unsigned int window_ms = MTK_BOOST_WINDOW_MS;
 	int ret;
 	int cpu;
 
@@ -366,13 +411,32 @@ static int mtk_cpufreq_set_boost(struct cpufreq_policy *policy, int enable)
 	ret = cpufreq_boost_set_sw(policy, enable);
 	if (ret)
 		return ret;
-	/*
-	 * Auto boost enables one policy while the global boost switch may still
-	 * be off. The core filters turbo OPPs on the global flag as well, so
-	 * restore this policy's full ceiling for the timed window explicitly.
-	 */
-	if (enable && !cpufreq_boost_enabled() && info->boost_max_freq > policy->cpuinfo.max_freq)
-		policy->cpuinfo.max_freq = info->boost_max_freq;
+
+	if (enable) {
+		phase = READ_ONCE(info->boost_phase);
+		if (phase == MTK_BOOST_NONE) {
+			phase = MTK_BOOST_PEAK;
+			WRITE_ONCE(info->boost_phase, phase);
+			WRITE_ONCE(info->boost_ladder, false);
+		}
+		if (phase == MTK_BOOST_MID && info->boost_mid_freq) {
+			target_freq = info->boost_mid_freq;
+			window_ms = MTK_BOOST_MID_WINDOW_MS;
+		} else {
+			phase = MTK_BOOST_PEAK;
+			WRITE_ONCE(info->boost_phase, phase);
+			target_freq = info->boost_max_freq;
+			window_ms = MTK_BOOST_WINDOW_MS;
+		}
+		/*
+		 * Auto boost enables one policy while the global boost switch
+		 * may still be off, and the mid tier needs a ceiling below the
+		 * highest turbo OPP. Set the selected tier explicitly so core
+		 * boost_freq_req and schedutil see the same ceiling.
+		 */
+		if (target_freq && target_freq <= info->boost_max_freq)
+			policy->cpuinfo.max_freq = target_freq;
+	}
 
 	/*
 	 * schedutil derives its maximum target from capacity_freq_ref, which
@@ -387,11 +451,16 @@ static int mtk_cpufreq_set_boost(struct cpufreq_policy *policy, int enable)
 		WRITE_ONCE(info->auto_boost_armed, false);
 		info->boost_cpu = policy->cpu;
 		mod_delayed_work(system_wq, &info->boost_work,
-				 msecs_to_jiffies(MTK_BOOST_WINDOW_MS));
-		dev_info(info->cpu_dev, "cpu%u: boost enabled for %u ms\n",
-			 policy->cpu, MTK_BOOST_WINDOW_MS);
+				 msecs_to_jiffies(window_ms));
+		dev_info(info->cpu_dev,
+			 "cpu%u: boost phase=%s enabled, target=%u kHz, window=%u ms\n",
+			 policy->cpu,
+			 phase == MTK_BOOST_MID ? "mid" : "peak",
+			 target_freq, window_ms);
 	} else {
 		cancel_delayed_work(&info->boost_work);
+		WRITE_ONCE(info->boost_phase, MTK_BOOST_NONE);
+		WRITE_ONCE(info->boost_ladder, false);
 		dev_info(info->cpu_dev, "cpu%u: boost disabled\n", policy->cpu);
 	}
 
@@ -472,15 +541,22 @@ static void mtk_cpufreq_auto_boost_work(struct work_struct *work)
 	    policy->cur + MTK_AUTO_BOOST_FREQ_TOL_KHZ >= info->sustained_max_freq) {
 		WRITE_ONCE(info->auto_boost_armed, false);
 		info->auto_high_count = 0;
+		WRITE_ONCE(info->boost_phase, MTK_BOOST_PEAK);
+		WRITE_ONCE(info->boost_ladder, true);
 		dev_info(info->cpu_dev,
-			 "cpu%u: auto boost triggered (max_busy=%u%%, cur=%u kHz, sustained=%u kHz, window=%u ms)\n",
+			 "cpu%u: auto boost triggered (max_busy=%u%%, cur=%u kHz, sustained=%u kHz, peak=%u kHz/%u ms, mid=%u kHz/%u ms)\n",
 			 policy->cpu, max_busy, policy->cur,
-			 info->sustained_max_freq, MTK_BOOST_WINDOW_MS);
+			 info->sustained_max_freq, info->boost_max_freq,
+			 MTK_BOOST_WINDOW_MS, info->boost_mid_freq,
+			 MTK_BOOST_MID_WINDOW_MS);
 		ret = cpufreq_boost_set_policy(policy->cpu, true);
-		if (ret)
+		if (ret) {
+			WRITE_ONCE(info->boost_phase, MTK_BOOST_NONE);
+			WRITE_ONCE(info->boost_ladder, false);
 			dev_warn(info->cpu_dev,
 				 "cpu%u: auto boost trigger failed: %d\n",
 				 policy->cpu, ret);
+		}
 	}
 
 put_reschedule:
@@ -787,6 +863,7 @@ static int mtk_cpufreq_init(struct cpufreq_policy *policy)
 
 	info->sustained_max_freq = 0;
 	info->boost_max_freq = 0;
+	info->boost_mid_freq = 0;
 	for (i = 0; freq_table[i].frequency != CPUFREQ_TABLE_END; i++) {
 		if (freq_table[i].frequency == CPUFREQ_ENTRY_INVALID)
 			continue;
@@ -796,6 +873,24 @@ static int mtk_cpufreq_init(struct cpufreq_policy *policy)
 		    freq_table[i].frequency > info->sustained_max_freq)
 			info->sustained_max_freq = freq_table[i].frequency;
 	}
+	if (info->sustained_max_freq) {
+		unsigned int mid_ceiling = info->sustained_max_freq +
+					   MTK_BOOST_MID_STEP_KHZ;
+
+		for (i = 0; freq_table[i].frequency != CPUFREQ_TABLE_END; i++) {
+			unsigned int freq = freq_table[i].frequency;
+
+			if (freq == CPUFREQ_ENTRY_INVALID ||
+			    !(freq_table[i].flags & CPUFREQ_BOOST_FREQ))
+				continue;
+			if (freq > info->sustained_max_freq &&
+			    freq <= mid_ceiling && freq < info->boost_max_freq &&
+			    freq > info->boost_mid_freq)
+				info->boost_mid_freq = freq;
+		}
+	}
+	info->boost_phase = MTK_BOOST_NONE;
+	info->boost_ladder = false;
 
 	info->auto_high_count = 0;
 	info->auto_quiet_count = 0;
@@ -812,8 +907,9 @@ static int mtk_cpufreq_init(struct cpufreq_policy *policy)
 		queue_delayed_work(system_wq, &info->auto_boost_work,
 				   msecs_to_jiffies(MTK_AUTO_BOOST_POLL_MS));
 		dev_info(info->cpu_dev,
-			 "cpu%u: auto boost monitor started, sustained max %u kHz\n",
-			 policy->cpu, info->sustained_max_freq);
+			 "cpu%u: auto boost monitor started, sustained max %u kHz, mid %u kHz, peak %u kHz\n",
+			 policy->cpu, info->sustained_max_freq,
+			 info->boost_mid_freq, info->boost_max_freq);
 	}
 
 	return 0;
