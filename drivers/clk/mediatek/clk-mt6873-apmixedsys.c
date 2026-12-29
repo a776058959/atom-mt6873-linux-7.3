@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * MediaTek MT6873 APMIXED clock support needed by the UART clock chain.
+ * MediaTek MT6873 APMIXED clock support needed by UART, PMIC and UFS.
  *
  * Register layout and values are derived from the vendor MT6873 clock
- * driver. Only UNIVPLL is registered here; this is not a complete
- * APMIXEDSYS clock driver.
+ * driver. Only the PLLs used by these minimal clock chains are registered
+ * here; this is not a complete APMIXEDSYS clock driver.
  */
 
 #include <dt-bindings/clock/mt6873-clk.h>
@@ -21,6 +21,24 @@
 
 static const struct mtk_pll_data mt6873_plls[] = {
 	{
+		.id = CLK_APMIXED_MAINPLL,
+		.name = "mainpll",
+		.reg = 0x340,
+		.pwr_reg = 0x34c,
+		.en_mask = BIT(0),
+		.pd_reg = 0x344,
+		.pd_shift = 24,
+		.flags = PLL_AO,
+		.fmin = MT6873_PLL_FMIN,
+		.fmax = MT6873_PLL_FMAX,
+		.pcwbits = 22,
+		.pcwibits = MT6873_INTEGER_BITS,
+		.pcw_reg = 0x344,
+		.pcw_shift = 0,
+		.pcw_chg_reg = 0,
+		.en_reg = 0,
+	},
+	{
 		.id = CLK_APMIXED_UNIVPLL,
 		.name = "univpll",
 		.reg = 0x308,
@@ -35,6 +53,24 @@ static const struct mtk_pll_data mt6873_plls[] = {
 		.pcwbits = 22,
 		.pcwibits = MT6873_INTEGER_BITS,
 		.pcw_reg = 0x30c,
+		.pcw_shift = 0,
+		.pcw_chg_reg = 0,
+		.en_reg = 0,
+	},
+	{
+		.id = CLK_APMIXED_MSDCPLL,
+		.name = "msdcpll",
+		.reg = 0x350,
+		.pwr_reg = 0x35c,
+		.en_mask = BIT(0),
+		.pd_reg = 0x354,
+		.pd_shift = 24,
+		.flags = PLL_AO,
+		.fmin = MT6873_PLL_FMIN,
+		.fmax = MT6873_PLL_FMAX,
+		.pcwbits = 22,
+		.pcwibits = MT6873_INTEGER_BITS,
+		.pcw_reg = 0x354,
 		.pcw_shift = 0,
 		.pcw_chg_reg = 0,
 		.en_reg = 0,
@@ -107,5 +143,5 @@ static struct platform_driver clk_mt6873_apmixed_driver = {
 };
 module_platform_driver(clk_mt6873_apmixed_driver);
 
-MODULE_DESCRIPTION("MediaTek MT6873 APMIXED UART clock support");
+MODULE_DESCRIPTION("MediaTek MT6873 APMIXED UART, PMIC and UFS clocks");
 MODULE_LICENSE("GPL");

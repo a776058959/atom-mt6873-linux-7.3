@@ -4,10 +4,12 @@
  *
  * Register layout and values are derived from the vendor MT6873 clock
  * driver. This provider intentionally exposes only the clocks needed by
- * the UART console and PMIC wrapper bring-up:
+ * the UART console, PMIC wrapper and initial UFS bring-up:
  *
  *   univpll_d6_d8 -> uart_sel -> uart0/1 gate
  *   clk26m -> f26m_sel -> pmic_tmr/pmic_ap gates
+ *   PLL factors -> ufs_sel -> UFS/UNIPRO gates
+ *   PLL factors -> aes_ufsfde_sel -> UFS FDE gate
  *
  * Unsupported clock IDs remain -ENOENT.
  */
@@ -29,7 +31,18 @@ static const struct mtk_fixed_clk top_fixed_clks[] = {
 };
 
 static const struct mtk_fixed_factor top_divs[] = {
+	FACTOR(CLK_TOP_MAINPLL_D4, "mainpll_d4", "mainpll", 1, 4),
+	FACTOR(CLK_TOP_MAINPLL_D4_D2, "mainpll_d4_d2", "mainpll", 1, 8),
+	FACTOR(CLK_TOP_MAINPLL_D4_D4, "mainpll_d4_d4", "mainpll", 1, 16),
+	FACTOR(CLK_TOP_MAINPLL_D4_D8, "mainpll_d4_d8", "mainpll", 1, 32),
+	FACTOR(CLK_TOP_MAINPLL_D5_D2, "mainpll_d5_d2", "mainpll", 1, 10),
+	FACTOR(CLK_TOP_MAINPLL_D6, "mainpll_d6", "mainpll", 1, 6),
+	FACTOR(CLK_TOP_MAINPLL_D6_D2, "mainpll_d6_d2", "mainpll", 1, 12),
+	FACTOR(CLK_TOP_UNIVPLL_D4_D2, "univpll_d4_d2", "univpll", 1, 8),
+	FACTOR(CLK_TOP_UNIVPLL_D4_D4, "univpll_d4_d4", "univpll", 1, 16),
+	FACTOR(CLK_TOP_UNIVPLL_D6, "univpll_d6", "univpll", 1, 6),
 	FACTOR(CLK_TOP_UNIVPLL_D6_D8, "univpll_d6_d8", "univpll", 1, 48),
+	FACTOR(CLK_TOP_MSDCPLL_D2, "msdcpll_d2", "msdcpll", 1, 2),
 };
 
 static const char * const uart_parents[] = {
@@ -37,15 +50,46 @@ static const char * const uart_parents[] = {
 	"univpll_d6_d8",
 };
 
+static const char * const aes_ufsfde_parents[] = {
+	"clk26m",
+	"mainpll_d4",
+	"mainpll_d4_d2",
+	"mainpll_d6",
+	"mainpll_d4_d4",
+	"univpll_d4_d2",
+	"univpll_d6",
+};
+
+static const char * const ufs_parents[] = {
+	"clk26m",
+	"mainpll_d4_d4",
+	"mainpll_d4_d8",
+	"univpll_d4_d4",
+	"mainpll_d6_d2",
+	"mainpll_d5_d2",
+	"msdcpll_d2",
+};
+
 static const struct mtk_mux top_muxes[] = {
 	MUX_CLR_SET_UPD(CLK_TOP_MUX_UART, "uart_sel", uart_parents,
 			0x70, 0x74, 0x78, 8, 1, 0x004, 25),
+	MUX_CLR_SET_UPD(CLK_TOP_MUX_AES_UFSFDE, "aes_ufsfde_sel",
+			aes_ufsfde_parents, 0xd0, 0xd4, 0xd8, 16, 3,
+			0x004, 19),
+	MUX_CLR_SET_UPD(CLK_TOP_MUX_UFS, "ufs_sel", ufs_parents,
+			0xd0, 0xd4, 0xd8, 24, 3, 0x004, 20),
 };
 
 static const struct mtk_gate_regs infra_ao_cg_regs = {
 	.sta_ofs = 0x90,
 	.clr_ofs = 0x84,
 	.set_ofs = 0x80,
+};
+
+static const struct mtk_gate_regs infra_ao_cg2_regs = {
+	.sta_ofs = 0xac,
+	.clr_ofs = 0xa8,
+	.set_ofs = 0xa4,
 };
 
 static const struct mtk_gate infra_ao_clks[] = {
@@ -60,6 +104,28 @@ static const struct mtk_gate infra_ao_clks[] = {
 		 &mtk_clk_gate_ops_setclr),
 	GATE_MTK(CLK_INFRA_AO_UART1_CG, "infracfg_ao_uart1_cg",
 		 "uart_sel", &infra_ao_cg_regs, 23,
+		 &mtk_clk_gate_ops_setclr),
+	/*
+	 * The vendor driver parents these two gates on f26m_sel, which is a
+	 * fixed 26 MHz clock derived from clk26m. Use clk26m directly, as the
+	 * upstream MT8192 clock driver does.
+	 */
+	GATE_MTK(CLK_INFRA_AO_UNIPRO_SYSCLK_CG,
+		 "infracfg_ao_unipro_sysclk_cg", "ufs_sel",
+		 &infra_ao_cg2_regs, 11, &mtk_clk_gate_ops_setclr),
+	GATE_MTK(CLK_INFRA_AO_UNIPRO_TICK_CG,
+		 "infracfg_ao_unipro_tick_cg", "clk26m",
+		 &infra_ao_cg2_regs, 12, &mtk_clk_gate_ops_setclr),
+	GATE_MTK(CLK_INFRA_AO_UFS_MP_SAP_BCLK_CG,
+		 "infracfg_ao_ufs_mp_sap_bclk_cg", "clk26m",
+		 &infra_ao_cg2_regs, 13, &mtk_clk_gate_ops_setclr),
+	GATE_MTK(CLK_INFRA_AO_UFS_CG, "infracfg_ao_ufs_cg", "ufs_sel",
+		 &infra_ao_cg2_regs, 28, &mtk_clk_gate_ops_setclr),
+	GATE_MTK(CLK_INFRA_AO_AES_UFSFDE_CG,
+		 "infracfg_ao_aes_ufsfde_cg", "aes_ufsfde_sel",
+		 &infra_ao_cg2_regs, 29, &mtk_clk_gate_ops_setclr),
+	GATE_MTK(CLK_INFRA_AO_UFS_TICK_CG, "infracfg_ao_ufs_tick_cg",
+		 "ufs_sel", &infra_ao_cg2_regs, 30,
 		 &mtk_clk_gate_ops_setclr),
 };
 
@@ -223,5 +289,5 @@ static struct platform_driver clk_mt6873_driver = {
 };
 module_platform_driver(clk_mt6873_driver);
 
-MODULE_DESCRIPTION("MediaTek MT6873 minimal UART and PMIC wrapper clocks");
+MODULE_DESCRIPTION("MediaTek MT6873 minimal UART, PMIC and UFS clocks");
 MODULE_LICENSE("GPL");
