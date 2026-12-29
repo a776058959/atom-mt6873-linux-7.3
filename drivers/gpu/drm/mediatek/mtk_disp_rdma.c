@@ -87,11 +87,21 @@ struct mtk_disp_rdma {
 	void				(*vblank_cb)(void *data);
 	void				*vblank_cb_data;
 	u32				fifo_size;
+	unsigned int			diag_irq;
+	unsigned int			diag_enable;
+	unsigned int			diag_start;
 };
 
 static irqreturn_t mtk_disp_rdma_irq_handler(int irq, void *dev_id)
 {
 	struct mtk_disp_rdma *priv = dev_id;
+	u32 diag_sta = readl(priv->regs + DISP_REG_RDMA_INT_STATUS);
+	u32 diag_en = readl(priv->regs + DISP_REG_RDMA_INT_ENABLE);
+
+	if (priv->diag_irq < 4) {
+		priv->diag_irq++;
+		pr_info("ATOM-DIAG-RDMA irq#%u status=0x%08x inten=0x%08x global=0x%08x fifo=0x%08x cb=%d\n", priv->diag_irq, diag_sta, diag_en, readl(priv->regs + DISP_REG_RDMA_GLOBAL_CON), readl(priv->regs + DISP_REG_RDMA_FIFO_CON), !!priv->vblank_cb);
+	}
 
 	/* Clear frame completion interrupt */
 	writel(0x0, priv->regs + DISP_REG_RDMA_INT_STATUS);
@@ -136,6 +146,10 @@ void mtk_rdma_enable_vblank(struct device *dev)
 {
 	rdma_update_bits(dev, DISP_REG_RDMA_INT_ENABLE, RDMA_FRAME_END_INT,
 			 RDMA_FRAME_END_INT);
+	if (rdma->diag_enable < 3) {
+		rdma->diag_enable++;
+		pr_info("ATOM-DIAG-RDMA enable_vblank#%u inten=0x%08x status=0x%08x global=0x%08x fifo=0x%08x size=%ux%u start=0x%08x\n", rdma->diag_enable, readl(rdma->regs + DISP_REG_RDMA_INT_ENABLE), readl(rdma->regs + DISP_REG_RDMA_INT_STATUS), readl(rdma->regs + DISP_REG_RDMA_GLOBAL_CON), readl(rdma->regs + DISP_REG_RDMA_FIFO_CON), readl(rdma->regs + DISP_REG_RDMA_SIZE_CON_0) & 0xfff, readl(rdma->regs + DISP_REG_RDMA_SIZE_CON_1) & 0xfffff, readl(rdma->regs + DISP_RDMA_MEM_START_ADDR));
+	}
 }
 
 void mtk_rdma_disable_vblank(struct device *dev)
@@ -173,8 +187,14 @@ void mtk_rdma_clk_disable(struct device *dev)
 
 void mtk_rdma_start(struct device *dev)
 {
+	struct mtk_disp_rdma *rdma = dev_get_drvdata(dev);
+
 	rdma_update_bits(dev, DISP_REG_RDMA_GLOBAL_CON, RDMA_ENGINE_EN,
 			 RDMA_ENGINE_EN);
+	if (rdma->diag_start < 2) {
+		rdma->diag_start++;
+		pr_info("ATOM-DIAG-RDMA start#%u global=0x%08x fifo=0x%08x inten=0x%08x status=0x%08x\n", rdma->diag_start, readl(rdma->regs + DISP_REG_RDMA_GLOBAL_CON), readl(rdma->regs + DISP_REG_RDMA_FIFO_CON), readl(rdma->regs + DISP_REG_RDMA_INT_ENABLE), readl(rdma->regs + DISP_REG_RDMA_INT_STATUS));
+	}
 }
 
 void mtk_rdma_stop(struct device *dev)

@@ -68,6 +68,8 @@ struct mtk_crtc {
 	/* lock for display hardware access */
 	struct mutex			hw_lock;
 	bool				config_updating;
+	unsigned int			diag_updates;
+	unsigned int			diag_irqs;
 	/* lock for config_updating to cmd buffer */
 	spinlock_t			config_lock;
 
@@ -571,6 +573,10 @@ static void mtk_crtc_update_config(struct mtk_crtc *mtk_crtc, bool needs_vblank)
 	spin_lock_irqsave(&mtk_crtc->config_lock, flags);
 	mtk_crtc->config_updating = true;
 	spin_unlock_irqrestore(&mtk_crtc->config_lock, flags);
+	if (mtk_crtc->diag_updates < 4) {
+		mtk_crtc->diag_updates++;
+		pr_info("ATOM-DIAG-CRTC update#%u needs_vblank=%d shadow=%d cmdq=%d layers=%u enabled=%d\n", mtk_crtc->diag_updates, needs_vblank, priv->data->shadow_register, IS_ENABLED(CONFIG_MTK_CMDQ) && !!mtk_crtc->cmdq_client.chan, mtk_crtc->layer_nr, mtk_crtc->enabled);
+	}
 
 	if (needs_vblank)
 		mtk_crtc->pending_needs_vblank = true;
@@ -648,6 +654,11 @@ static void mtk_crtc_ddp_irq(void *data)
 	struct drm_crtc *crtc = data;
 	struct mtk_crtc *mtk_crtc = to_mtk_crtc(crtc);
 	struct mtk_drm_private *priv = crtc->dev->dev_private;
+
+	if (mtk_crtc->diag_irqs < 4) {
+		mtk_crtc->diag_irqs++;
+		pr_info("ATOM-DIAG-CRTC ddp_irq#%u event=%d pending=%d shadow=%d\n", mtk_crtc->diag_irqs, !!mtk_crtc->event, mtk_crtc->pending_needs_vblank, priv->data->shadow_register);
+	}
 
 #if IS_REACHABLE(CONFIG_MTK_CMDQ)
 	struct drm_device *dev = mtk_crtc->base.dev;

@@ -182,11 +182,21 @@ struct mtk_disp_ovl {
 	const struct mtk_disp_ovl_data	*data;
 	void				(*vblank_cb)(void *data);
 	void				*vblank_cb_data;
+	unsigned int			diag_irq;
+	unsigned int			diag_vblank;
+	unsigned int			diag_start;
 };
 
 static irqreturn_t mtk_disp_ovl_irq_handler(int irq, void *dev_id)
 {
 	struct mtk_disp_ovl *priv = dev_id;
+	u32 diag_sta = readl(priv->regs + DISP_REG_OVL_INTSTA);
+	u32 diag_en = readl(priv->regs + DISP_REG_OVL_INTEN);
+
+	if (priv->diag_irq < 4) {
+		priv->diag_irq++;
+		pr_info("ATOM-DIAG-OVL irq#%u intsta=0x%08x inten=0x%08x cb=%d\n", priv->diag_irq, diag_sta, diag_en, !!priv->vblank_cb);
+	}
 
 	/* Clear frame completion interrupt */
 	writel(0x0, priv->regs + DISP_REG_OVL_INTSTA);
@@ -223,6 +233,10 @@ void mtk_ovl_enable_vblank(struct device *dev)
 
 	writel(0x0, ovl->regs + DISP_REG_OVL_INTSTA);
 	writel_relaxed(OVL_FME_CPL_INT, ovl->regs + DISP_REG_OVL_INTEN);
+	if (ovl->diag_vblank < 3) {
+		ovl->diag_vblank++;
+		pr_info("ATOM-DIAG-OVL enable_vblank#%u intsta=0x%08x inten=0x%08x en=0x%08x\n", ovl->diag_vblank, readl(ovl->regs + DISP_REG_OVL_INTSTA), readl(ovl->regs + DISP_REG_OVL_INTEN), readl(ovl->regs + DISP_REG_OVL_EN));
+	}
 }
 
 void mtk_ovl_disable_vblank(struct device *dev)
@@ -331,6 +345,10 @@ void mtk_ovl_start(struct device *dev)
 			       ovl->regs + DISP_REG_OVL_EN);
 	else
 		writel_relaxed(OVL_EN, ovl->regs + DISP_REG_OVL_EN);
+	if (ovl->diag_start < 2) {
+		ovl->diag_start++;
+		pr_info("ATOM-DIAG-OVL start#%u en=0x%08x src=0x%08x dp=0x%08x inten=0x%08x intsta=0x%08x\n", ovl->diag_start, readl(ovl->regs + DISP_REG_OVL_EN), readl(ovl->regs + DISP_REG_OVL_SRC_CON), readl(ovl->regs + DISP_REG_OVL_DATAPATH_CON), readl(ovl->regs + DISP_REG_OVL_INTEN), readl(ovl->regs + DISP_REG_OVL_INTSTA));
+	}
 }
 
 void mtk_ovl_stop(struct device *dev)
