@@ -111,7 +111,7 @@ static int s6e8fc01_on(struct s6e8fc01 *ctx)
 	S6E8FC01_WRITE_SEQ(dsi_ctx, 0x53, 0x20);
 	/* Stage9 A/B: force maximum panel brightness, ignoring saved user value. */
 	ctx->backlight->props.brightness = ctx->backlight->props.max_brightness;
-	ctx->backlight->props.power = FB_BLANK_UNBLANK;
+	ctx->backlight->props.power = BACKLIGHT_POWER_ON;
 	dev_info(&ctx->dsi->dev, "PANEL_TRACE on force brightness=%d max=%d power=%d\n",
 		 ctx->backlight->props.brightness, ctx->backlight->props.max_brightness, ctx->backlight->props.power);
 	ret = s6e8fc01_write_brightness(ctx, ctx->backlight->props.brightness);
