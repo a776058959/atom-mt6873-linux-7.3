@@ -89,4 +89,13 @@ config MTK_SOCINFO
 	  information about the SoC to the userspace including the
 	  manufacturer name, marketing name and soc name.
 
+config MT6875_MCUPM
+	tristate "MediaTek MT6875 MCUPM minimal mailbox transport"
+	depends on OF && OF_RESERVED_MEM && DEBUG_FS
+	help
+	  Say yes here to add a minimal, polling-only mailbox transport for
+	  the MediaTek MT6875 MCUPM firmware.  The initial driver exposes a
+	  single debugfs-triggered platform alive request and does not send
+	  any CPU DVFS command.
+
 endmenu
