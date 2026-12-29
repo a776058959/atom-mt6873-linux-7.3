@@ -909,6 +909,7 @@ config DRM_PANEL_SAMSUNG_AMS639RQ08
 config DRM_PANEL_SAMSUNG_S6E8FC01
 	tristate "Samsung S6E8FC01 AMOLED DSI video-mode panel"
 	depends on GPIOLIB && OF && REGULATOR
+	depends on BACKLIGHT_CLASS_DEVICE
 	depends on DRM_MIPI_DSI
 	help
 	  Say Y here if you want to enable support for the Samsung
