@@ -14,6 +14,7 @@
 #include <linux/soc/mediatek/mtk-mmsys.h>
 
 #include "mtk-mmsys.h"
+#include "mt6873-mmsys.h"
 #include "mt8167-mmsys.h"
 #include "mt8173-mmsys.h"
 #include "mt8183-mmsys.h"
@@ -122,6 +123,8 @@ static const struct mtk_mmsys_driver_data mt8192_mmsys_driver_data = {
 
 static const struct mtk_mmsys_driver_data mt6873_mmsys_driver_data = {
 	.clk_driver = "clk-mt6873-mm",
+	.routes = mt6873_mmsys_routing_table,
+	.num_routes = ARRAY_SIZE(mt6873_mmsys_routing_table),
 };
 
 static const struct mtk_mmsys_driver_data mt8195_vdosys0_driver_data = {
