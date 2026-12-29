@@ -1,8 +1,16 @@
 diff --git a/drivers/cpufreq/mediatek-cpufreq.c b/drivers/cpufreq/mediatek-cpufreq.c
-index 7172267..8f7ff69 100644
+index 7172267..43aa8fe 100644
 --- a/drivers/cpufreq/mediatek-cpufreq.c
 +++ b/drivers/cpufreq/mediatek-cpufreq.c
-@@ -15,6 +15,9 @@
+@@ -8,6 +8,7 @@
+ #include <linux/cpu.h>
+ #include <linux/cpufreq.h>
+ #include <linux/cpumask.h>
++#include <linux/arch_topology.h>
+ #include <linux/minmax.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
+@@ -15,6 +16,9 @@
  #include <linux/platform_device.h>
  #include <linux/pm_opp.h>
  #include <linux/regulator/consumer.h>
@@ -12,7 +20,7 @@ index 7172267..8f7ff69 100644
  
  struct mtk_cpufreq_platform_data {
  	int min_volt_shift;
-@@ -57,6 +60,8 @@ struct mtk_cpu_dvfs_info {
+@@ -57,6 +61,8 @@ struct mtk_cpu_dvfs_info {
  	const struct mtk_cpufreq_platform_data *soc_data;
  	int vtrack_max;
  	bool ccifreq_bound;
@@ -21,7 +29,7 @@ index 7172267..8f7ff69 100644
  };
  
  static struct platform_device *cpufreq_pdev;
-@@ -313,6 +318,50 @@ out:
+@@ -313,6 +319,60 @@ out:
  	return ret;
  }
  
@@ -45,6 +53,7 @@ index 7172267..8f7ff69 100644
 +{
 +	struct mtk_cpu_dvfs_info *info = policy->driver_data;
 +	int ret;
++	int cpu;
 +
 +	/*
 +	 * cpufreq_frequency_table_cpuinfo() only raises cpuinfo.max_freq.
@@ -54,6 +63,15 @@ index 7172267..8f7ff69 100644
 +	ret = cpufreq_boost_set_sw(policy, enable);
 +	if (ret)
 +		return ret;
++
++	/*
++	 * schedutil derives its maximum target from capacity_freq_ref, which
++	 * arch_topology initialized to the non-boost ceiling. Follow the boost
++	 * window so full utilization can briefly request the turbo OPPs and
++	 * falls back to the sustained cap when the window closes.
++	 */
++	for_each_cpu(cpu, policy->related_cpus)
++		per_cpu(capacity_freq_ref, cpu) = policy->cpuinfo.max_freq;
 +
 +	if (enable) {
 +		info->boost_cpu = policy->cpu;
@@ -72,7 +90,7 @@ index 7172267..8f7ff69 100644
  static int mtk_cpufreq_opp_notifier(struct notifier_block *nb,
  				    unsigned long event, void *data)
  {
-@@ -562,6 +611,7 @@ out_put_cci_dev:
+@@ -562,6 +622,7 @@ out_put_cci_dev:
  
  static void mtk_cpu_dvfs_info_release(struct mtk_cpu_dvfs_info *info)
  {
@@ -80,7 +98,7 @@ index 7172267..8f7ff69 100644
  	regulator_disable(info->proc_reg);
  	regulator_put(info->proc_reg);
  	if (info->sram_reg) {
-@@ -611,6 +661,7 @@ static void mtk_cpufreq_exit(struct cpufreq_policy *policy)
+@@ -611,6 +672,7 @@ static void mtk_cpufreq_exit(struct cpufreq_policy *policy)
  {
  	struct mtk_cpu_dvfs_info *info = policy->driver_data;
  
@@ -88,7 +106,7 @@ index 7172267..8f7ff69 100644
  	dev_pm_opp_free_cpufreq_table(info->cpu_dev, &policy->freq_table);
  }
  
-@@ -623,6 +674,7 @@ static struct cpufreq_driver mtk_cpufreq_driver = {
+@@ -623,6 +685,7 @@ static struct cpufreq_driver mtk_cpufreq_driver = {
  	.get = cpufreq_generic_get,
  	.init = mtk_cpufreq_init,
  	.exit = mtk_cpufreq_exit,
@@ -96,7 +114,7 @@ index 7172267..8f7ff69 100644
  	.register_em = cpufreq_register_em_with_opp,
  	.name = "mtk-cpufreq",
  };
-@@ -651,6 +703,7 @@ static int mtk_cpufreq_probe(struct platform_device *pdev)
+@@ -651,6 +714,7 @@ static int mtk_cpufreq_probe(struct platform_device *pdev)
  		}
  
  		info->soc_data = data;
