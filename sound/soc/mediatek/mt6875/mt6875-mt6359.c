@@ -9,6 +9,7 @@
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
+#include <linux/slab.h>
 #include <sound/soc.h>
 #include <sound/pcm_params.h>
 
@@ -318,6 +319,94 @@ static const struct snd_kcontrol_new mt6875_mt6359_controls[] = {
 	SOC_DAPM_PIN_SWITCH("Earpiece"),
 };
 
+/*
+ * SX TLV mixers store a register base in min and a step count in max, so the
+ * generic snd_soc_limit_volume() rejects them. Preserve max for the register
+ * mask, set ASoC's platform_max limit, and clamp the live value via the
+ * normal kcontrol callbacks.
+ */
+static int mt6875_mt6359_limit_sx_volume(struct snd_soc_card *card,
+					 const char *name, int limit)
+{
+	struct snd_kcontrol *kctl;
+	struct soc_mixer_control *mc;
+	struct snd_ctl_elem_value *uctl;
+	int ret;
+
+	kctl = snd_soc_card_get_kcontrol(card, name);
+	if (!kctl) {
+		dev_err(card->dev, "volume control '%s' not found\n", name);
+		return -ENOENT;
+	}
+
+	mc = (struct soc_mixer_control *)kctl->private_value;
+	if (limit <= 0 || limit >= mc->max) {
+		dev_err(card->dev, "invalid SX volume limit %d for '%s'\n",
+			limit, name);
+		return -EINVAL;
+	}
+
+	uctl = kzalloc(sizeof(*uctl), GFP_KERNEL);
+	if (!uctl)
+		return -ENOMEM;
+
+	ret = kctl->get(kctl, uctl);
+	if (ret < 0) {
+		dev_err(card->dev, "failed to read '%s': %d\n", name, ret);
+		goto out;
+	}
+
+	dev_info(card->dev, "%s current=%ld, limiting to %d\n", name,
+		 uctl->value.integer.value[0], limit);
+	mc->platform_max = limit;
+
+	if (uctl->value.integer.value[0] > limit) {
+		uctl->value.integer.value[0] = limit;
+		ret = kctl->put(kctl, uctl);
+		if (ret < 0) {
+			dev_err(card->dev, "failed to clamp '%s': %d\n",
+				name, ret);
+			goto out;
+		}
+	}
+	ret = 0;
+
+out:
+	kfree(uctl);
+	return ret;
+}
+
+/*
+ * The ASP path bypasses the vendor DSP protection firmware. Keep the
+ * CS35L41 output gain conservatively bounded even if a userspace mixer later
+ * raises its controls. Digital control value 741 is about -9.5 dB (value
+ * 57 would be about -95 dB); analog raw 1 is +1.5 dB (default 0 is +0.5 dB).
+ */
+static int mt6875_mt6359_late_probe(struct snd_soc_card *card)
+{
+	int ret;
+
+	ret = mt6875_mt6359_limit_sx_volume(card, "Digital PCM Volume", 741);
+	if (ret) {
+		dev_err(card->dev,
+			"failed to cap Digital PCM Volume at 741 (-9.5 dB): %d\n",
+			ret);
+		return ret;
+	}
+
+	ret = snd_soc_limit_volume(card, "Analog PCM Volume", 1);
+	if (ret) {
+		dev_err(card->dev,
+			"failed to cap Analog PCM Volume at +1.5 dB: %d\n",
+			ret);
+		return ret;
+	}
+
+	dev_info(card->dev,
+		 "ASP gain caps applied: Digital PCM Volume <= 741 (-9.5 dB), Analog PCM Volume <= 1 (+1.5 dB)\n");
+	return 0;
+}
+
 static struct snd_soc_card mt6875_mt6359_card = {
 	.name = CARD_NAME,
 	.driver_name = DRIVER_NAME,
@@ -330,6 +419,7 @@ static struct snd_soc_card mt6875_mt6359_card = {
 	.num_dapm_widgets = ARRAY_SIZE(mt6875_mt6359_widgets),
 	.dapm_routes = mt6875_mt6359_routes,
 	.num_dapm_routes = ARRAY_SIZE(mt6875_mt6359_routes),
+	.late_probe = mt6875_mt6359_late_probe,
 };
 
 static int mt6875_mt6359_soc_probe(struct mtk_soc_card_data *soc_card_data, bool legacy)
