@@ -30,6 +30,8 @@
 
 #define PMIF_DELAY_US   2
 #define PMIF_TIMEOUT_US (10 * 1000)
+/* Cold-boot PMIF may stay busy longer than the normal command timeout. */
+#define PMIF_WFVLDCLR_TIMEOUT_US (50 * 1000)
 
 #define PMIF_CHAN_OFFSET 0x5
 #define PMIF_RCS_IRQ_MASK	GENMASK(7, 0)
@@ -404,7 +406,7 @@ static int pmif_spmi_read_cmd(struct spmi_controller *ctrl, u8 opc, u8 sid,
 						data,
 						GET_SWINF(data) == SWINF_WFVLDCLR ||
 						GET_SWINFERR(data),
-						PMIF_DELAY_US, PMIF_TIMEOUT_US / 2);
+						PMIF_DELAY_US, PMIF_WFVLDCLR_TIMEOUT_US);
 		if (ret < 0)
 			continue;
 
