@@ -12,10 +12,14 @@ maintainers:
 
 properties:
   compatible:
-    enum:
-      - mediatek,mt8183-ufshci
-      - mediatek,mt8192-ufshci
-      - mediatek,mt8195-ufshci
+    oneOf:
+      - items:
+          - const: mediatek,mt6873-ufshci
+          - const: mediatek,mt8183-ufshci
+      - enum:
+          - mediatek,mt8183-ufshci
+          - mediatek,mt8192-ufshci
+          - mediatek,mt8195-ufshci
 
   clocks:
     minItems: 1
