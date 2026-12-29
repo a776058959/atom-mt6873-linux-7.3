@@ -341,7 +341,7 @@ void mtk_ovl_start(struct device *dev)
 	if (ovl->data->mt6873_quirks)
 		writel_relaxed(readl(ovl->regs + DISP_REG_OVL_EN) |
 			       OVL_EN | OVL_HF_FOVL_CK_ON |
-			       OVL_READ_WRK | OVL_BYPASS_SHADOW,
+			       OVL_READ_WRK,
 			       ovl->regs + DISP_REG_OVL_EN);
 	else
 		writel_relaxed(OVL_EN, ovl->regs + DISP_REG_OVL_EN);
