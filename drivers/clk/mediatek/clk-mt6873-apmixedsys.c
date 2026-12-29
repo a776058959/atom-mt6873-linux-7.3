@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * MediaTek MT6873 APMIXED clock support needed by UART, PMIC, UFS and USB.
+ * MediaTek MT6873 APMIXED clock support needed by the initial bring-up.
  *
  * Register layout and values are derived from the vendor MT6873 clock
  * driver. Only the PLLs used by these minimal clock chains are registered
@@ -53,6 +53,25 @@ static const struct mtk_pll_data mt6873_plls[] = {
 		.pcwbits = 22,
 		.pcwibits = MT6873_INTEGER_BITS,
 		.pcw_reg = 0x30c,
+		.pcw_shift = 0,
+		.pcw_chg_reg = 0,
+		.en_reg = 0,
+	},
+	{
+		.id = CLK_APMIXED_MMPLL,
+		.name = "mmpll",
+		.reg = 0x360,
+		.pwr_reg = 0x36c,
+		.en_mask = BIT(0),
+		.pd_reg = 0x364,
+		.pd_shift = 24,
+		.flags = HAVE_RST_BAR,
+		.rst_bar_mask = BIT(23),
+		.fmin = MT6873_PLL_FMIN,
+		.fmax = MT6873_PLL_FMAX,
+		.pcwbits = 22,
+		.pcwibits = MT6873_INTEGER_BITS,
+		.pcw_reg = 0x364,
 		.pcw_shift = 0,
 		.pcw_chg_reg = 0,
 		.en_reg = 0,
@@ -162,5 +181,5 @@ static struct platform_driver clk_mt6873_apmixed_driver = {
 };
 module_platform_driver(clk_mt6873_apmixed_driver);
 
-MODULE_DESCRIPTION("MediaTek MT6873 APMIXED UART, PMIC, UFS and USB clocks");
+MODULE_DESCRIPTION("MediaTek MT6873 APMIXED bring-up clocks");
 MODULE_LICENSE("GPL");

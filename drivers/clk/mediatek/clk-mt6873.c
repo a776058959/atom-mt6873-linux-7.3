@@ -18,6 +18,7 @@
  *   clk26m/mainpll/ulposc -> axi_sel -> AP_DMA pseudo/real gates
  *   clk26m/mainpll_d4_d8/univpll_d5_d4 -> i2c_sel -> i2c0 gate
  *   i2c0 gate -> imp_iic_wrap_w I2C5 gate
+ *   mainpll/mmpll/univpll -> disp_sel -> MMSYS multimedia gates
  *
  * Unsupported clock IDs remain -ENOENT.
  */
@@ -54,8 +55,12 @@ static const struct mtk_fixed_factor top_divs[] = {
 	FACTOR(CLK_TOP_UNIVPLL_D5_D2, "univpll_d5_d2", "univpll", 1, 10),
 	FACTOR(CLK_TOP_UNIVPLL_D5_D4, "univpll_d5_d4", "univpll", 1, 20),
 	FACTOR(CLK_TOP_UNIVPLL_D6, "univpll_d6", "univpll", 1, 6),
+	FACTOR(CLK_TOP_UNIVPLL_D6_D2, "univpll_d6_d2", "univpll", 1, 12),
 	FACTOR(CLK_TOP_UNIVPLL_D6_D4, "univpll_d6_d4", "univpll", 1, 24),
 	FACTOR(CLK_TOP_UNIVPLL_D6_D8, "univpll_d6_d8", "univpll", 1, 48),
+	FACTOR(CLK_TOP_MMPLL_D5_D2, "mmpll_d5_d2", "mmpll", 1, 10),
+	FACTOR(CLK_TOP_MMPLL_D6_D2, "mmpll_d6_d2", "mmpll", 1, 12),
+	FACTOR(CLK_TOP_MMPLL_D7, "mmpll_d7", "mmpll", 1, 7),
 	FACTOR(CLK_TOP_MSDCPLL_D2, "msdcpll_d2", "msdcpll", 1, 2),
 	FACTOR(CLK_TOP_MSDCPLL_D4, "msdcpll_d4", "msdcpll", 1, 4),
 	FACTOR(CLK_TOP_OSC_D4, "osc_d4", "ulposc", 1, 4),
@@ -116,9 +121,24 @@ static const char * const i2c_parents[] = {
 	"univpll_d5_d4",
 };
 
+static const char * const disp_parents[] = {
+	"clk26m",
+	"univpll_d6_d2",
+	"mainpll_d5_d2",
+	"mmpll_d6_d2",
+	"univpll_d5_d2",
+	"univpll_d4_d2",
+	"mmpll_d7",
+	"univpll_d6",
+	"mainpll_d4",
+	"mmpll_d5_d2",
+};
+
 static const struct mtk_mux top_muxes[] = {
 	MUX_CLR_SET_UPD(CLK_TOP_MUX_AXI, "axi_sel", axi_parents,
 			0x10, 0x14, 0x18, 0, 3, -1, -1),
+	MUX_GATE_CLR_SET_UPD(CLK_TOP_MUX_DISP, "disp_sel", disp_parents,
+			     0x20, 0x24, 0x28, 0, 4, 7, 0x004, 4),
 	MUX_CLR_SET_UPD(CLK_TOP_MUX_UART, "uart_sel", uart_parents,
 			0x70, 0x74, 0x78, 8, 1, 0x004, 25),
 	MUX_CLR_SET_UPD(CLK_TOP_MUX_SPI, "spi_sel", spi_parents,
@@ -429,5 +449,5 @@ static struct platform_driver clk_mt6873_driver = {
 };
 module_platform_driver(clk_mt6873_driver);
 
-MODULE_DESCRIPTION("MediaTek MT6873 minimal bring-up clocks");
+MODULE_DESCRIPTION("MediaTek MT6873 minimal bring-up and display clocks");
 MODULE_LICENSE("GPL");
