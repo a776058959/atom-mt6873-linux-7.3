@@ -165,6 +165,7 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 相关文档：
 
 - [`AGENTS.md`](../AGENTS.md)：给后续 AI/维护者的工程约束、雷区和改动流程。
+- [`docs/DT-GAP-ANALYSIS.md`](DT-GAP-ANALYSIS.md)：主线设备树与原厂 vendor DT 的缺口对照（2026-12-30 快照），以及“先加 disabled 节点”的可行性分析。
 - [`wifi/README.md`](../wifi/README.md)：Wi‑Fi 来源、内建方式、验收明细和已知告警。
 - [`panvk-v9/README.md`](../panvk-v9/README.md)：可选 PanVK v9 用户态 ICD 的输入锁定、构建、安装布局与验证要求。
 - [`docs/legacy/PATCH-STATUS.md`](legacy/PATCH-STATUS.md)、[`docs/legacy/CONFLICT-ANALYSIS.md`](legacy/CONFLICT-ANALYSIS.md)：早期 bring-up 历史快照，不代表当前状态。

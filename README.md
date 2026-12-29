@@ -34,6 +34,7 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 ## 文档与状态
 
 - [`docs/STATUS.md`](docs/STATUS.md)：**唯一集中维护可变状态的文档**——当前默认路线与数值、实测边界、未完成项、分支/tag 现状与 CI 说明。
+- [`docs/DT-GAP-ANALYSIS.md`](docs/DT-GAP-ANALYSIS.md)：主线设备树与原厂 vendor DT 的缺口对照与 disabled 节点可行性分析（2026-12-30 快照）。
 - [`AGENTS.md`](AGENTS.md)：长期稳定的工程约束、设备纪律与改动流程。
 - [`wifi/README.md`](wifi/README.md)：内建 Wi‑Fi 的来源、配置、验收明细与已知告警。
 - [`panvk-v9/README.md`](panvk-v9/README.md)：可选 PanVK v9 用户态 ICD 的锁定输入、构建、安装布局与验证要求。
