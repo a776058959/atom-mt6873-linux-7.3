@@ -155,6 +155,22 @@ static int s6e8fc01_prepare(struct drm_panel *panel)
 	if (ret)
 		goto err_power_off;
 
+	{
+		u8 power_mode = 0;
+		u8 panel_id[3] = { 0 };
+		int read_ret;
+
+		read_ret = mipi_dsi_dcs_read(ctx->dsi, 0x0a, &power_mode, 1);
+		dev_info(&ctx->dsi->dev,
+			 "panel read 0x0a ret=%d value=0x%02x\n",
+			 read_ret, power_mode);
+		read_ret = mipi_dsi_dcs_read(ctx->dsi, 0x04, panel_id,
+					     sizeof(panel_id));
+		dev_info(&ctx->dsi->dev,
+			 "panel read 0x04 ret=%d value=%02x %02x %02x\n",
+			 read_ret, panel_id[0], panel_id[1], panel_id[2]);
+	}
+
 	ctx->prepared = true;
 	return 0;
 
@@ -232,8 +248,30 @@ static const struct backlight_ops s6e8fc01_backlight_ops = {
 static int s6e8fc01_enable(struct drm_panel *panel)
 {
 	struct s6e8fc01 *ctx = to_s6e8fc01(panel);
+	int ret;
 
-	return backlight_enable(ctx->backlight);
+	ret = backlight_enable(ctx->backlight);
+	if (ret)
+		return ret;
+
+	msleep(50);
+	{
+		u8 power_mode = 0;
+		u8 panel_id[3] = { 0 };
+		int read_ret;
+
+		read_ret = mipi_dsi_dcs_read(ctx->dsi, 0x0a, &power_mode, 1);
+		dev_info(&ctx->dsi->dev,
+			 "post-enable read 0x0a ret=%d value=0x%02x\n",
+			 read_ret, power_mode);
+		read_ret = mipi_dsi_dcs_read(ctx->dsi, 0x04, panel_id,
+					     sizeof(panel_id));
+		dev_info(&ctx->dsi->dev,
+			 "post-enable read 0x04 ret=%d value=%02x %02x %02x\n",
+			 read_ret, panel_id[0], panel_id[1], panel_id[2]);
+	}
+
+	return 0;
 }
 
 static int s6e8fc01_disable(struct drm_panel *panel)

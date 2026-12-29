@@ -74,6 +74,7 @@
 #define PA6_RG_U2_SQTH		GENMASK(3, 0)
 
 #define U3P_U2PHYACR4		0x020
+#define P2C_RG_USB20_DP_100K_MODE	BIT(18)
 #define P2C_RG_USB20_GPIO_CTL		BIT(9)
 #define P2C_USB20_GPIO_MODE		BIT(8)
 #define P2C_U2_GPIO_CTR_MSK	(P2C_RG_USB20_GPIO_CTL | P2C_USB20_GPIO_MODE)
@@ -111,6 +112,9 @@
 
 #define U3P_U2PHYDTM1		0x06C
 #define P2C_RG_UART_EN			BIT(16)
+#define P2C_FORCE_VBUSVALID		BIT(13)
+#define P2C_FORCE_SESSEND		BIT(12)
+#define P2C_FORCE_AVALID		BIT(10)
 #define P2C_FORCE_IDDIG		BIT(9)
 #define P2C_RG_VBUSVALID		BIT(5)
 #define P2C_RG_SESSEND			BIT(4)
@@ -135,6 +139,7 @@
 
 #define U3P_U3_PHYA_REG1	0x004
 #define P3A_RG_CLKDRV_AMP		GENMASK(31, 29)
+#define P3A_RG_VUSB10_ON			BIT(29)
 
 #define U3P_U3_PHYA_REG6	0x018
 #define P3A_RG_TX_EIDLE_CM		GENMASK(31, 28)
@@ -286,11 +291,17 @@ enum mtk_phy_version {
  * @slew_ref_clock_mhz:         Default reference clock (in MHz) for slew rate calibration
  * @slew_rate_coefficient:    Coefficient for slew rate calibration
  * @version:                  PHY IP Version
+ * @usb_vusb10_on:            Program RG_SSUSB_VUSB10_ON during U3 PHY setup
+ * @u2_dp_100k_mode:          Select the MT6873 U2 DP 100K mode
+ * @force_u2_session:         Force the MT6873 U2 session-valid inputs
  */
 struct mtk_phy_pdata {
 	bool avoid_rx_sen_degradation;
 	bool sw_pll_48m_to_26m;
 	bool sw_efuse_supported;
+	bool usb_vusb10_on;
+	bool u2_dp_100k_mode;
+	bool force_u2_session;
 	u8 slew_ref_clock_mhz;
 	u8 slew_rate_coefficient;
 	enum mtk_phy_version version;
@@ -757,6 +768,14 @@ static void u3_phy_instance_init(struct mtk_tphy *tphy,
 	void __iomem *phya = u3_banks->phya;
 	void __iomem *phyd = u3_banks->phyd;
 
+	if (tphy->pdata->usb_vusb10_on) {
+		u32 val = readl(phya + U3P_U3_PHYA_REG1);
+
+		mtk_phy_set_bits(phya + U3P_U3_PHYA_REG1, P3A_RG_VUSB10_ON);
+		dev_info(tphy->dev, "enabled SSUSB VUSB10 (was %s)\n",
+			 val & P3A_RG_VUSB10_ON ? "set" : "clear");
+	}
+
 	if (instance->type_force_mode) {
 		/* force phy as usb mode, default is pcie rc mode */
 		mtk_phy_update_field(phyd + U3P_U3_PHYD_TOP1, P3D_RG_PHY_MODE, 1);
@@ -840,6 +859,10 @@ static void u2_phy_instance_init(struct mtk_tphy *tphy,
 
 	mtk_phy_clear_bits(com + U3P_U2PHYACR4, P2C_U2_GPIO_CTR_MSK);
 
+	if (tphy->pdata->u2_dp_100k_mode)
+		mtk_phy_set_bits(com + U3P_U2PHYACR4,
+				 P2C_RG_USB20_DP_100K_MODE);
+
 	if (tphy->pdata->avoid_rx_sen_degradation) {
 		if (!index) {
 			mtk_phy_set_bits(com + U3P_USBPHYACR2, PA2_RG_SIF_U2PLL_FORCE_EN);
@@ -874,9 +897,19 @@ static void u2_phy_instance_power_on(struct mtk_tphy *tphy,
 	/* OTG Enable */
 	mtk_phy_set_bits(com + U3P_USBPHYACR6, PA6_RG_U2_OTG_VBUSCMP_EN);
 
+	if (tphy->pdata->force_u2_session)
+		mtk_phy_set_bits(com + U3P_U2PHYDTM1,
+				 P2C_FORCE_VBUSVALID |
+				 P2C_FORCE_AVALID |
+				 P2C_FORCE_SESSEND);
+
 	mtk_phy_set_bits(com + U3P_U2PHYDTM1, P2C_RG_VBUSVALID | P2C_RG_AVALID);
 
 	mtk_phy_clear_bits(com + U3P_U2PHYDTM1, P2C_RG_SESSEND);
+
+	if (tphy->pdata->force_u2_session)
+		dev_info(tphy->dev, "forced U2 session, DTM1=0x%08x\n",
+			 readl(com + U3P_U2PHYDTM1));
 
 	if (tphy->pdata->avoid_rx_sen_degradation && index) {
 		mtk_phy_set_bits(com + U3D_U2PHYDCR0, P2C_RG_SIF_U2PLL_FORCE_ON);
@@ -1551,11 +1584,23 @@ static const struct mtk_phy_pdata mt8195_pdata = {
 	.version = MTK_PHY_V3,
 };
 
+static const struct mtk_phy_pdata mt6873_pdata = {
+	.avoid_rx_sen_degradation = false,
+	.sw_efuse_supported = true,
+	.slew_ref_clock_mhz = 26,
+	.slew_rate_coefficient = 28,
+	.version = MTK_PHY_V2,
+	.usb_vusb10_on = true,
+	.u2_dp_100k_mode = true,
+	.force_u2_session = true,
+};
+
 static const struct of_device_id mtk_tphy_id_table[] = {
 	{ .compatible = "mediatek,mt2701-u3phy", .data = &tphy_v1_pdata },
 	{ .compatible = "mediatek,mt2712-u3phy", .data = &tphy_v2_pdata },
 	{ .compatible = "mediatek,mt8173-u3phy", .data = &mt8173_pdata },
 	{ .compatible = "mediatek,mt8195-tphy", .data = &mt8195_pdata },
+	{ .compatible = "mediatek,mt6873-tphy", .data = &mt6873_pdata },
 	{ .compatible = "mediatek,generic-tphy-v1", .data = &tphy_v1_pdata },
 	{ .compatible = "mediatek,generic-tphy-v2", .data = &tphy_v2_pdata },
 	{ .compatible = "mediatek,generic-tphy-v3", .data = &tphy_v3_pdata },

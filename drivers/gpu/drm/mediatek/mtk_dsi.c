@@ -42,6 +42,8 @@
 #define TE_RDY_INT_FLAG			BIT(2)
 #define VM_DONE_INT_FLAG		BIT(3)
 #define EXT_TE_RDY_INT_FLAG		BIT(4)
+#define SLEEPOUT_DONE_INT_FLAG		BIT(6)
+#define SLEEPIN_ULPS_DONE_INT_FLAG	BIT(15)
 #define DSI_BUSY			BIT(31)
 
 #define DSI_CON_CTRL		0x10
@@ -55,6 +57,7 @@
 #define SYNC_PULSE_MODE			1
 #define SYNC_EVENT_MODE			2
 #define BURST_MODE			3
+#define SLEEP_MODE			BIT(20)
 #define FRM_MODE			BIT(16)
 #define MIX_MODE			BIT(17)
 
@@ -115,6 +118,10 @@
 #define LD0_HS_TX_EN			BIT(0)
 #define LD0_ULPM_EN			BIT(1)
 #define LD0_WAKEUP_EN			BIT(2)
+#define LDX_ULPM_AS_L0			BIT(3)
+
+#define DSI_TIME_CON0		0xa0
+#define SLEEPOUT_START			BIT(2)
 
 #define DSI_PHY_TIMECON0	0x110
 #define LPX				GENMASK(7, 0)
@@ -195,11 +202,13 @@ struct mtk_dsi_driver_data {
 	bool has_size_ctl;
 	bool cmdq_long_packet_ctl;
 	bool support_per_frame_lp;
+	bool use_peripheral_hs_rate;
 };
 
 struct mtk_dsi {
 	struct device *dev;
 	struct mipi_dsi_host host;
+	struct mipi_dsi_device *peripheral;
 	struct drm_encoder encoder;
 	struct drm_bridge bridge;
 	struct drm_bridge *next_bridge;
@@ -677,15 +686,23 @@ static s32 mtk_dsi_switch_to_cmd_mode(struct mtk_dsi *dsi, u8 irq_flag, u32 t)
 	}
 }
 
+static bool mtk_dsi_is_mt6873(struct mtk_dsi *dsi);
+static void mtk_dsi_mt6873_enter_ulps(struct mtk_dsi *dsi);
+static void mtk_dsi_mt6873_exit_ulps(struct mtk_dsi *dsi);
+
 static void mtk_dsi_lane_ready(struct mtk_dsi *dsi)
 {
 	if (!dsi->lanes_ready) {
 		dsi->lanes_ready = true;
 		mtk_dsi_rxtx_control(dsi);
 		usleep_range(30, 100);
-		mtk_dsi_reset_dphy(dsi);
-		mtk_dsi_clk_ulp_mode_leave(dsi);
-		mtk_dsi_lane0_ulp_mode_leave(dsi);
+		if (mtk_dsi_is_mt6873(dsi))
+			mtk_dsi_mt6873_exit_ulps(dsi);
+		else {
+			mtk_dsi_reset_dphy(dsi);
+			mtk_dsi_clk_ulp_mode_leave(dsi);
+			mtk_dsi_lane0_ulp_mode_leave(dsi);
+		}
 		mtk_dsi_clk_hs_mode(dsi, 0);
 		usleep_range(1000, 3000);
 		/* The reaction time after pulling up the mipi signal for dsi_rx */
@@ -708,8 +725,13 @@ static int mtk_dsi_poweron(struct mtk_dsi *dsi)
 	}
 	bit_per_pixel = ret;
 
-	dsi->data_rate = DIV_ROUND_UP_ULL(dsi->vm.pixelclock * bit_per_pixel,
-					  dsi->lanes);
+	if (dsi->driver_data->use_peripheral_hs_rate &&
+	    dsi->peripheral && dsi->peripheral->hs_rate) {
+		dsi->data_rate = dsi->peripheral->hs_rate;
+	} else {
+		dsi->data_rate = DIV_ROUND_UP_ULL(dsi->vm.pixelclock * bit_per_pixel,
+						  dsi->lanes);
+	}
 
 	ret = clk_set_rate(dsi->hs_clk, dsi->data_rate);
 	if (ret < 0) {
@@ -758,6 +780,62 @@ err_refcount:
 	return ret;
 }
 
+static bool mtk_dsi_is_mt6873(struct mtk_dsi *dsi)
+{
+	return of_device_is_compatible(dsi->dev->of_node,
+				       "mediatek,mt6873-dsi");
+}
+
+static void mtk_dsi_mt6873_enter_ulps(struct mtk_dsi *dsi)
+{
+	u32 status;
+	int ret;
+
+	mtk_dsi_mask(dsi, DSI_INTSTA, SLEEPIN_ULPS_DONE_INT_FLAG, 0);
+	mtk_dsi_mask(dsi, DSI_PHY_LCCON, LC_HS_TX_EN, 0);
+	mtk_dsi_mask(dsi, DSI_PHY_LD0CON, LDX_ULPM_AS_L0, LDX_ULPM_AS_L0);
+	mtk_dsi_mask(dsi, DSI_PHY_LD0CON, LD0_ULPM_EN, LD0_ULPM_EN);
+	mtk_dsi_mask(dsi, DSI_PHY_LCCON, LC_ULPM_EN, LC_ULPM_EN);
+
+	ret = readl_poll_timeout(dsi->regs + DSI_INTSTA, status,
+				 status & SLEEPIN_ULPS_DONE_INT_FLAG,
+				 1000, 2000000);
+	if (ret)
+		dev_warn(dsi->dev, "mt6873 ULPS enter timeout intsta=%08x\n",
+			 readl(dsi->regs + DSI_INTSTA));
+}
+
+static void mtk_dsi_mt6873_exit_ulps(struct mtk_dsi *dsi)
+{
+	/*
+	 * Vendor computes this from a MHz data_rate:
+	 * (data_rate * 1000) / (1024 * 8) + 1.  Mainline stores Hz.
+	 */
+	u32 wake_up_prd = dsi->data_rate / 8192000 + 1;
+	u32 status;
+	int ret;
+
+	mtk_dsi_reset_dphy(dsi);
+	mtk_dsi_mask(dsi, DSI_INTSTA, SLEEPOUT_DONE_INT_FLAG, 0);
+	mtk_dsi_mask(dsi, DSI_PHY_LD0CON, LDX_ULPM_AS_L0, LDX_ULPM_AS_L0);
+	mtk_dsi_mask(dsi, DSI_MODE_CTRL, SLEEP_MODE, SLEEP_MODE);
+	mtk_dsi_mask(dsi, DSI_TIME_CON0, 0xffff, wake_up_prd);
+	mtk_dsi_mask(dsi, DSI_START, SLEEPOUT_START, 0);
+	mtk_dsi_mask(dsi, DSI_START, SLEEPOUT_START, SLEEPOUT_START);
+
+	ret = readl_poll_timeout(dsi->regs + DSI_INTSTA, status,
+				 status & SLEEPOUT_DONE_INT_FLAG,
+				 1000, 2000000);
+	if (ret)
+		dev_warn(dsi->dev, "mt6873 ULPS exit timeout intsta=%08x\n",
+			 readl(dsi->regs + DSI_INTSTA));
+	mtk_dsi_mask(dsi, DSI_PHY_LD0CON, LDX_ULPM_AS_L0, 0);
+	mtk_dsi_mask(dsi, DSI_MODE_CTRL, SLEEP_MODE, 0);
+	mtk_dsi_mask(dsi, DSI_START, SLEEPOUT_START, 0);
+	mtk_dsi_reset_engine(dsi);
+}
+
+
 static void mtk_dsi_poweroff(struct mtk_dsi *dsi)
 {
 	if (WARN_ON(dsi->refcount == 0))
@@ -777,8 +855,12 @@ static void mtk_dsi_poweroff(struct mtk_dsi *dsi)
 
 	mtk_dsi_switch_to_cmd_mode(dsi, VM_DONE_INT_FLAG, 500);
 	mtk_dsi_reset_engine(dsi);
-	mtk_dsi_lane0_ulp_mode_enter(dsi);
-	mtk_dsi_clk_ulp_mode_enter(dsi);
+	if (mtk_dsi_is_mt6873(dsi))
+		mtk_dsi_mt6873_enter_ulps(dsi);
+	else {
+		mtk_dsi_lane0_ulp_mode_enter(dsi);
+		mtk_dsi_clk_ulp_mode_enter(dsi);
+	}
 	/* set the lane number as 0 to pull down mipi */
 	writel(0, dsi->regs + DSI_TXRX_CTRL);
 
@@ -996,6 +1078,7 @@ static int mtk_dsi_host_attach(struct mipi_dsi_host *host,
 	struct drm_device *drm = dsi->bridge.dev;
 	int ret;
 
+	dsi->peripheral = device;
 	dsi->lanes = device->lanes;
 	dsi->format = device->format;
 	dsi->mode_flags = device->mode_flags;
@@ -1030,6 +1113,7 @@ static int mtk_dsi_host_detach(struct mipi_dsi_host *host,
 
 	component_del(host->dev, &mtk_dsi_component_ops);
 	drm_bridge_remove(&dsi->bridge);
+	dsi->peripheral = NULL;
 	return 0;
 }
 
@@ -1289,6 +1373,7 @@ static const struct mtk_dsi_driver_data mt6873_dsi_driver_data = {
 	.reg_shadow_dbg_off = 0x190,
 	.bypass_shadow = true,
 	.has_size_ctl = true,
+	.use_peripheral_hs_rate = true,
 };
 
 static const struct mtk_dsi_driver_data mt2701_dsi_driver_data = {
