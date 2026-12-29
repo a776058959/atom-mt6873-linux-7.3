@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/pinctrl/mediatek,mt6873-pinctrl.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: MediaTek MT6873 Pin Controller
+
+maintainers:
+  - Sean Wang <sean.wang@mediatek.com>
+
+description:
+  The MediaTek MT6873 pin controller is used to configure SoC pins and
+  provide GPIO and external interrupt controller functionality.
+
+properties:
+  compatible:
+    const: mediatek,mt6873-pinctrl
+
+  gpio-controller: true
+
+  '#gpio-cells':
+    description:
+      Number of cells in a GPIO specifier. The generic two-cell GPIO binding
+      is used.
+    const: 2
+
+  gpio-ranges:
+    maxItems: 1
+
+  gpio-line-names: true
+
+  reg:
+    minItems: 11
+    maxItems: 11
+
+  reg-names:
+    items:
+      - const: iocfg0
+      - const: iocfg_rm
+      - const: iocfg_bm
+      - const: iocfg_bl
+      - const: iocfg_br
+      - const: iocfg_lm
+      - const: iocfg_lb
+      - const: iocfg_rt
+      - const: iocfg_lt
+      - const: iocfg_tl
+      - const: eint
+
+  interrupt-controller: true
+
+  '#interrupt-cells':
+    const: 2
+
+  interrupts:
+    description: The interrupt output to the system interrupt controller.
+    maxItems: 1
+
+patternProperties:
+  '-pins$':
+    type: object
+    additionalProperties: false
+    patternProperties:
+      '^pins':
+        type: object
+        description:
+          A pinctrl group describing pin multiplexing and configuration.
+        $ref: pinmux-node.yaml#
+
+        properties:
+          pinmux:
+            description:
+              An array of encoded pin and mux values. The supported values are
+              defined by the MT6873 pin-function bindings.
+
+          bias-disable: true
+          bias-pull-down:
+            oneOf:
+              - type: boolean
+                description: Normal pull-down.
+              - enum: [100, 101, 102, 103]
+                description: PUPD/R1/R0 pull-down type.
+              - enum: [200, 201, 202, 203]
+                description: RSEL pull-down type.
+          bias-pull-up:
+            oneOf:
+              - type: boolean
+                description: Normal pull-up.
+              - enum: [100, 101, 102, 103]
+                description: PUPD/R1/R0 pull-up type.
+              - enum: [200, 201, 202, 203]
+                description: RSEL pull-up type.
+          input-enable: true
+          input-disable: true
+          input-schmitt-enable: true
+          input-schmitt-disable: true
+          output-high: true
+          output-low: true
+
+        required:
+          - pinmux
+
+        additionalProperties: false
+
+allOf:
+  - $ref: pinctrl.yaml#
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - interrupts
+  - interrupt-controller
+  - '#interrupt-cells'
+  - gpio-controller
+  - '#gpio-cells'
+  - gpio-ranges
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
+    pinctrl@10005000 {
+        compatible = "mediatek,mt6873-pinctrl";
+        reg = <0x10005000 0x1000>,
+              <0x11c20000 0x1000>,
+              <0x11d10000 0x1000>,
+              <0x11d30000 0x1000>,
+              <0x11d40000 0x1000>,
+              <0x11e20000 0x1000>,
+              <0x11e70000 0x1000>,
+              <0x11ea0000 0x1000>,
+              <0x11f20000 0x1000>,
+              <0x11f30000 0x1000>,
+              <0x1000b000 0x1000>;
+        reg-names = "iocfg0", "iocfg_rm", "iocfg_bm",
+                    "iocfg_bl", "iocfg_br", "iocfg_lm",
+                    "iocfg_lb", "iocfg_rt", "iocfg_lt",
+                    "iocfg_tl", "eint";
+        gpio-controller;
+        #gpio-cells = <2>;
+        gpio-ranges = <&pinctrl 0 0 220>;
+        interrupt-controller;
+        #interrupt-cells = <2>;
+        interrupts = <GIC_SPI 212 IRQ_TYPE_LEVEL_HIGH 0>;
+    };
