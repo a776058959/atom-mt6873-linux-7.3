@@ -8,6 +8,7 @@
 #include <linux/cpu.h>
 #include <linux/cpufreq.h>
 #include <linux/cpumask.h>
+#include <linux/arch_topology.h>
 #include <linux/minmax.h>
 #include <linux/module.h>
 #include <linux/of.h>
@@ -15,6 +16,9 @@
 #include <linux/platform_device.h>
 #include <linux/pm_opp.h>
 #include <linux/regulator/consumer.h>
+#include <linux/workqueue.h>
+
+#define MTK_BOOST_WINDOW_MS 5000
 
 struct mtk_cpufreq_platform_data {
 	int min_volt_shift;
@@ -57,6 +61,8 @@ struct mtk_cpu_dvfs_info {
 	const struct mtk_cpufreq_platform_data *soc_data;
 	int vtrack_max;
 	bool ccifreq_bound;
+	struct delayed_work boost_work;
+	unsigned int boost_cpu;
 };
 
 static struct platform_device *cpufreq_pdev;
@@ -313,6 +319,60 @@ out:
 	return ret;
 }
 
+static void mtk_cpufreq_boost_work(struct work_struct *work)
+{
+	struct mtk_cpu_dvfs_info *info = container_of(work, struct mtk_cpu_dvfs_info,
+						       boost_work.work);
+	unsigned int cpu = info->boost_cpu;
+	int ret;
+
+	ret = cpufreq_boost_set_policy(cpu, false);
+	if (ret)
+		dev_warn(info->cpu_dev, "cpu%u: failed to revoke timed boost: %d\n",
+			 cpu, ret);
+	else
+		dev_info(info->cpu_dev, "cpu%u: timed boost window expired, sustained cap restored\n",
+			 cpu);
+}
+
+static int mtk_cpufreq_set_boost(struct cpufreq_policy *policy, int enable)
+{
+	struct mtk_cpu_dvfs_info *info = policy->driver_data;
+	int ret;
+	int cpu;
+
+	/*
+	 * cpufreq_frequency_table_cpuinfo() only raises cpuinfo.max_freq.
+	 * Reset it so disabling boost also recalculates the non-turbo ceiling.
+	 */
+	policy->cpuinfo.max_freq = 0;
+	ret = cpufreq_boost_set_sw(policy, enable);
+	if (ret)
+		return ret;
+
+	/*
+	 * schedutil derives its maximum target from capacity_freq_ref, which
+	 * arch_topology initialized to the non-boost ceiling. Follow the boost
+	 * window so full utilization can briefly request the turbo OPPs and
+	 * falls back to the sustained cap when the window closes.
+	 */
+	for_each_cpu(cpu, policy->related_cpus)
+		per_cpu(capacity_freq_ref, cpu) = policy->cpuinfo.max_freq;
+
+	if (enable) {
+		info->boost_cpu = policy->cpu;
+		mod_delayed_work(system_wq, &info->boost_work,
+				 msecs_to_jiffies(MTK_BOOST_WINDOW_MS));
+		dev_info(info->cpu_dev, "cpu%u: boost enabled for %u ms\n",
+			 policy->cpu, MTK_BOOST_WINDOW_MS);
+	} else {
+		cancel_delayed_work(&info->boost_work);
+		dev_info(info->cpu_dev, "cpu%u: boost disabled\n", policy->cpu);
+	}
+
+	return 0;
+}
+
 static int mtk_cpufreq_opp_notifier(struct notifier_block *nb,
 				    unsigned long event, void *data)
 {
@@ -562,6 +622,7 @@ out_put_cci_dev:
 
 static void mtk_cpu_dvfs_info_release(struct mtk_cpu_dvfs_info *info)
 {
+	cancel_delayed_work_sync(&info->boost_work);
 	regulator_disable(info->proc_reg);
 	regulator_put(info->proc_reg);
 	if (info->sram_reg) {
@@ -611,6 +672,7 @@ static void mtk_cpufreq_exit(struct cpufreq_policy *policy)
 {
 	struct mtk_cpu_dvfs_info *info = policy->driver_data;
 
+	cancel_delayed_work_sync(&info->boost_work);
 	dev_pm_opp_free_cpufreq_table(info->cpu_dev, &policy->freq_table);
 }
 
@@ -623,6 +685,7 @@ static struct cpufreq_driver mtk_cpufreq_driver = {
 	.get = cpufreq_generic_get,
 	.init = mtk_cpufreq_init,
 	.exit = mtk_cpufreq_exit,
+	.set_boost = mtk_cpufreq_set_boost,
 	.register_em = cpufreq_register_em_with_opp,
 	.name = "mtk-cpufreq",
 };
@@ -651,6 +714,7 @@ static int mtk_cpufreq_probe(struct platform_device *pdev)
 		}
 
 		info->soc_data = data;
+		INIT_DELAYED_WORK(&info->boost_work, mtk_cpufreq_boost_work);
 		ret = mtk_cpu_dvfs_info_init(info, cpu);
 		if (ret)
 			goto release_dvfs_info_list;
