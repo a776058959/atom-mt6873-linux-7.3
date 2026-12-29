@@ -73,6 +73,21 @@ static const struct mtk_fixed_factor top_divs[] = {
 	FACTOR(CLK_TOP_OSC_D10, "osc_d10", "ulposc", 1, 10),
 	FACTOR(CLK_TOP_OSC_D16, "osc_d16", "ulposc", 1, 16),
 	FACTOR(CLK_TOP_OSC_D20, "osc_d20", "ulposc", 1, 20),
+
+	/* MT6875 audio bring-up: APLL factors and parent dividers (vendor clk-mt6873.c). */
+	FACTOR(CLK_TOP_APLL1, "apll1_ck", "apll1", 1, 1),
+	FACTOR(CLK_TOP_APLL1_D2, "apll1_d2", "apll1", 1, 2),
+	FACTOR(CLK_TOP_APLL1_D4, "apll1_d4", "apll1", 1, 4),
+	FACTOR(CLK_TOP_APLL1_D8, "apll1_d8", "apll1", 1, 8),
+	FACTOR(CLK_TOP_APLL2, "apll2_ck", "apll2", 1, 1),
+	FACTOR(CLK_TOP_APLL2_D2, "apll2_d2", "apll2", 1, 2),
+	FACTOR(CLK_TOP_APLL2_D4, "apll2_d4", "apll2", 1, 4),
+	FACTOR(CLK_TOP_APLL2_D8, "apll2_d8", "apll2", 1, 8),
+	FACTOR(CLK_TOP_MAINPLL_D5_D8, "mainpll_d5_d8", "mainpll", 1, 40),
+	FACTOR(CLK_TOP_MAINPLL_D7_D8, "mainpll_d7_d8", "mainpll", 1, 56),
+	FACTOR(CLK_TOP_MAINPLL_D4_D16, "mainpll_d4_d16", "mainpll", 1, 64),
+	FACTOR(CLK_TOP_MAINPLL_D7_D4, "mainpll_d7_d4", "mainpll", 1, 28),
+	FACTOR(CLK_TOP_UNIVPLL_D7, "univpll_d7", "univpll", 1, 7),
 };
 
 static const char * const axi_parents[] = {
@@ -163,6 +178,51 @@ static const char * const mfg_pll_parents[] = {
 	"mfgpll_ck",
 };
 
+
+static const char * const audio_parents[] = {
+	"clk26m",
+	"mainpll_d5_d8",
+	"mainpll_d7_d8",
+	"mainpll_d4_d16",
+};
+
+static const char * const aud_intbus_parents[] = {
+	"clk26m",
+	"mainpll_d4_d4",
+	"mainpll_d7_d4",
+};
+
+static const char * const aud_engen1_parents[] = {
+	"clk26m",
+	"apll1_d2",
+	"apll1_d4",
+	"apll1_d8",
+};
+
+static const char * const aud_engen2_parents[] = {
+	"clk26m",
+	"apll2_d2",
+	"apll2_d4",
+	"apll2_d8",
+};
+
+static const char * const aud_1_parents[] = {
+	"clk26m",
+	"apll1_ck",
+};
+
+static const char * const aud_2_parents[] = {
+	"clk26m",
+	"apll2_ck",
+};
+
+static const char * const audio_h_parents[] = {
+	"clk26m",
+	"univpll_d7",
+	"apll1_ck",
+	"apll2_ck",
+};
+
 static const struct mtk_mux top_muxes[] = {
 	MUX_CLR_SET_UPD(CLK_TOP_MUX_AXI, "axi_sel", axi_parents,
 			0x10, 0x14, 0x18, 0, 3, -1, -1),
@@ -193,6 +253,22 @@ static const struct mtk_mux top_muxes[] = {
 	MUX_CLR_SET_UPD(CLK_TOP_MUX_SPMI_MST, "spmi_mst_sel",
 			spmi_mst_parents, 0x100, 0x104, 0x108, 8, 3,
 			0x008, 30),
+
+	/* MT6875 audio top muxes. Register/field values from vendor clk-mt6873.c. */
+	MUX_CLR_SET_UPD(CLK_TOP_AUDIO_SEL, "audio_sel", audio_parents,
+			0x80, 0x84, 0x88, 24, 2, 0x008, 0),
+	MUX_CLR_SET_UPD(CLK_TOP_AUD_INTBUS_SEL, "aud_intbus_sel",
+			aud_intbus_parents, 0x90, 0x94, 0x98, 0, 2, 0x008, 1),
+	MUX_CLR_SET_UPD(CLK_TOP_AUD_ENGEN1_SEL, "aud_engen1_sel",
+			aud_engen1_parents, 0xd0, 0xd4, 0xd8, 0, 2, 0x008, 17),
+	MUX_CLR_SET_UPD(CLK_TOP_AUD_ENGEN2_SEL, "aud_engen2_sel",
+			aud_engen2_parents, 0xd0, 0xd4, 0xd8, 8, 2, 0x008, 18),
+	MUX_CLR_SET_UPD(CLK_TOP_AUD_1_SEL, "aud_1_sel", aud_1_parents,
+			0xe0, 0xe4, 0xe8, 0, 1, 0x008, 21),
+	MUX_CLR_SET_UPD(CLK_TOP_AUD_2_SEL, "aud_2_sel", aud_2_parents,
+			0xe0, 0xe4, 0xe8, 8, 1, 0x008, 22),
+	MUX_CLR_SET_UPD(CLK_TOP_AUDIO_H_SEL, "audio_h_sel", audio_h_parents,
+			0x100, 0x104, 0x108, 0, 2, 0x008, 29),
 };
 
 static const struct mtk_gate_regs infra_ao_cg_regs = {
@@ -226,6 +302,11 @@ static const struct mtk_gate_regs infra_ao_cg5_regs = {
 };
 
 static const struct mtk_gate infra_ao_clks[] = {
+	/* MT6875 audio bring-up: INFRA audio bus and 26 MHz bclk gates. */
+	GATE_MTK(CLK_INFRA_AO_AUDIO_CG, "infracfg_ao_audio_cg",
+		 "axi_sel", &infra_ao_cg1_regs, 25, &mtk_clk_gate_ops_setclr),
+	GATE_MTK(CLK_INFRA_AO_AUDIO_26M_CG, "infracfg_ao_audio_26m_cg",
+		 "f26m_sel", &infra_ao_cg2_regs, 4, &mtk_clk_gate_ops_setclr),
 	GATE_MTK(CLK_INFRA_AO_PMIC_CG_TMR, "infracfg_ao_pmic_cg_tmr",
 		 "f26m_sel", &infra_ao_cg_regs, 0,
 		 &mtk_clk_gate_ops_setclr),

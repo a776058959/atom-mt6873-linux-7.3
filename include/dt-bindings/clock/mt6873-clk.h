@@ -50,7 +50,28 @@
 #define CLK_TOP_OSC_D20			137
 #define CLK_TOP_F26M_CK_D2		140
 #define CLK_TOP_MFGPLL_CK		147
-#define CLK_TOP_NR_CLK			171
+/* MT6875 audio bring-up additions: audio top muxes, APLL factors and dividers. */
+#define CLK_TOP_AUDIO_SEL		171
+#define CLK_TOP_AUD_INTBUS_SEL		172
+#define CLK_TOP_AUD_ENGEN1_SEL		173
+#define CLK_TOP_AUD_ENGEN2_SEL		174
+#define CLK_TOP_AUD_1_SEL		175
+#define CLK_TOP_AUD_2_SEL		176
+#define CLK_TOP_AUDIO_H_SEL		177
+#define CLK_TOP_APLL1			178
+#define CLK_TOP_APLL1_D2		179
+#define CLK_TOP_APLL1_D4		180
+#define CLK_TOP_APLL1_D8		181
+#define CLK_TOP_APLL2			182
+#define CLK_TOP_APLL2_D2		183
+#define CLK_TOP_APLL2_D4		184
+#define CLK_TOP_APLL2_D8		185
+#define CLK_TOP_MAINPLL_D5_D8		186
+#define CLK_TOP_MAINPLL_D7_D8		187
+#define CLK_TOP_MAINPLL_D4_D16		188
+#define CLK_TOP_MAINPLL_D7_D4		189
+#define CLK_TOP_UNIVPLL_D7		190
+#define CLK_TOP_NR_CLK			191
 
 /* APMIXEDSYS clock IDs. */
 #define CLK_APMIXED_MAINPLL		1
@@ -59,7 +80,9 @@
 #define CLK_APMIXED_MMPLL		4
 #define CLK_APMIXED_MFGPLL		6
 #define CLK_APMIXED_USBPLL		12
-#define CLK_APMIXED_NR_CLK		14
+#define CLK_APMIXED_APLL1		13
+#define CLK_APMIXED_APLL2		14
+#define CLK_APMIXED_NR_CLK		16
 
 /* INFRACFG_AO clock IDs needed by the minimal bring-up clock chains. */
 #define CLK_INFRA_AO_PMIC_CG_TMR	1
@@ -86,7 +109,9 @@
 #define CLK_INFRA_AO_SPI7_CG		116
 #define CLK_INFRA_AO_AP_DMA_PSEUDO_CG	128
 #define CLK_INFRA_AO_AP_DMA_CG		129
-#define CLK_INFRA_AO_NR_CLK		132
+#define CLK_INFRA_AO_AUDIO_CG		132
+#define CLK_INFRA_AO_AUDIO_26M_CG	133
+#define CLK_INFRA_AO_NR_CLK		134
 
 /* IMP_IIC_WRAP_W clock IDs. */
 #define CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO	1
@@ -138,5 +163,40 @@
 #define CLK_MM_26MHZ			36
 #define CLK_MM_32KHZ			37
 #define CLK_MM_NR_CLK			38
+
+/* AUDSYS gate IDs for MT6875 (same layout as MT8192 audsys). */
+#define CLK_AUD_AFE 0
+#define CLK_AUD_22M 1
+#define CLK_AUD_24M 2
+#define CLK_AUD_APLL2_TUNER 3
+#define CLK_AUD_APLL_TUNER 4
+#define CLK_AUD_TDM 5
+#define CLK_AUD_ADC 6
+#define CLK_AUD_DAC 7
+#define CLK_AUD_DAC_PREDIS 8
+#define CLK_AUD_TML 9
+#define CLK_AUD_NLE 10
+#define CLK_AUD_I2S1_B 11
+#define CLK_AUD_I2S2_B 12
+#define CLK_AUD_I2S3_B 13
+#define CLK_AUD_I2S4_B 14
+#define CLK_AUD_CONNSYS_I2S_ASRC 15
+#define CLK_AUD_GENERAL1_ASRC 16
+#define CLK_AUD_GENERAL2_ASRC 17
+#define CLK_AUD_DAC_HIRES 18
+#define CLK_AUD_ADC_HIRES 19
+#define CLK_AUD_ADC_HIRES_TML 20
+#define CLK_AUD_ADDA6_ADC 21
+#define CLK_AUD_ADDA6_ADC_HIRES 22
+#define CLK_AUD_3RD_DAC 23
+#define CLK_AUD_3RD_DAC_PREDIS 24
+#define CLK_AUD_3RD_DAC_TML 25
+#define CLK_AUD_3RD_DAC_HIRES 26
+#define CLK_AUD_I2S5_B 27
+#define CLK_AUD_I2S6_B 28
+#define CLK_AUD_I2S7_B 29
+#define CLK_AUD_I2S8_B 30
+#define CLK_AUD_I2S9_B 31
+#define CLK_AUD_NR_CLK 32
 
 #endif /* _DT_BINDINGS_CLK_MT6873_H */

@@ -35,6 +35,7 @@ obj-$(CONFIG_COMMON_CLK_MT6797_MMSYS) += clk-mt6797-mm.o
 obj-$(CONFIG_COMMON_CLK_MT6797_VDECSYS) += clk-mt6797-vdec.o
 obj-$(CONFIG_COMMON_CLK_MT6797_VENCSYS) += clk-mt6797-venc.o
 obj-$(CONFIG_COMMON_CLK_MT6873) += clk-mt6873-apmixedsys.o
+obj-$(CONFIG_COMMON_CLK_MT6873) += clk-mt6875-aud.o
 obj-$(CONFIG_COMMON_CLK_MT6873) += clk-mt6875-mfg.o clk-mt6873-mm.o \
 				  clk-mt6873.o
 obj-$(CONFIG_COMMON_CLK_MT2701) += clk-mt2701.o
