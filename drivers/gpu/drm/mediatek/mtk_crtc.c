@@ -660,6 +660,10 @@ static void mtk_crtc_ddp_irq(void *data)
 	struct mtk_crtc *mtk_crtc = to_mtk_crtc(crtc);
 	struct mtk_drm_private *priv = crtc->dev->dev_private;
 
+	/* Firmware may leave display IRQs asserted until the first atomic commit. */
+	if (!READ_ONCE(crtc->state))
+		return;
+
 	if (mtk_crtc->diag_irqs < 4) {
 		mtk_crtc->diag_irqs++;
 		pr_info("ATOM-DIAG-CRTC ddp_irq#%u event=%d pending=%d shadow=%d\n", mtk_crtc->diag_irqs, !!mtk_crtc->event, mtk_crtc->pending_needs_vblank, priv->data->shadow_register);

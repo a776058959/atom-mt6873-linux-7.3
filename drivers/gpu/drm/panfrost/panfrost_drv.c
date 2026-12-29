@@ -993,6 +993,10 @@ static int panfrost_probe(struct platform_device *pdev)
 	pm_runtime_enable(pfdev->base.dev);
 	pm_runtime_set_autosuspend_delay(pfdev->base.dev, 50); /* ~3 frames */
 	pm_runtime_use_autosuspend(pfdev->base.dev);
+	/* Temporary Stage8B A/B: keep GPU runtime-active while keeping the fixed rail. */
+	pm_runtime_forbid(pfdev->base.dev);
+	pfdev->trace_armed = true;
+	dev_info(&pdev->dev, "PANFROST_TRACE forced runtime active (power/control=on)\n");
 
 	/*
 	 * Register the DRM device with the core and the connectors with

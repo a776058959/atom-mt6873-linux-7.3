@@ -168,6 +168,7 @@ struct panfrost_device {
 		struct rw_semaphore lock;
 		atomic_t pending;
 	} reset;
+	bool trace_armed;
 
 	struct mutex shrinker_lock;
 	struct list_head shrinker_list;

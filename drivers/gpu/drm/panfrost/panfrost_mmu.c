@@ -6,6 +6,7 @@
 
 #include <linux/atomic.h>
 #include <linux/bitfield.h>
+#include <linux/clk.h>
 #include <linux/delay.h>
 #include <linux/dma-mapping.h>
 #include <linux/interrupt.h>
@@ -80,6 +81,11 @@ static int wait_ready(struct panfrost_device *pfdev, u32 as_nr)
 		val, !(val & AS_STATUS_AS_ACTIVE), 10, 100000);
 
 	if (ret) {
+		if (pfdev->trace_armed) {
+			pfdev->trace_armed = false;
+			dev_err(pfdev->base.dev, "PANFROST_TRACE wait_ready fail as=%u AS_STATUS=%#x GPU_INT_RAWSTAT=%#x JOB_INT_RAWSTAT=%#x JOB_INT_JS_STATE=%#x JS0_STATUS=%#x JS0_HEAD=%#x JS0_TAIL=%#x JS1_STATUS=%#x JS1_HEAD=%#x JS1_TAIL=%#x clk=%lu reg_uv=%d pm=%d usage=%d\n",
+				as_nr, mmu_read(pfdev, AS_STATUS(as_nr)), gpu_read(pfdev, GPU_INT_RAWSTAT), readl(pfdev->iomem + JOB_INT_RAWSTAT), readl(pfdev->iomem + JOB_INT_JS_STATE), readl(pfdev->iomem + JS_STATUS(0)), readl(pfdev->iomem + JS_HEAD_LO(0)), readl(pfdev->iomem + JS_TAIL_LO(0)), readl(pfdev->iomem + JS_STATUS(1)), readl(pfdev->iomem + JS_HEAD_LO(1)), readl(pfdev->iomem + JS_TAIL_LO(1)), clk_get_rate(pfdev->clock), pfdev->regulators ? regulator_get_voltage(pfdev->regulators[0].consumer) : -1, pm_runtime_active(pfdev->base.dev), atomic_read(&pfdev->base.dev->power.usage_count));
+		}
 		/* The GPU hung, let's trigger a reset */
 		panfrost_device_schedule_reset(pfdev);
 		dev_err(pfdev->base.dev, "AS_ACTIVE bit stuck\n");
