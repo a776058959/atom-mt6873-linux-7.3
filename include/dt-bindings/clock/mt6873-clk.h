@@ -6,12 +6,14 @@
 #ifndef _DT_BINDINGS_CLK_MT6873_H
 #define _DT_BINDINGS_CLK_MT6873_H
 
-/* TOPCKGEN clock IDs needed by the UART, PMIC, UFS, SPI and USB chains. */
+/* TOPCKGEN clock IDs needed by the minimal MT6873 bring-up clock chains. */
 #define CLK_TOP_CLK26M			138
+#define CLK_TOP_MUX_AXI			1
 #define CLK_TOP_MUX_UART		29
 #define CLK_TOP_MUX_SPI			30
 #define CLK_TOP_MUX_USB_TOP		43
 #define CLK_TOP_MUX_SSUSB_XHCI		44
+#define CLK_TOP_MUX_I2C			45
 #define CLK_TOP_MUX_AES_UFSFDE		54
 #define CLK_TOP_MUX_UFS			55
 #define CLK_TOP_MAINPLL_D4		72
@@ -23,6 +25,7 @@
 #define CLK_TOP_MAINPLL_D6		81
 #define CLK_TOP_MAINPLL_D6_D2		82
 #define CLK_TOP_MAINPLL_D6_D4		83
+#define CLK_TOP_MAINPLL_D7_D2		85
 #define CLK_TOP_UNIVPLL_D4_D2		91
 #define CLK_TOP_UNIVPLL_D4_D4		92
 #define CLK_TOP_UNIVPLL_D5_D2		95
@@ -32,6 +35,7 @@
 #define CLK_TOP_UNIVPLL_D6_D8		101
 #define CLK_TOP_MSDCPLL_D2		129
 #define CLK_TOP_MSDCPLL_D4		130
+#define CLK_TOP_OSC_D4			133
 #define CLK_TOP_NR_CLK			171
 
 /* APMIXEDSYS clock IDs. */
@@ -41,9 +45,10 @@
 #define CLK_APMIXED_USBPLL		12
 #define CLK_APMIXED_NR_CLK		14
 
-/* INFRACFG_AO clock IDs needed by PMIC, UART, UFS, SPI and USB. */
+/* INFRACFG_AO clock IDs needed by the minimal bring-up clock chains. */
 #define CLK_INFRA_AO_PMIC_CG_TMR	1
 #define CLK_INFRA_AO_PMIC_CG_AP		2
+#define CLK_INFRA_AO_I2C0_CG		12
 #define CLK_INFRA_AO_UART0_CG		22
 #define CLK_INFRA_AO_UART1_CG		23
 #define CLK_INFRA_AO_SPI0_CG		30
@@ -62,6 +67,12 @@
 #define CLK_INFRA_AO_SSUSB_XHCI_CG	86
 #define CLK_INFRA_AO_SPI6_CG		115
 #define CLK_INFRA_AO_SPI7_CG		116
+#define CLK_INFRA_AO_AP_DMA_PSEUDO_CG	128
+#define CLK_INFRA_AO_AP_DMA_CG		129
 #define CLK_INFRA_AO_NR_CLK		132
+
+/* IMP_IIC_WRAP_W clock IDs. */
+#define CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO	1
+#define CLK_IMP_IIC_WRAP_W_NR_CLK		2
 
 #endif /* _DT_BINDINGS_CLK_MT6873_H */
