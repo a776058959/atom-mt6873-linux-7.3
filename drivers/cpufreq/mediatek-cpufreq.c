@@ -9,7 +9,9 @@
 #include <linux/cpufreq.h>
 #include <linux/cpumask.h>
 #include <linux/arch_topology.h>
+#include <linux/kernel_stat.h>
 #include <linux/minmax.h>
+#include <linux/math64.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/of_platform.h>
@@ -19,6 +21,12 @@
 #include <linux/workqueue.h>
 
 #define MTK_BOOST_WINDOW_MS 5000
+#define MTK_AUTO_BOOST_POLL_MS 200
+#define MTK_AUTO_BOOST_BUSY_PCT 85
+#define MTK_AUTO_BOOST_HIGH_SAMPLES 2
+#define MTK_AUTO_BOOST_QUIET_PCT 50
+#define MTK_AUTO_BOOST_QUIET_SAMPLES 2
+#define MTK_AUTO_BOOST_FREQ_TOL_KHZ 2000
 
 struct mtk_cpufreq_platform_data {
 	int min_volt_shift;
@@ -63,6 +71,15 @@ struct mtk_cpu_dvfs_info {
 	bool ccifreq_bound;
 	struct delayed_work boost_work;
 	unsigned int boost_cpu;
+	struct delayed_work auto_boost_work;
+	unsigned int sustained_max_freq;
+	unsigned int boost_max_freq;
+	u64 auto_prev_idle[NR_CPUS];
+	u64 auto_prev_wall[NR_CPUS];
+	unsigned int auto_high_count;
+	unsigned int auto_quiet_count;
+	bool auto_boost_armed;
+	bool auto_monitor_enabled;
 };
 
 static struct platform_device *cpufreq_pdev;
@@ -349,6 +366,13 @@ static int mtk_cpufreq_set_boost(struct cpufreq_policy *policy, int enable)
 	ret = cpufreq_boost_set_sw(policy, enable);
 	if (ret)
 		return ret;
+	/*
+	 * Auto boost enables one policy while the global boost switch may still
+	 * be off. The core filters turbo OPPs on the global flag as well, so
+	 * restore this policy's full ceiling for the timed window explicitly.
+	 */
+	if (enable && !cpufreq_boost_enabled() && info->boost_max_freq > policy->cpuinfo.max_freq)
+		policy->cpuinfo.max_freq = info->boost_max_freq;
 
 	/*
 	 * schedutil derives its maximum target from capacity_freq_ref, which
@@ -360,6 +384,7 @@ static int mtk_cpufreq_set_boost(struct cpufreq_policy *policy, int enable)
 		per_cpu(capacity_freq_ref, cpu) = policy->cpuinfo.max_freq;
 
 	if (enable) {
+		WRITE_ONCE(info->auto_boost_armed, false);
 		info->boost_cpu = policy->cpu;
 		mod_delayed_work(system_wq, &info->boost_work,
 				 msecs_to_jiffies(MTK_BOOST_WINDOW_MS));
@@ -371,6 +396,99 @@ static int mtk_cpufreq_set_boost(struct cpufreq_policy *policy, int enable)
 	}
 
 	return 0;
+}
+
+static void mtk_cpufreq_auto_boost_work(struct work_struct *work)
+{
+	struct mtk_cpu_dvfs_info *info = container_of(work, struct mtk_cpu_dvfs_info,
+						       auto_boost_work.work);
+	struct cpufreq_policy *policy;
+	unsigned int max_busy = 0;
+	bool have_sample = false;
+	int cpu, ret;
+
+	if (!READ_ONCE(info->auto_monitor_enabled))
+		return;
+
+	policy = cpufreq_cpu_get(cpumask_first(&info->cpus));
+	if (!policy)
+		goto reschedule;
+
+	for_each_cpu(cpu, policy->cpus) {
+		u64 idle, wall, d_wall, d_idle;
+		unsigned int busy;
+
+		idle = get_cpu_idle_time_us(cpu, &wall);
+		if (info->auto_prev_wall[cpu] && wall > info->auto_prev_wall[cpu]) {
+			d_wall = wall - info->auto_prev_wall[cpu];
+			d_idle = idle >= info->auto_prev_idle[cpu] ?
+				 idle - info->auto_prev_idle[cpu] : 0;
+			if (d_idle >= d_wall)
+				busy = 0;
+			else
+				busy = (unsigned int)div_u64((d_wall - d_idle) * 100,
+							     d_wall);
+			max_busy = max(max_busy, busy);
+			have_sample = true;
+		}
+		info->auto_prev_idle[cpu] = idle;
+		info->auto_prev_wall[cpu] = wall;
+	}
+
+	if (!have_sample)
+		goto put_reschedule;
+
+	if (policy->boost_enabled) {
+		info->auto_high_count = 0;
+		info->auto_quiet_count = 0;
+		goto put_reschedule;
+	}
+
+	if (max_busy >= MTK_AUTO_BOOST_BUSY_PCT) {
+		info->auto_quiet_count = 0;
+		if (info->auto_high_count < MTK_AUTO_BOOST_HIGH_SAMPLES)
+			info->auto_high_count++;
+	} else {
+		info->auto_high_count = 0;
+	}
+
+	if (max_busy < MTK_AUTO_BOOST_QUIET_PCT) {
+		if (info->auto_quiet_count < MTK_AUTO_BOOST_QUIET_SAMPLES)
+			info->auto_quiet_count++;
+		if (!READ_ONCE(info->auto_boost_armed) &&
+		    info->auto_quiet_count >= MTK_AUTO_BOOST_QUIET_SAMPLES) {
+			WRITE_ONCE(info->auto_boost_armed, true);
+			info->auto_quiet_count = 0;
+			dev_info(info->cpu_dev,
+				 "cpu%u: auto boost re-armed after quiet period\n",
+				 policy->cpu);
+		}
+	} else {
+		info->auto_quiet_count = 0;
+	}
+
+	if (READ_ONCE(info->auto_boost_armed) &&
+	    info->auto_high_count >= MTK_AUTO_BOOST_HIGH_SAMPLES &&
+	    policy->cur + MTK_AUTO_BOOST_FREQ_TOL_KHZ >= info->sustained_max_freq) {
+		WRITE_ONCE(info->auto_boost_armed, false);
+		info->auto_high_count = 0;
+		dev_info(info->cpu_dev,
+			 "cpu%u: auto boost triggered (max_busy=%u%%, cur=%u kHz, sustained=%u kHz, window=%u ms)\n",
+			 policy->cpu, max_busy, policy->cur,
+			 info->sustained_max_freq, MTK_BOOST_WINDOW_MS);
+		ret = cpufreq_boost_set_policy(policy->cpu, true);
+		if (ret)
+			dev_warn(info->cpu_dev,
+				 "cpu%u: auto boost trigger failed: %d\n",
+				 policy->cpu, ret);
+	}
+
+put_reschedule:
+	cpufreq_cpu_put(policy);
+reschedule:
+	if (READ_ONCE(info->auto_monitor_enabled))
+		queue_delayed_work(system_wq, &info->auto_boost_work,
+				   msecs_to_jiffies(MTK_AUTO_BOOST_POLL_MS));
 }
 
 static int mtk_cpufreq_opp_notifier(struct notifier_block *nb,
@@ -622,6 +740,8 @@ out_put_cci_dev:
 
 static void mtk_cpu_dvfs_info_release(struct mtk_cpu_dvfs_info *info)
 {
+	WRITE_ONCE(info->auto_monitor_enabled, false);
+	cancel_delayed_work_sync(&info->auto_boost_work);
 	cancel_delayed_work_sync(&info->boost_work);
 	regulator_disable(info->proc_reg);
 	regulator_put(info->proc_reg);
@@ -643,7 +763,7 @@ static int mtk_cpufreq_init(struct cpufreq_policy *policy)
 {
 	struct mtk_cpu_dvfs_info *info;
 	struct cpufreq_frequency_table *freq_table;
-	int ret;
+	int ret, i;
 
 	info = mtk_cpu_dvfs_info_lookup(policy->cpu);
 	if (!info) {
@@ -665,6 +785,37 @@ static int mtk_cpufreq_init(struct cpufreq_policy *policy)
 	policy->driver_data = info;
 	policy->clk = info->cpu_clk;
 
+	info->sustained_max_freq = 0;
+	info->boost_max_freq = 0;
+	for (i = 0; freq_table[i].frequency != CPUFREQ_TABLE_END; i++) {
+		if (freq_table[i].frequency == CPUFREQ_ENTRY_INVALID)
+			continue;
+		if (freq_table[i].frequency > info->boost_max_freq)
+			info->boost_max_freq = freq_table[i].frequency;
+		if (!(freq_table[i].flags & CPUFREQ_BOOST_FREQ) &&
+		    freq_table[i].frequency > info->sustained_max_freq)
+			info->sustained_max_freq = freq_table[i].frequency;
+	}
+
+	info->auto_high_count = 0;
+	info->auto_quiet_count = 0;
+	memset(info->auto_prev_idle, 0, sizeof(info->auto_prev_idle));
+	memset(info->auto_prev_wall, 0, sizeof(info->auto_prev_wall));
+	if (!info->sustained_max_freq) {
+		dev_warn(info->cpu_dev,
+			 "cpu%u: no non-boost OPP found; auto boost disabled\n",
+			 policy->cpu);
+		WRITE_ONCE(info->auto_monitor_enabled, false);
+	} else {
+		WRITE_ONCE(info->auto_boost_armed, true);
+		WRITE_ONCE(info->auto_monitor_enabled, true);
+		queue_delayed_work(system_wq, &info->auto_boost_work,
+				   msecs_to_jiffies(MTK_AUTO_BOOST_POLL_MS));
+		dev_info(info->cpu_dev,
+			 "cpu%u: auto boost monitor started, sustained max %u kHz\n",
+			 policy->cpu, info->sustained_max_freq);
+	}
+
 	return 0;
 }
 
@@ -672,6 +823,8 @@ static void mtk_cpufreq_exit(struct cpufreq_policy *policy)
 {
 	struct mtk_cpu_dvfs_info *info = policy->driver_data;
 
+	WRITE_ONCE(info->auto_monitor_enabled, false);
+	cancel_delayed_work_sync(&info->auto_boost_work);
 	cancel_delayed_work_sync(&info->boost_work);
 	dev_pm_opp_free_cpufreq_table(info->cpu_dev, &policy->freq_table);
 }
@@ -715,6 +868,7 @@ static int mtk_cpufreq_probe(struct platform_device *pdev)
 
 		info->soc_data = data;
 		INIT_DELAYED_WORK(&info->boost_work, mtk_cpufreq_boost_work);
+		INIT_DELAYED_WORK(&info->auto_boost_work, mtk_cpufreq_auto_boost_work);
 		ret = mtk_cpu_dvfs_info_init(info, cpu);
 		if (ret)
 			goto release_dvfs_info_list;
