@@ -354,6 +354,30 @@ mtk_eint_debounce_process(struct mtk_eint *eint, int index)
 	}
 }
 
+static void mtk_eint_dump_eint214(struct mtk_eint *eint, const char *phase)
+{
+	unsigned int eint_num = 214;
+	unsigned int inst, idx, port;
+	u32 mask;
+
+	if (eint_num >= eint->hw->ap_num)
+		return;
+
+	inst = eint->pins[eint_num].instance;
+	idx = eint->pins[eint_num].index;
+	port = (idx >> 5) & eint->hw->port_mask;
+	mask = BIT(idx & 0x1f);
+
+	dev_info(eint->dev,
+		 "%s eint214 inst=%u idx=%u bit=%08x wake=%08x cur=%08x stat=%08x mask=%08x sens=%08x pol=%08x\n",
+		 phase, inst, idx, mask,
+		 eint->wake_mask[inst][port], eint->cur_mask[inst][port],
+		 readl(mtk_eint_get_offset(eint, eint_num, eint->regs->stat)),
+		 readl(mtk_eint_get_offset(eint, eint_num, eint->regs->mask)),
+		 readl(mtk_eint_get_offset(eint, eint_num, eint->regs->sens)),
+		 readl(mtk_eint_get_offset(eint, eint_num, eint->regs->pol)));
+}
+
 static void mtk_eint_irq_handler(struct irq_desc *desc)
 {
 	struct irq_chip *chip = irq_desc_get_chip(desc);
@@ -372,6 +396,9 @@ static void mtk_eint_irq_handler(struct irq_desc *desc)
 				status &= ~BIT(shift);
 				mask = BIT(shift);
 				eint_num = eint->pin_list[i][shift + j];
+				if (eint_num == 214)
+					dev_info(eint->dev,
+						 "eint214 irq bit=%08x\n", mask);
 
 				/*
 				 * If we get an interrupt on pin that was only required
@@ -427,7 +454,9 @@ static void mtk_eint_irq_handler(struct irq_desc *desc)
 
 int mtk_eint_do_suspend(struct mtk_eint *eint)
 {
+	mtk_eint_dump_eint214(eint, "suspend before");
 	mtk_eint_chip_write_mask(eint, eint->wake_mask);
+	mtk_eint_dump_eint214(eint, "suspend after");
 
 	return 0;
 }
@@ -435,7 +464,9 @@ EXPORT_SYMBOL_GPL(mtk_eint_do_suspend);
 
 int mtk_eint_do_resume(struct mtk_eint *eint)
 {
+	mtk_eint_dump_eint214(eint, "resume before");
 	mtk_eint_chip_write_mask(eint, eint->cur_mask);
+	mtk_eint_dump_eint214(eint, "resume after");
 
 	return 0;
 }
