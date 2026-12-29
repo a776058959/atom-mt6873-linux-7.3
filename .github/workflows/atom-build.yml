@@ -119,9 +119,9 @@ jobs:
             echo "==== wmt initcall ===="
             grep -E ' wmt_detect_driver_init$' System.map || true
             echo "==== wext guard ===="
-            grep -a -m1 -F 'wext: drop cmd' vmlinux
+            grep -a -o -m1 -F 'wext: drop cmd' vmlinux
             echo "==== built-in WMT path ===="
-            grep -a -m1 -F 'built-in mode' vmlinux
+            grep -a -o -m1 -F 'built-in mode' vmlinux
             echo "==== no Wi-Fi kernel modules required ===="
             for ko in wmt_drv.ko wmt_chrdev_wifi.ko wlan_drv_gen4m.ko; do
               found="$(find . -type f -name "$ko" -print -quit)"
