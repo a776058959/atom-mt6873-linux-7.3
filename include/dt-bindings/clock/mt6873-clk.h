@@ -54,6 +54,7 @@
 /* INFRACFG_AO clock IDs needed by the minimal bring-up clock chains. */
 #define CLK_INFRA_AO_PMIC_CG_TMR	1
 #define CLK_INFRA_AO_PMIC_CG_AP		2
+#define CLK_INFRA_AO_GCE_CG		9
 #define CLK_INFRA_AO_I2C0_CG		12
 #define CLK_INFRA_AO_UART0_CG		22
 #define CLK_INFRA_AO_UART1_CG		23
