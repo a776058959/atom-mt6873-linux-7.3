@@ -10,6 +10,7 @@
  *   univpll_d6_d8 -> uart_sel -> uart0/1 gate
  *   clk26m -> f26m_sel -> pmic_tmr/pmic_ap gates
  *   ulposc/26M factors -> spmi_mst_sel -> SPMI PMIF
+ *   mfg_ref/mfgpll -> mfg_pll_sel -> MFG CFG gate
  *   PLL factors -> ufs_sel -> UFS/UNIPRO gates
  *   PLL factors -> aes_ufsfde_sel -> UFS FDE gate
  *   mainpll -> mainpll_d5_d4 -> spi_sel -> SPI0..7 gates
@@ -65,6 +66,7 @@ static const struct mtk_fixed_factor top_divs[] = {
 	FACTOR(CLK_TOP_MMPLL_D7, "mmpll_d7", "mmpll", 1, 7),
 	FACTOR(CLK_TOP_MSDCPLL_D2, "msdcpll_d2", "msdcpll", 1, 2),
 	FACTOR(CLK_TOP_MSDCPLL_D4, "msdcpll_d4", "msdcpll", 1, 4),
+	FACTOR(CLK_TOP_MFGPLL_CK, "mfgpll_ck", "mfgpll", 1, 1),
 	FACTOR(CLK_TOP_F26M_CK_D2, "csw_f26m_ck_d2", "clk26m", 1, 2),
 	FACTOR(CLK_TOP_OSC_D4, "osc_d4", "ulposc", 1, 4),
 	FACTOR(CLK_TOP_OSC_D8, "osc_d8", "ulposc", 1, 8),
@@ -151,11 +153,26 @@ static const char * const spmi_mst_parents[] = {
 	"clkrtc",
 };
 
+static const char * const mfg_ref_parents[] = {
+	"clk26m",
+	"clk26m",
+};
+
+static const char * const mfg_pll_parents[] = {
+	"mfg_ref_sel",
+	"mfgpll_ck",
+};
+
 static const struct mtk_mux top_muxes[] = {
 	MUX_CLR_SET_UPD(CLK_TOP_MUX_AXI, "axi_sel", axi_parents,
 			0x10, 0x14, 0x18, 0, 3, -1, -1),
 	MUX_GATE_CLR_SET_UPD(CLK_TOP_MUX_DISP, "disp_sel", disp_parents,
 			     0x20, 0x24, 0x28, 0, 4, 7, 0x004, 4),
+	MUX_GATE_CLR_SET_UPD(CLK_TOP_MUX_MFG_REF, "mfg_ref_sel",
+			     mfg_ref_parents, 0x50, 0x54, 0x58, 16, 2,
+			     23, 0x004, 18),
+	MUX_CLR_SET_UPD(CLK_TOP_MUX_MFG_PLL, "mfg_pll_sel",
+			mfg_pll_parents, 0x50, 0x54, 0x58, 18, 1, -1, -1),
 	MUX_CLR_SET_UPD(CLK_TOP_MUX_UART, "uart_sel", uart_parents,
 			0x70, 0x74, 0x78, 8, 1, 0x004, 25),
 	MUX_CLR_SET_UPD(CLK_TOP_MUX_SPI, "spi_sel", spi_parents,

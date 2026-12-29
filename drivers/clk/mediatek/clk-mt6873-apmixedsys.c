@@ -113,6 +113,23 @@ static const struct mtk_pll_data mt6873_plls[] = {
 		.pcw_chg_reg = 0,
 		.en_reg = 0,
 	},
+	{
+		.id = CLK_APMIXED_MFGPLL,
+		.name = "mfgpll",
+		.reg = 0x268,
+		.pwr_reg = 0x274,
+		.en_mask = BIT(0),
+		.pd_reg = 0x26c,
+		.pd_shift = 24,
+		.fmin = MT6873_PLL_FMIN,
+		.fmax = MT6873_PLL_FMAX,
+		.pcwbits = 22,
+		.pcwibits = MT6873_INTEGER_BITS,
+		.pcw_reg = 0x26c,
+		.pcw_shift = 0,
+		.pcw_chg_reg = 0,
+		.en_reg = 0,
+	},
 };
 
 static bool clk_mt6873_apmixed_root_is_supported(void)

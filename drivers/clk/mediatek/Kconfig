@@ -379,13 +379,12 @@ config COMMON_CLK_MT6873
 	select COMMON_CLK_MEDIATEK
 	default ARCH_MEDIATEK && ARM64
 	help
-	  This driver provides only the clocks needed by UART0/UART1, the
-	  PMIC wrapper, initial UFS bring-up, the SPI controllers, the USB
-	  xHCI clock chain, and the MT6360 I2C5 clock chain from APMIXED,
-	  TOPCKGEN, INFRACFG_AO, IMP_IIC_WRAP_W and the MMSYS multimedia gate
-	  controller. It does not provide a complete set of MT6873 clocks; other
-	  clock IDs intentionally remain unavailable until their hardware data
-	  is validated.
+	  This driver provides the clocks needed by UART0/UART1, the PMIC
+	  wrapper and SPMI, initial UFS bring-up, the SPI controllers, the USB
+	  xHCI clock chain, the MT6360 I2C5 clock chain and the reviewed MFG
+	  configuration gate. It does not provide a complete set of MT6873
+	  clocks; other clock IDs intentionally remain unavailable until their
+	  hardware data is validated.
 
 config COMMON_CLK_MT7622
 	tristate "Clock driver for MediaTek MT7622"

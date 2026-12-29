@@ -389,14 +389,17 @@ static void panfrost_mmu_flush_range(struct panfrost_device *pfdev,
 				     struct panfrost_mmu *mmu,
 				     u64 iova, u64 size)
 {
+	int ret;
+
 	if (mmu->as < 0)
 		return;
 
-	pm_runtime_get_noresume(pfdev->base.dev);
+	/* The page-table flush must reach a suspended GPU as well. */
+	ret = pm_runtime_resume_and_get(pfdev->base.dev);
+	if (ret < 0)
+		return;
 
-	/* Flush the PTs only if we're already awake */
-	if (pm_runtime_active(pfdev->base.dev))
-		mmu_hw_do_operation(pfdev, mmu, iova, size, AS_COMMAND_FLUSH_PT);
+	mmu_hw_do_operation(pfdev, mmu, iova, size, AS_COMMAND_FLUSH_PT);
 
 	pm_runtime_put_autosuspend(pfdev->base.dev);
 }

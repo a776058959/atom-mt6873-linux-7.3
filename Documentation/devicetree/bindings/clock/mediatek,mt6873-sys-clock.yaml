@@ -26,6 +26,7 @@ properties:
               - mediatek,mt6873-infracfg_ao
               - mediatek,mt6873-apmixedsys
           - const: syscon
+      - const: mediatek,mt6875-mfgcfg
       - items:
           - enum:
               - mediatek,topckgen
