@@ -98,4 +98,13 @@ config MT6875_MCUPM
 	  single debugfs-triggered platform alive request and does not send
 	  any CPU DVFS command.
 
+
+config MT6875_CCF_GATE0C_PROBE
+	bool "MediaTek MT6875 CCF Gate 0c single-write probe"
+	help
+	  One-shot diagnostic probe for the chopin-style CPU clock controller.
+	  Reads ARMPLL/CKDIV state and performs one single same-value write to
+	  ARMPLL_L_CON1 and CKDIV1_LL, then reads back.  Bring-up test only;
+	  it does not change CPU frequency.
+
 endmenu
