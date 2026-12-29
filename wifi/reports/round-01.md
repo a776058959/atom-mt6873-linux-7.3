@@ -1,10 +1,10 @@
 # Stage15 编译探针 Round 01
 
-- CI run: <https://github.com/a776058959/atom-mt6873-linux-7.3/actions/runs/50803118648>
+- CI run: `50803118648`
 - Commit: `cf2e1ab9745ae0b8f45b59e7e980a0a59c0558ae`
 - Kernel: `7.3.8-g6ef6f76b0569-dirty`（7.3.8 + 当前分支继承的 81 个既有补丁）
 - 配置确认：`CONFIG_MODULES=y`、`CONFIG_NET=y`、`CONFIG_CFG80211=y`、`CONFIG_CFG80211_WEXT=y`、`CONFIG_RFKILL=y`。
-- `modules_prepare` 成功；诊断产物：`D:\AAPP\wifi-port\ci-artifacts\run-50803118648`（本地解包目录）。
+- `modules_prepare` 成功；诊断产物：CI run `50803118648` 的构建日志（本地解包目录，不入库）。
 
 ## 结果
 

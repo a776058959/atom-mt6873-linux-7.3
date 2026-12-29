@@ -1,0 +1,11 @@
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -1171,7 +1171,7 @@
+    case 9:
+    case 11:
+    case 14:
+-      if (!os_get_option("PAN_I_WANT_A_BROKEN_VULKAN_DRIVER")) {
++      if (arch != 9 && !os_get_option("PAN_I_WANT_A_BROKEN_VULKAN_DRIVER")) {
+          result = panvk_errorf(instance, VK_ERROR_INCOMPATIBLE_DRIVER,
+                                "WARNING: panvk is not well-tested on v%d, "
+                                "pass PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 "

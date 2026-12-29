@@ -1,0 +1,14 @@
+[Unit]
+Description=MT6875 Stage13A/13B minimal audio probe (1 kHz, 48 kHz, 2 s)
+After=sound.target
+ConditionPathExists=/dev/snd
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'i=0; while [ ! -e /dev/snd/controlC0 ] && [ $i -lt 100 ]; do i=$((i+1)); sleep 0.2; done; exec /usr/local/bin/atom-audio-tone'
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=40
+
+[Install]
+WantedBy=multi-user.target
