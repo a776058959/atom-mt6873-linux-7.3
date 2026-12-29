@@ -1,0 +1,998 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/dts-v1/;
+#include "mt6875.dtsi"
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/phy/phy.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/iio/adc/mediatek,mt6359-auxadc.h>
+
+/*
+ * Xiaomi Redmi 10X 5G (atom), MT6875.
+ * Native mainline DTS rebuilt from the official V13.0.8.0 vendor tree
+ * (dts/vendor/vendor-base.dts + vendor-overlay-0.dts) and verified against
+ * the old mt8192-derived draft only for pin mux values tested on this board.
+ */
+/ {
+	model = "Xiaomi Redmi 10X 5G (atom)";
+	/* Upstream mt6873 drivers and LK board matching expect mediatek,mt6873; mt6875 is our own fallback. */
+	compatible = "xiaomi,atom", "mediatek,mt6873", "mediatek,mt6875";
+
+	aliases {
+		serial0 = &uart0;
+	};
+
+	chosen: chosen {
+		/*
+		 * LK asserts unless this property exists; keep it empty, LK appends
+		 * the final command line itself.  Old tested draft value.
+		 */
+		bootargs = "";
+		stdout-path = "serial0:921600n8";
+	};
+
+	memory@40000000 {
+		device_type = "memory";
+		/* 2 GiB window used by the tested atom boot path. */
+		reg = <0 0x40000000 0 0x80000000>;
+	};
+
+	/*
+	 * Phase 1C full 16-point CPU DVFS tables: real MT6875 values read from
+	 * the running Android /proc/cpufreq/MT_CPU_DVFS_LL|L/cpufreq_oppidx
+	 * tables (freq kHz, voltage code * 10 uV).  The older dvfsp L/B tables
+	 * copied from mt6873-atom-usb.dts are not valid for this MT6875:
+	 * they under-volt A55 1075 MHz to 306 mV (real OPP needs 656.25 mV).
+	 * Rail mapping: LL (A55) -> Vproc2 (6_vbuck3)/VSRAM2 (vsram_proc2),
+	 * L (A76) -> Vproc1 (6_vbuck1)/VSRAM1 (vsram_proc1).
+	 *
+	 * Sustained cap: A55 extended one OPP step to 1.625 GHz for the Stage38 stress test; A76 remains capped at 2.133 GHz. Higher OPPs carry turbo-mode and are exposed briefly through the standard cpufreq boost interface (auto-triggered by the driver).
+	 */
+	cluster0_opp: opp-table-cluster0 {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		opp-2000000000 {
+			opp-hz = /bits/ 64 <2000000000>;
+			opp-microvolt = <850000>;
+			turbo-mode;
+		};
+
+		opp-1875000000 {
+			opp-hz = /bits/ 64 <1875000000>;
+			opp-microvolt = <825000>;
+			turbo-mode;
+		};
+
+		opp-1812000000 {
+			opp-hz = /bits/ 64 <1812000000>;
+			opp-microvolt = <812500>;
+			turbo-mode;
+		};
+
+		opp-1750000000 {
+			opp-hz = /bits/ 64 <1750000000>;
+			opp-microvolt = <800000>;
+			turbo-mode;
+		};
+
+		opp-1687000000 {
+			opp-hz = /bits/ 64 <1687000000>;
+			opp-microvolt = <787500>;
+			turbo-mode;
+		};
+
+		opp-1625000000 {
+			opp-hz = /bits/ 64 <1625000000>;
+			opp-microvolt = <775000>;
+		};
+
+		opp-1541000000 {
+			opp-hz = /bits/ 64 <1541000000>;
+			opp-microvolt = <762500>;
+		};
+
+		opp-1500000000 {
+			opp-hz = /bits/ 64 <1500000000>;
+			opp-microvolt = <750000>;
+		};
+
+		opp-1358000000 {
+			opp-hz = /bits/ 64 <1358000000>;
+			opp-microvolt = <718750>;
+		};
+
+		opp-1181000000 {
+			opp-hz = /bits/ 64 <1181000000>;
+			opp-microvolt = <681250>;
+		};
+
+		opp-1075000000 {
+			opp-hz = /bits/ 64 <1075000000>;
+			opp-microvolt = <656250>;
+		};
+
+		opp-968000000 {
+			opp-hz = /bits/ 64 <968000000>;
+			opp-microvolt = <637500>;
+		};
+
+		opp-862000000 {
+			opp-hz = /bits/ 64 <862000000>;
+			opp-microvolt = <618750>;
+		};
+
+		opp-756000000 {
+			opp-hz = /bits/ 64 <756000000>;
+			opp-microvolt = <600000>;
+		};
+
+		opp-650000000 {
+			opp-hz = /bits/ 64 <650000000>;
+			opp-microvolt = <600000>;
+		};
+
+		opp-500000000 {
+			opp-hz = /bits/ 64 <500000000>;
+			opp-microvolt = <600000>;
+		};
+	};
+
+	cluster1_opp: opp-table-cluster1 {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		opp-2600000000 {
+			opp-hz = /bits/ 64 <2600000000>;
+			opp-microvolt = <893750>;
+			turbo-mode;
+		};
+
+		opp-2433000000 {
+			opp-hz = /bits/ 64 <2433000000>;
+			opp-microvolt = <862500>;
+			turbo-mode;
+		};
+
+		opp-2266000000 {
+			opp-hz = /bits/ 64 <2266000000>;
+			opp-microvolt = <831250>;
+			turbo-mode;
+		};
+
+		opp-2133000000 {
+			opp-hz = /bits/ 64 <2133000000>;
+			opp-microvolt = <800000>;
+		};
+
+		opp-1933000000 {
+			opp-hz = /bits/ 64 <1933000000>;
+			opp-microvolt = <756250>;
+		};
+
+		opp-1800000000 {
+			opp-hz = /bits/ 64 <1800000000>;
+			opp-microvolt = <725000>;
+		};
+
+		opp-1633000000 {
+			opp-hz = /bits/ 64 <1633000000>;
+			opp-microvolt = <700000>;
+		};
+
+		opp-1548000000 {
+			opp-hz = /bits/ 64 <1548000000>;
+			opp-microvolt = <687500>;
+		};
+
+		opp-1383000000 {
+			opp-hz = /bits/ 64 <1383000000>;
+			opp-microvolt = <662500>;
+		};
+
+		opp-1300000000 {
+			opp-hz = /bits/ 64 <1300000000>;
+			opp-microvolt = <650000>;
+		};
+
+		opp-1175000000 {
+			opp-hz = /bits/ 64 <1175000000>;
+			opp-microvolt = <631250>;
+		};
+
+		opp-1133000000 {
+			opp-hz = /bits/ 64 <1133000000>;
+			opp-microvolt = <618750>;
+		};
+
+		opp-1050000000 {
+			opp-hz = /bits/ 64 <1050000000>;
+			opp-microvolt = <606250>;
+		};
+
+		opp-925000000 {
+			opp-hz = /bits/ 64 <925000000>;
+			opp-microvolt = <600000>;
+		};
+
+		opp-841000000 {
+			opp-hz = /bits/ 64 <841000000>;
+			opp-microvolt = <600000>;
+		};
+
+		opp-774000000 {
+			opp-hz = /bits/ 64 <774000000>;
+			opp-microvolt = <600000>;
+		};
+	};
+
+	mcusys: clock-controller@c53a000 {
+		compatible = "mediatek,mt6873-mcusys";
+		reg = <0 0x0c53a000 0 0x1000>;
+		#clock-cells = <1>;
+		clocks = <&clk26m>,
+			 <&apmixed CLK_APMIXED_MAINPLL>,
+			 <&apmixed CLK_APMIXED_UNIVPLL>;
+		clock-names = "clk26m", "mainpll", "univpll";
+		mediatek,apmixedsys = <&apmixed>;
+	};
+
+
+	/*
+	 * MT6875T GPU operating points (vendor segment 3 / segment table 1,
+	 * read from this device's vendor /proc/gpufreq/gpufreq_opp_dump).
+	 * All eight points were verified on this phone under the 6.18 port
+	 * with per-OPP VGPU readback; the 7.3 port kept only 358 MHz until
+	 * Stage21. MT6315 7_vbuck1 is the real VGPU rail. To roll back DVFS,
+	 * restore the single 358000000 Hz / 562500 uV entry.
+	 */
+	atom_gpu_opp_table: opp-table-gpu {
+		compatible = "operating-points-v2";
+
+		opp-358000000 {
+			opp-hz = /bits/ 64 <358000000>;
+			opp-microvolt = <562500>;
+		};
+
+		opp-440000000 {
+			opp-hz = /bits/ 64 <440000000>;
+			opp-microvolt = <587500>;
+		};
+
+		opp-523000000 {
+			opp-hz = /bits/ 64 <523000000>;
+			opp-microvolt = <600000>;
+		};
+
+		opp-605000000 {
+			opp-hz = /bits/ 64 <605000000>;
+			opp-microvolt = <612500>;
+		};
+
+		opp-688000000 {
+			opp-hz = /bits/ 64 <688000000>;
+			opp-microvolt = <625000>;
+		};
+
+		opp-772000000 {
+			opp-hz = /bits/ 64 <772000000>;
+			opp-microvolt = <668750>;
+		};
+
+		opp-855000000 {
+			opp-hz = /bits/ 64 <855000000>;
+			opp-microvolt = <700000>;
+		};
+
+		opp-902000000 {
+			opp-hz = /bits/ 64 <902000000>;
+			opp-microvolt = <718750>;
+		};
+	};
+
+	/* UFS VCC: legacy fixed always-on supply from the tested atom draft. */
+	atom_ufs_vcc: regulator-ufs-vcc {
+		compatible = "regulator-fixed";
+		regulator-name = "atom-ufs-vcc";
+		regulator-min-microvolt = <3000000>;
+		regulator-max-microvolt = <3000000>;
+		regulator-boot-on;
+		regulator-always-on;
+	};
+
+	/*
+	 * CS35L41 VA/VP are not software-controlled in the vendor DT and the
+	 * stock driver has no regulator supply properties.  Keep the inherited
+	 * always-on state as opaque fixed proxies until the actual rails are
+	 * measured; the mainline codec only enables/disables these supplies.
+	 */
+	atom_cs35l41_va: regulator-cs35l41-va {
+		compatible = "regulator-fixed";
+		regulator-name = "atom-cs35l41-va";
+		regulator-boot-on;
+		regulator-always-on;
+	};
+
+	atom_cs35l41_vp: regulator-cs35l41-vp {
+		compatible = "regulator-fixed";
+		regulator-name = "atom-cs35l41-vp";
+		regulator-boot-on;
+		regulator-always-on;
+	};
+
+
+	battery_profile: battery-profile {
+		compatible = "simple-battery";
+		device-chemistry = "lithium-ion";
+		voltage-min-design-microvolt = <3400000>;
+		voltage-max-design-microvolt = <4450000>;
+		charge-full-design-microamp-hours = <4520000>;
+		constant-charge-current-max-microamp = <2000000>;
+		constant-charge-voltage-max-microvolt = <4450000>;
+	};
+
+	mainline_battery: battery {
+		compatible = "adc-battery";
+		/* MT6360 ADC channels: VBAT=4, IBAT=6; temperature from mt6359 auxadc. */
+		io-channels = <&mt6360_adc 4>, <&mt6360_adc 6>,
+			      <&mt6359_adc MT6359_AUXADC_BAT_TEMP>;
+		io-channel-names = "voltage", "current", "temperature";
+		monitored-battery = <&battery_profile>;
+		power-supplies = <&mt6360_charger>;
+		iio-values-are-micro;
+	};
+
+	reserved_memory: reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+		/*
+		 * LK creates the pstore mblock itself; do not claim its range here.
+		 * Vendor ion/sspm/scp carveouts depend on vendor allocators and are
+		 * intentionally not copied until the corresponding mainline drivers
+		 * are ported.
+		 */
+
+		/*
+		 * The tested LK creates pstore/framebuffer/tee mblocks itself and
+		 * rejects overlapping DTB ranges.  Only the two dynamic connectivity
+		 * carveouts from vendor-base.dts are requested here; all other vendor
+		 * ion/sspm/scp ranges stay unclaimed until their mainline owners exist.
+		 */
+		consys_reserved: consys-reserve-memory {
+			compatible = "mediatek,consys-reserve-memory";
+			no-map;
+			size = <0x0 0x400000>;
+			alignment = <0x0 0x1000000>;
+			alloc-ranges = <0x0 0x40000000 0x0 0x80000000>;
+		};
+
+		wifi_reserved: wifi-reserve-memory {
+			compatible = "shared-dma-pool";
+			no-map;
+			size = <0x0 0x600000>;
+			alignment = <0x0 0x1000000>;
+			alloc-ranges = <0x0 0x40000000 0x0 0x80000000>;
+		};
+	};
+};
+
+/* scpsys MFG domains need a supply when the DOMAIN_SUPPLY cap is set. */
+&atom_mfg0_power {
+	clocks = <&topckgen CLK_TOP_MUX_MFG_PLL>;
+	clock-names = "mfg";
+	domain-supply = <&mt6315_7_vbuck1>;
+};
+
+&atom_mfg1_power {
+	domain-supply = <&mt6359_vsram_others_ldo_reg>;
+};
+
+/*
+ * Real MT6315 VGPU rail. The mainline mt6873 PMIF driver and MT6315 regulator
+ * driver are built-in. USID 7 VBUCK1 supplies VGPU and the MFG0 parent
+ * domain; USID 6 VBUCK1/VBUCK3 supply Vproc1/Vproc2 for the CPU clusters.
+ */
+&spmi {
+	compatible = "mediatek,mt6873-spmi";
+	clocks = <&infracfg_ao CLK_INFRA_AO_PMIC_CG_AP>,
+		 <&infracfg_ao CLK_INFRA_AO_PMIC_CG_TMR>,
+		 <&topckgen CLK_TOP_MUX_SPMI_MST>;
+	clock-names = "pmif_sys_ck", "pmif_tmr_ck", "spmimst_clk_mux";
+	assigned-clocks = <&topckgen CLK_TOP_MUX_SPMI_MST>;
+	assigned-clock-parents = <&clk26m>;
+	status = "okay";
+
+	mt6315_6: pmic@6 {
+		compatible = "mediatek,mt6315-regulator";
+		reg = <0x6 0x0>; /* SPMI_USID */
+
+		regulators {
+			mt6315_6_vbuck1: vbuck1 {
+				regulator-name = "Vproc1";
+				regulator-always-on;
+				regulator-boot-on;
+				regulator-min-microvolt = <300000>;
+				regulator-max-microvolt = <1193750>;
+				regulator-enable-ramp-delay = <256>;
+			};
+
+			mt6315_6_vbuck3: vbuck3 {
+				regulator-name = "Vproc2";
+				regulator-always-on;
+				regulator-boot-on;
+				regulator-min-microvolt = <300000>;
+				regulator-max-microvolt = <1193750>;
+				regulator-enable-ramp-delay = <256>;
+			};
+		};
+	};
+
+	mt6315_7: pmic@7 {
+		compatible = "mediatek,mt6315-regulator";
+		reg = <0x7 0x0>; /* SPMI_USID */
+
+		regulators {
+			mt6315_7_vbuck1: vbuck1 {
+				regulator-name = "Vgpu";
+				regulator-min-microvolt = <300000>;
+				regulator-max-microvolt = <1193750>;
+				regulator-enable-ramp-delay = <256>;
+			};
+		};
+	};
+};
+
+&pio {
+	atom_i2c0_pins: i2c0-pins {
+		pins-bus {
+			/* old draft: ATOM_MT6873_PINMUX_GPIO204_SCL0/205_SDA0 */
+			pinmux = <((204 << 8) | 1) ((205 << 8) | 1)>;
+			bias-pull-up;
+		};
+	};
+
+	atom_i2c5_pins: i2c5-pins {
+		pins-bus {
+			/* old draft: ATOM_MT6873_PINMUX_GPIO202_SCL5/203_SDA5 */
+			pinmux = <((202 << 8) | 1) ((203 << 8) | 1)>;
+			bias-pull-up;
+		};
+	};
+	atom_i2c6_pins: i2c6-pins {
+		pins-bus {
+			/* GPIO200/201: SCL6/SDA6 function 1 */
+			pinmux = <((200 << 8) | 1) ((201 << 8) | 1)>;
+			bias-pull-up;
+		};
+	};
+	atom_aud_i2s3_off: aud-i2s3-off {
+		pins-gpio {
+			/* GPIO32/33/35 return to GPIO input with pull-down */
+			pinmux = <(32 << 8) (33 << 8) (35 << 8)>;
+			bias-pull-down;
+			input-enable;
+		};
+	};
+	atom_aud_i2s3_on: aud-i2s3-on {
+		pins-bus {
+			/* GPIO32=I2S3_BCK, GPIO33=I2S3_LRCK, GPIO35=I2S3_DO */
+			pinmux = <((32 << 8) | 1) ((33 << 8) | 1) ((35 << 8) | 1)>;
+			bias-disable;
+		};
+	};
+	atom_touch_pins: touch-pins {
+		pins-int {
+			/* GPIO21 EINT21, mode GPIO */
+			pinmux = <(21 << 8)>;
+			bias-pull-up;
+			input-enable;
+		};
+		pins-reset {
+			pinmux = <(20 << 8)>;
+			bias-pull-up;
+		};
+	};
+	atom_mtu3_usb_pins: mtu3-usbc-reverse-pins {
+		pins-switch-sel {
+			/* old draft: GPIO111/113 output-high (USBC mux selection) */
+			pinmux = <(111 << 8) (113 << 8)>;
+			output-high;
+		};
+		pins-c2-highz {
+			/* old draft: GPIO112 input, schmitt, no bias */
+			pinmux = <(112 << 8)>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+	};
+
+	/* AFE <-> MT6359 MTKAIF pins (vendor-base.dts aud_* pinmux values). */
+	atom_aud_clk_mosi_off: aud-clk-mosi-off {
+		pins-clk {
+			pinmux = <(214 << 8) (215 << 8)>;
+			input-enable;
+			bias-pull-down;
+		};
+	};
+	atom_aud_clk_mosi_on: aud-clk-mosi-on {
+		pins-clk {
+			pinmux = <((214 << 8) | 1) ((215 << 8) | 1)>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+	};
+	atom_aud_dat_mosi_off: aud-dat-mosi-off {
+		pins-dat {
+			pinmux = <(216 << 8) (217 << 8)>;
+			input-enable;
+			bias-pull-down;
+		};
+	};
+	atom_aud_dat_mosi_on: aud-dat-mosi-on {
+		pins-dat {
+			pinmux = <((216 << 8) | 1) ((217 << 8) | 1)>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+	};
+	atom_aud_dat_miso_off: aud-dat-miso-off {
+		pins-dat {
+			pinmux = <(218 << 8) (219 << 8)>;
+			input-enable;
+			bias-pull-down;
+		};
+	};
+	atom_aud_dat_miso_on: aud-dat-miso-on {
+		pins-dat {
+			pinmux = <((218 << 8) | 1) ((219 << 8) | 1)>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+	};
+};
+
+&atom_i2c0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&atom_i2c0_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	/* FocalTech FT3518 touchscreen on I2C0. The edt-ft5x06 driver enables
+	 * its main rail through the generic "vcc" supply name. */
+	touchscreen@38 {
+		compatible = "focaltech,ft3518";
+		reg = <0x38>;
+		interrupt-parent = <&pio>;
+		interrupts = <21 IRQ_TYPE_EDGE_FALLING>;
+		reset-gpios = <&pio 20 GPIO_ACTIVE_LOW>;
+		vcc-supply = <&mt6360_ldo2>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&atom_touch_pins>;
+		touchscreen-size-x = <1080>;
+		touchscreen-size-y = <2400>;
+	};
+};
+
+&atom_i2c5 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&atom_i2c5_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+};
+
+&atom_i2c6 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&atom_i2c6_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	speaker_amp: speaker-amp@40 {
+		compatible = "cirrus,cs35l41";
+		reg = <0x40>;
+		#sound-dai-cells = <1>;
+		reset-gpios = <&pio 30 GPIO_ACTIVE_HIGH>;
+		interrupt-parent = <&pio>;
+		interrupts = <31 IRQ_TYPE_LEVEL_LOW>;
+		VA-supply = <&atom_cs35l41_va>;
+		VP-supply = <&atom_cs35l41_vp>;
+		cirrus,boost-type = <0>;
+		cirrus,boost-peak-milliamp = <4500>;
+		cirrus,boost-ind-nanohenry = <1000>;
+		cirrus,boost-cap-microfarad = <15>;
+		cirrus,gpio2-src-select = <4>;
+		cirrus,gpio2-output-enable;
+	};
+};
+
+&usbphy0 {
+	status = "okay";
+};
+
+&u2port0 {
+	status = "okay";
+};
+
+&u3port0 {
+	status = "okay";
+};
+
+&mtu3 {
+	status = "okay";
+	phys = <&u2port0 PHY_TYPE_USB2>, <&u3port0 PHY_TYPE_USB3>;
+	vusb33-supply = <&mt6359_vusb>;
+	dr_mode = "peripheral";
+	maximum-speed = "high-speed";
+	pinctrl-names = "default";
+	pinctrl-0 = <&atom_mtu3_usb_pins>;
+};
+
+&pwrap {
+	mt6359: pmic {
+		compatible = "mediatek,mt6359";
+		interrupt-parent = <&pio>;
+		interrupts = <214 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-controller;
+		#interrupt-cells = <2>;
+
+
+		audio-codec {
+			compatible = "mediatek,mt6359-sound";
+		};
+
+		mt6359_adc: adc {
+			compatible = "mediatek,mt6359-auxadc";
+			#io-channel-cells = <1>;
+		};
+
+		regulators {
+			compatible = "mediatek,mt6359-regulator";
+
+			mt6359_vusb: ldo_vusb {
+				regulator-name = "vusb";
+				regulator-min-microvolt = <3000000>;
+				regulator-max-microvolt = <3000000>;
+				regulator-enable-ramp-delay = <960>;
+			};
+
+			mt6359_vibr_ldo_reg: ldo_vibr {
+				regulator-name = "vibr";
+				regulator-min-microvolt = <1200000>;
+				regulator-max-microvolt = <3300000>;
+				regulator-enable-ramp-delay = <240>;
+			};
+
+			mt6359_vsram_others_ldo_reg: ldo_vsram_others {
+				regulator-name = "vsram_others";
+				regulator-min-microvolt = <500000>;
+				regulator-max-microvolt = <1293750>;
+				regulator-enable-ramp-delay = <240>;
+			};
+
+			mt6359_vsram_proc2_ldo_reg: ldo_vsram_proc2 {
+				regulator-name = "vsram_proc2";
+				regulator-min-microvolt = <500000>;
+				regulator-max-microvolt = <1293750>;
+				regulator-enable-ramp-delay = <240>;
+				regulator-always-on;
+				regulator-boot-on;
+			};
+
+			mt6359_vsram_proc1_ldo_reg: ldo_vsram_proc1 {
+				regulator-name = "vsram_proc1";
+				regulator-min-microvolt = <500000>;
+				regulator-max-microvolt = <1293750>;
+				regulator-enable-ramp-delay = <240>;
+				regulator-always-on;
+				regulator-boot-on;
+			};
+
+			mt6359_vcn18_ldo_reg: ldo_vcn18 {
+				regulator-name = "vcn18";
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <1800000>;
+			};
+
+			mt6359_vcn13_ldo_reg: ldo_vcn13 {
+				regulator-name = "vcn13";
+				regulator-min-microvolt = <1300000>;
+				regulator-max-microvolt = <1300000>;
+			};
+
+			mt6359_vcn33_1_ldo_reg: ldo_vcn33_1 {
+				regulator-name = "vcn33_1";
+				regulator-min-microvolt = <3300000>;
+				regulator-max-microvolt = <3300000>;
+			};
+
+			mt6359_vcn33_2_ldo_reg: ldo_vcn33_2 {
+				regulator-name = "vcn33_2";
+				regulator-min-microvolt = <3300000>;
+				regulator-max-microvolt = <3300000>;
+			};
+		};
+
+		rtc {
+			compatible = "mediatek,mt6358-rtc";
+		};
+
+		keys {
+			compatible = "mediatek,mt6359-keys";
+
+			power {
+				linux,keycodes = <KEY_POWER>;
+				wakeup-source;
+			};
+		};
+
+		pmic-diag {
+			compatible = "mediatek,mt6359-pmic-diag";
+			interrupt-parent = <&mt6359>;
+			interrupts = <1 IRQ_TYPE_LEVEL_HIGH>,  /* VCORE_OC */
+				     <5 IRQ_TYPE_LEVEL_HIGH>,  /* VPROC1_OC */
+				     <6 IRQ_TYPE_LEVEL_HIGH>,  /* VPROC2_OC */
+				     <31 IRQ_TYPE_LEVEL_HIGH>, /* VSRAM_PROC1_OC */
+				     <32 IRQ_TYPE_LEVEL_HIGH>; /* VSRAM_PROC2_OC */
+			interrupt-names = "vcore_oc", "vproc1_oc", "vproc2_oc",
+					  "vsram_proc1_oc", "vsram_proc2_oc";
+		};
+	};
+};
+
+&atom_i2c5 {
+	mt6360: pmic@34 {
+		compatible = "mediatek,mt6360";
+		reg = <0x34>;
+		wakeup-source;
+		interrupt-parent = <&pio>;
+		interrupts = <24 IRQ_TYPE_EDGE_FALLING>;
+		interrupt-names = "IRQB";
+		interrupt-controller;
+		#interrupt-cells = <1>;
+
+		mt6360_adc: adc {
+			compatible = "mediatek,mt6360-adc";
+			#io-channel-cells = <1>;
+		};
+
+		regulator {
+			compatible = "mediatek,mt6360-regulator";
+
+			mt6360_ldo2: ldo2 {
+				regulator-name = "vtp";
+				regulator-min-microvolt = <3300000>;
+				regulator-max-microvolt = <3300000>;
+				regulator-always-on;
+				regulator-boot-on;
+			};
+		};
+
+		mt6360_charger: charger {
+			compatible = "mediatek,mt6360-chg";
+
+			usb-otg-vbus-regulator {
+				regulator-name = "usb-otg-vbus";
+				regulator-min-microvolt = <4425000>;
+				regulator-max-microvolt = <5825000>;
+			};
+		};
+
+		tcpc {
+			compatible = "mediatek,mt6360-tcpc";
+			interrupt-parent = <&pio>;
+			interrupts = <25 IRQ_TYPE_EDGE_FALLING>;
+			interrupt-names = "PD_IRQB";
+
+			connector {
+				compatible = "usb-c-connector";
+			};
+		};
+	};
+};
+
+/* Display panel topology from the old tested atom draft.  DSI itself stays
+ * disabled until the display pipeline is brought up together. */
+&atom_dsi0 {
+	port {
+		dsi_out: endpoint {
+			remote-endpoint = <&panel_in>;
+		};
+	};
+
+	panel@0 {
+		compatible = "samsung,s6e8fc01";
+		reg = <0>;
+		power-supply = <&mt6359_vibr_ldo_reg>;
+		enable-gpios = <&pio 29 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&pio 42 GPIO_ACTIVE_HIGH>;
+		status = "okay";
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&dsi_out>;
+			};
+		};
+	};
+};
+
+/*
+ * The tested LK writes boot-time EMI/DRAM parameters to /soc/dramc
+ * (or /dramc).  Keep a disabled LK-only target so the post-overlay hook
+ * does not fail; no mainline DRAM controller driver binds to it.
+ */
+&{/soc} {
+	lk_dramc: dramc {
+		status = "disabled";
+	};
+};
+
+/*
+ * LK unconditionally applies the stock atom dtbo overlay.  Its 61 fixup
+ * labels must resolve in this base DTB, but vendor fragments must land on
+ * disabled placeholders (not our real mainline devices, which use atom_*).
+ */
+&{/} {
+	lk_overlay_targets: lk-overlay-targets {
+		status = "disabled";
+		accdet: accdet-placeholder { status = "disabled"; };
+		auxadc: auxadc-placeholder { status = "disabled"; };
+		bat_gm30: bat_gm30-placeholder { status = "disabled"; };
+		camera_af_hw_node: camera_af_hw_node-placeholder { status = "disabled"; };
+		charger: charger-placeholder { status = "disabled"; };
+		consys: consys-placeholder { status = "disabled"; };
+		cp_qc30: cp_qc30-placeholder { status = "disabled"; };
+		dispsys_config: dispsys_config-placeholder { status = "disabled"; };
+		dsi0: dsi0-placeholder { status = "disabled"; };
+		dsi_te: dsi_te-placeholder { status = "disabled"; };
+		fan53870_l1: fan53870_l1-placeholder { status = "disabled"; };
+		fan53870_l2: fan53870_l2-placeholder { status = "disabled"; };
+		fan53870_l3: fan53870_l3-placeholder { status = "disabled"; };
+		fan53870_l4: fan53870_l4-placeholder { status = "disabled"; };
+		fan53870_l5: fan53870_l5-placeholder { status = "disabled"; };
+		fan53870_l6: fan53870_l6-placeholder { status = "disabled"; };
+		fan53870_l7: fan53870_l7-placeholder { status = "disabled"; };
+		goodix_fp: goodix_fp-placeholder { status = "disabled"; };
+		gpio: gpio-placeholder { status = "disabled"; };
+		gpio_usage_mapping: gpio_usage_mapping-placeholder { status = "disabled"; };
+		i2c0: i2c0-placeholder { status = "disabled"; };
+		i2c1: i2c1-placeholder { status = "disabled"; };
+		i2c2: i2c2-placeholder { status = "disabled"; };
+		i2c3: i2c3-placeholder { status = "disabled"; };
+		i2c4: i2c4-placeholder { status = "disabled"; };
+		i2c5: i2c5-placeholder { status = "disabled"; };
+		i2c6: i2c6-placeholder { status = "disabled"; };
+		i2c7: i2c7-placeholder { status = "disabled"; };
+		i2c8: i2c8-placeholder { status = "disabled"; };
+		i2c9: i2c9-placeholder { status = "disabled"; };
+		irtx_pwm: irtx_pwm-placeholder { status = "disabled"; };
+		kd_camera_hw1: kd_camera_hw1-placeholder { status = "disabled"; };
+		keypad: keypad-placeholder { status = "disabled"; };
+		lk_charger: lk_charger-placeholder { status = "disabled"; };
+		md1_sim1_hot_plug_eint: md1_sim1_hot_plug_eint-placeholder { status = "disabled"; };
+		md_auxadc: md_auxadc-placeholder { status = "disabled"; };
+		mrdump_ext_rst: mrdump_ext_rst-placeholder { status = "disabled"; };
+		mt6360_ldo: mt6360_ldo-placeholder { status = "disabled"; };
+		mt6360_pmic: mt6360_pmic-placeholder { status = "disabled"; };
+		mt6360_pmu: mt6360_pmu-placeholder { status = "disabled"; };
+		mt6360_typec: mt6360_typec-placeholder { status = "disabled"; };
+		mt_pmic_vcamio_ldo_reg: mt_pmic_vcamio_ldo_reg-placeholder { status = "disabled"; };
+		mt_pmic_vfp_ldo_reg: mt_pmic_vfp_ldo_reg-placeholder { status = "disabled"; };
+		mt_pmic_vtp_ldo_reg: mt_pmic_vtp_ldo_reg-placeholder { status = "disabled"; };
+		mtkfb: mtkfb-placeholder { status = "disabled"; };
+		odm: odm-placeholder { status = "disabled"; };
+		pd_adapter: pd_adapter-placeholder { status = "disabled"; };
+		pmic_clock_buffer_ctrl: pmic_clock_buffer_ctrl-placeholder { status = "disabled"; };
+		smart_pa: smart_pa-placeholder { status = "disabled"; };
+		spi1: spi1-placeholder { status = "disabled"; };
+		spi7: spi7-placeholder { status = "disabled"; };
+		subpmic_pmu_eint: subpmic_pmu_eint-placeholder { status = "disabled"; };
+		tcpc_pd: tcpc_pd-placeholder { status = "disabled"; };
+		thermal_message: thermal_message-placeholder { status = "disabled"; };
+		touch: touch-placeholder { status = "disabled"; };
+		usb0phy: usb0phy-placeholder { status = "disabled"; };
+		usbpd_pm: usbpd_pm-placeholder { status = "disabled"; };
+		xiaomi_touch: xiaomi_touch-placeholder { status = "disabled"; };
+	};
+
+	/* LK post-overlay hooks look for these compatibles; handoff shims only. */
+	lk_handoff_shims: lk-handoff-shims {
+		status = "disabled";
+
+		lk_scp_shim: scp {
+			compatible = "mediatek,scp";
+			status = "okay";
+		};
+
+		lk_adsp_common_shim: adsp-common {
+			compatible = "mediatek,adsp_common";
+			status = "disabled";
+		};
+	};
+};
+
+/ {
+	sound: sound {
+		compatible = "mediatek,mt6875-mt6359-sound";
+		mediatek,platform = <&afe>;
+		model = "mt6875-mt6359";
+		status = "okay";
+	};
+};
+
+&afe {
+	pinctrl-names = "aud_clk_mosi_off", "aud_clk_mosi_on",
+			"aud_dat_mosi_off", "aud_dat_mosi_on",
+			"aud_dat_miso_off", "aud_dat_miso_on",
+			"aud_gpio_i2s3_off", "aud_gpio_i2s3_on";
+	pinctrl-0 = <&atom_aud_clk_mosi_off>;
+	pinctrl-1 = <&atom_aud_clk_mosi_on>;
+	pinctrl-2 = <&atom_aud_dat_mosi_off>;
+	pinctrl-3 = <&atom_aud_dat_mosi_on>;
+	pinctrl-4 = <&atom_aud_dat_miso_off>;
+	pinctrl-5 = <&atom_aud_dat_miso_on>;
+	pinctrl-6 = <&atom_aud_i2s3_off>;
+	pinctrl-7 = <&atom_aud_i2s3_on>;
+};
+
+&cpu0 {
+	clocks = <&mcusys 0>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster0_opp>;
+	proc-supply = <&mt6315_6_vbuck3>;
+	sram-supply = <&mt6359_vsram_proc2_ldo_reg>;
+};
+
+&cpu1 {
+	clocks = <&mcusys 0>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster0_opp>;
+	proc-supply = <&mt6315_6_vbuck3>;
+	sram-supply = <&mt6359_vsram_proc2_ldo_reg>;
+};
+
+&cpu2 {
+	clocks = <&mcusys 0>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster0_opp>;
+	proc-supply = <&mt6315_6_vbuck3>;
+	sram-supply = <&mt6359_vsram_proc2_ldo_reg>;
+};
+
+&cpu3 {
+	clocks = <&mcusys 0>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster0_opp>;
+	proc-supply = <&mt6315_6_vbuck3>;
+	sram-supply = <&mt6359_vsram_proc2_ldo_reg>;
+};
+
+&cpu4 {
+	clocks = <&mcusys 1>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster1_opp>;
+	proc-supply = <&mt6315_6_vbuck1>;
+	sram-supply = <&mt6359_vsram_proc1_ldo_reg>;
+};
+
+&cpu5 {
+	clocks = <&mcusys 1>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster1_opp>;
+	proc-supply = <&mt6315_6_vbuck1>;
+	sram-supply = <&mt6359_vsram_proc1_ldo_reg>;
+};
+
+&cpu6 {
+	clocks = <&mcusys 1>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster1_opp>;
+	proc-supply = <&mt6315_6_vbuck1>;
+	sram-supply = <&mt6359_vsram_proc1_ldo_reg>;
+};
+
+&cpu7 {
+	clocks = <&mcusys 1>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster1_opp>;
+	proc-supply = <&mt6315_6_vbuck1>;
+	sram-supply = <&mt6359_vsram_proc1_ldo_reg>;
+};
