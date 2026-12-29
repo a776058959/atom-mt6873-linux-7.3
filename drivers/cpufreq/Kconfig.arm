@@ -141,6 +141,15 @@ config ARM_MEDIATEK_CPUFREQ_HW
 	  The driver implements the cpufreq interface for this HW engine.
 	  Say Y if you want to support CPUFreq HW.
 
+config MT6875_CPU_DVFS_RO
+	bool "MediaTek MT6875 read-only CPU DVFS observer"
+	depends on ARCH_MEDIATEK && CPU_FREQ
+	help
+	  Read-only cpufreq observer for MT6875 (mt6873) that exposes the
+	  extracted cpu_level=1 frequency table and reports the current
+	  ARMPLL/CKDIV frequency without changing hardware state.  Frequency
+	  change requests are rejected; this is a measurement aid only.
+
 config ARM_QCOM_CPUFREQ_NVMEM
 	tristate "Qualcomm nvmem based CPUFreq"
 	depends on ARCH_QCOM || COMPILE_TEST
