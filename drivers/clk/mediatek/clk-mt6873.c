@@ -396,6 +396,10 @@ static const struct mtk_gate infra_ao_clks[] = {
 	GATE_MTK(CLK_INFRA_AO_SPI7_CG, "infracfg_ao_spi7_cg",
 		 "spi_sel", &infra_ao_cg3_regs, 31,
 		 &mtk_clk_gate_ops_setclr),
+	/* WMT/CONNSYS AP-MCU CCIF4 bus gate; vendor ID 113, CG3 bit 28. */
+	GATE_MTK(CLK_INFRA_AO_CCIF4_AP_CG, "infracfg_ao_ccif4_ap_cg",
+		 "axi_sel", &infra_ao_cg3_regs, 28,
+		 &mtk_clk_gate_ops_setclr),
 };
 
 static const struct mtk_gate_regs imp_iic_wrap_w_cg_regs = {
