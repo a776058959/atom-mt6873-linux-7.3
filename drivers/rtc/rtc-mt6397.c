@@ -223,12 +223,20 @@ static int mtk_rtc_set_alarm(struct device *dev, struct rtc_wkalrm *alm)
 
 	mutex_lock(&rtc->lock);
 	/*
-	 * The first resume can leave RTC_BBPU_2SEC_CK_SEL set. Clear it
-	 * before re-arming so the 1 Hz alarm comparator keeps running.
+	 * The first resume leaves the RTC in the 2SEC/auto state
+	 * (RTC_BBPU bit 7). Mirror the vendor BBPU clear/reload sequence
+	 * before arming the next alarm.
 	 */
+	ret = regmap_write(rtc->regmap, rtc->addr_base + RTC_BBPU,
+			   RTC_BBPU_KEY | RTC_BBPU_CLR | RTC_BBPU_PWREN);
+	if (ret < 0)
+		goto exit;
+	ret = mtk_rtc_write_trigger(rtc);
+	if (ret < 0)
+		goto exit;
 	ret = regmap_update_bits(rtc->regmap, rtc->addr_base + RTC_BBPU,
-				 RTC_BBPU_KEY | RTC_BBPU_2SEC_CK_SEL,
-				 RTC_BBPU_KEY);
+				 RTC_BBPU_KEY | RTC_BBPU_RELOAD,
+				 RTC_BBPU_KEY | RTC_BBPU_RELOAD);
 	if (ret < 0)
 		goto exit;
 	ret = mtk_rtc_write_trigger(rtc);
