@@ -257,6 +257,10 @@ static const struct mfd_cell mt6359_devs[] = {
 		.num_resources = ARRAY_SIZE(mt6359_accdet_resources),
 		.resources = mt6359_accdet_resources,
 	},
+	{
+		.name = "mt6359-pmic-diag",
+		.of_compatible = "mediatek,mt6359-pmic-diag",
+	},
 };
 
 static const struct mfd_cell mt6397_devs[] = {

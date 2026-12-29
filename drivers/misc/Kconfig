@@ -586,4 +586,13 @@ source "drivers/misc/keba/Kconfig"
 source "drivers/misc/amd-sbi/Kconfig"
 source "drivers/misc/rp1/Kconfig"
 source "drivers/misc/issei/Kconfig"
+
+config MT6359_PMIC_DIAG
+	tristate "MediaTek MT6359 PMIC diagnostic interface"
+	depends on MFD_MT6397 && DEBUG_FS
+	help
+	  Read-only diagnostic interface for the MediaTek MT6359 PMIC.
+	  It exposes raw reset/status registers and counts CPU-rail
+	  over-current (VCORE/VPROC/VSRAM_PROC) interrupts via debugfs.
+
 endmenu
