@@ -19,6 +19,8 @@
 #define RTC_BBPU_2SEC_CK_SEL   BIT(7)
 #define RTC_BBPU_KEY            (0x43 << 8)
 
+#define RTC_PROT               0x0034
+
 #define RTC_WRTGR_MT6358       0x003a
 #define RTC_WRTGR_MT6397       0x003c
 #define RTC_WRTGR_MT6323       RTC_WRTGR_MT6397

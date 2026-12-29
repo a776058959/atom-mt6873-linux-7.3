@@ -39,16 +39,31 @@ static int mtk_rtc_write_trigger(struct mt6397_rtc *rtc)
 static void mtk_rtc_dump_regs(struct mt6397_rtc *rtc, const char *phase)
 {
 	u32 irqen = 0, irqsta = 0, almask = 0, pdn2 = 0, bbpu = 0;
+	u32 tc[7] = {0}, al[7] = {0}, prot = 0;
+	int i;
 
 	regmap_read(rtc->regmap, rtc->addr_base + RTC_IRQ_EN, &irqen);
 	regmap_read(rtc->regmap, rtc->addr_base + RTC_IRQ_STA, &irqsta);
 	regmap_read(rtc->regmap, rtc->addr_base + RTC_AL_MASK, &almask);
 	regmap_read(rtc->regmap, rtc->addr_base + RTC_PDN2, &pdn2);
 	regmap_read(rtc->regmap, rtc->addr_base + RTC_BBPU, &bbpu);
+	for (i = 0; i < 7; i++) {
+		regmap_read(rtc->regmap, rtc->addr_base + RTC_TC_SEC + i * 2,
+			    &tc[i]);
+		regmap_read(rtc->regmap, rtc->addr_base + RTC_AL_SEC + i * 2,
+			    &al[i]);
+	}
+	regmap_read(rtc->regmap, rtc->addr_base + RTC_PROT, &prot);
 
 	dev_info(&rtc->rtc_dev->dev,
 		 "%s irqen=%04x irqsta=%04x almask=%04x pdn2=%04x bbpu=%04x\n",
 		 phase, irqen, irqsta, almask, pdn2, bbpu);
+	dev_info(&rtc->rtc_dev->dev,
+		 "%s tc=%04x %04x %04x %04x %04x %04x %04x\n",
+		 phase, tc[0], tc[1], tc[2], tc[3], tc[4], tc[5], tc[6]);
+	dev_info(&rtc->rtc_dev->dev,
+		 "%s al=%04x %04x %04x %04x %04x %04x %04x prot=%04x\n",
+		 phase, al[0], al[1], al[2], al[3], al[4], al[5], al[6], prot);
 }
 
 static irqreturn_t mtk_rtc_irq_handler_thread(int irq, void *data)
