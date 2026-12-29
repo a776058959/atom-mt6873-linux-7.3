@@ -156,7 +156,6 @@
 		opp-2266000000 {
 			opp-hz = /bits/ 64 <2266000000>;
 			opp-microvolt = <831250>;
-			turbo-mode;
 		};
 
 		opp-2133000000 {
