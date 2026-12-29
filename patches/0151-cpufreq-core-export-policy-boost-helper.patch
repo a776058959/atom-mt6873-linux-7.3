@@ -1,0 +1,59 @@
+diff --git a/drivers/cpufreq/cpufreq.c b/drivers/cpufreq/cpufreq.c
+index 4332cb1..500c6e5 100644
+--- a/drivers/cpufreq/cpufreq.c
++++ b/drivers/cpufreq/cpufreq.c
+@@ -2882,6 +2882,42 @@ EXPORT_SYMBOL_GPL(cpufreq_boost_set_sw);
+ 
+ static DEFINE_MUTEX(cpufreq_boost_mutex);
+ 
++/**
++ * cpufreq_boost_set_policy - Toggle boost for one cpufreq policy.
++ * @cpu: Any CPU in the target policy.
++ * @enable: Whether boost frequencies should be available.
++ *
++ * This is the locked, CPU-safe counterpart of the sysfs per-policy boost
++ * toggle for kernel users that need to revoke a boost window on a timer.
++ */
++int cpufreq_boost_set_policy(unsigned int cpu, bool enable)
++{
++	struct cpufreq_policy *policy __free(put_cpufreq_policy);
++	int ret;
++
++	if (!cpufreq_driver->set_boost)
++		return -EOPNOTSUPP;
++
++	guard(mutex)(&cpufreq_boost_mutex);
++
++	policy = cpufreq_cpu_get(cpu);
++	if (!policy)
++		return -ENODEV;
++
++	guard(cpufreq_policy_write)(policy);
++	if (policy_is_inactive(policy))
++		return -EBUSY;
++	if (!policy->boost_supported)
++		return -EOPNOTSUPP;
++
++	ret = policy_set_boost(policy, enable);
++	if (ret)
++		pr_err("%s: CPU%u: cannot %s boost: %d\n", __func__, cpu,
++		       str_enable_disable(enable), ret);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(cpufreq_boost_set_policy);
++
+ static int cpufreq_boost_trigger_state(int state)
+ {
+ 	struct cpufreq_policy *policy;
+diff --git a/include/linux/cpufreq.h b/include/linux/cpufreq.h
+index be1eaa4..9a47c9c 100644
+--- a/include/linux/cpufreq.h
++++ b/include/linux/cpufreq.h
+@@ -812,6 +812,7 @@ ssize_t cpufreq_show_cpus(const struct cpumask *mask, char *buf);
+ #ifdef CONFIG_CPU_FREQ
+ bool cpufreq_boost_enabled(void);
+ int cpufreq_boost_set_sw(struct cpufreq_policy *policy, int state);
++int cpufreq_boost_set_policy(unsigned int cpu, bool enable);
+ 
+ /* Find lowest freq at or above target in a table in ascending order */
+ static inline int cpufreq_table_find_index_al(struct cpufreq_policy *policy,

@@ -46,11 +46,55 @@
 	 * L (A76) -> Vproc1 (6_vbuck1)/VSRAM1 (vsram_proc1).
 	 *
 	 * Stability cap (stage34p): sustained 8-core stress on this unit fails
-	 * above A55 1.5 GHz / A76 2.133 GHz; OPPs above those caps are removed.
+	 * above A55 1.5 GHz / A76 2.133 GHz. Those validated caps are the
+	 * non-turbo ceiling; higher OPPs are marked turbo-mode and are only
+	 * exposed briefly through the standard cpufreq boost interface.
 	 */
 	cluster0_opp: opp-table-cluster0 {
 		compatible = "operating-points-v2";
 		opp-shared;
+
+		opp-2000000000 {
+			opp-hz = /bits/ 64 <2000000000>;
+			opp-microvolt = <850000>;
+			turbo-mode;
+		};
+
+		opp-1875000000 {
+			opp-hz = /bits/ 64 <1875000000>;
+			opp-microvolt = <825000>;
+			turbo-mode;
+		};
+
+		opp-1812000000 {
+			opp-hz = /bits/ 64 <1812000000>;
+			opp-microvolt = <812500>;
+			turbo-mode;
+		};
+
+		opp-1750000000 {
+			opp-hz = /bits/ 64 <1750000000>;
+			opp-microvolt = <800000>;
+			turbo-mode;
+		};
+
+		opp-1687000000 {
+			opp-hz = /bits/ 64 <1687000000>;
+			opp-microvolt = <787500>;
+			turbo-mode;
+		};
+
+		opp-1625000000 {
+			opp-hz = /bits/ 64 <1625000000>;
+			opp-microvolt = <775000>;
+			turbo-mode;
+		};
+
+		opp-1541000000 {
+			opp-hz = /bits/ 64 <1541000000>;
+			opp-microvolt = <762500>;
+			turbo-mode;
+		};
 
 		opp-1500000000 {
 			opp-hz = /bits/ 64 <1500000000>;
@@ -101,6 +145,24 @@
 	cluster1_opp: opp-table-cluster1 {
 		compatible = "operating-points-v2";
 		opp-shared;
+
+		opp-2600000000 {
+			opp-hz = /bits/ 64 <2600000000>;
+			opp-microvolt = <893750>;
+			turbo-mode;
+		};
+
+		opp-2433000000 {
+			opp-hz = /bits/ 64 <2433000000>;
+			opp-microvolt = <862500>;
+			turbo-mode;
+		};
+
+		opp-2266000000 {
+			opp-hz = /bits/ 64 <2266000000>;
+			opp-microvolt = <831250>;
+			turbo-mode;
+		};
 
 		opp-2133000000 {
 			opp-hz = /bits/ 64 <2133000000>;
