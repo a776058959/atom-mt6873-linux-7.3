@@ -116,4 +116,14 @@ config MT6875_CCF_GATE0C2_PROBE
 	  reads back to check the Gate 0c bit16 change repeats.  Bring-up test
 	  only; it does not change CPU frequency.
 
+config MT6875_CCF_GATE0C3_PROBE
+	bool "MediaTek MT6875 CCF Gate 0c-3 PCW write probe"
+	help
+	  One-shot diagnostic probe for the chopin-style CPU clock controller.
+	  Follows the chopin two-step write (val with PCW_CHG=0, then val with
+	  PCW_CHG=1, udelay 20) on ARMPLL_BL1_CON1, flipping its PCW LSB, and
+	  reads the PCW field back to prove the APMIXED data write takes
+	  effect; then restores the original PCW.  Bring-up test only; it does
+	  not change the frequency of any running CPU cluster.
+
 endmenu
