@@ -48,6 +48,7 @@ struct gab {
 	struct delayed_work bat_work;
 	int status;
 	struct gpio_desc *charge_finished;
+	bool values_are_micro;
 };
 
 static struct gab *to_generic_bat(struct power_supply *psy)
@@ -97,7 +98,7 @@ static int gab_read_channel(struct gab *adc_bat, enum gab_chan_type channel,
 
 	if (channel == GAB_TEMP)
 		*result /= 100; /* Convert from milli- to deci-degree */
-	else
+	else if (!adc_bat->values_are_micro)
 		*result *= 1000;
 
 	return 0;
@@ -181,6 +182,9 @@ static int gab_probe(struct platform_device *pdev)
 	psy_desc->type = POWER_SUPPLY_TYPE_BATTERY;
 	psy_desc->get_property = gab_get_property;
 	psy_desc->external_power_changed = gab_ext_power_changed;
+
+	adc_bat->values_are_micro =
+		device_property_read_bool(&pdev->dev, "iio-values-are-micro");
 
 	/*
 	 * copying the static properties and allocating extra memory for holding

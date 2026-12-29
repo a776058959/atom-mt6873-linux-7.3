@@ -45,6 +45,13 @@ properties:
       - enum: [ power, temperature ]
       - const: temperature
 
+  iio-values-are-micro:
+    description:
+      IIO processed voltage/current values are already in microvolts and
+      microamps. The driver normally converts millivolt/milliamp values to
+      the power_supply micro-unit ABI.
+    type: boolean
+
   monitored-battery: true
 
 required:
