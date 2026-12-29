@@ -473,6 +473,19 @@ void wireless_send_event(struct net_device *	dev,
 #endif
 
 	/*
+	 * WEXT events are delivered as RTM_NEWLINK notifications. A driver may
+	 * emit one before the interface has been registered; the resulting
+	 * ifi_index=0 message is invalid and can crash consumers that assume
+	 * every link message carries a real ifindex.
+	 */
+	if (!dev || dev->ifindex <= 0) {
+		pr_info_ratelimited("wext: drop cmd %#x for unregistered device %s (ifindex %d), caller %pS\n",
+				    cmd, dev ? dev->name : "(null)",
+				    dev ? dev->ifindex : -1, (void *)_RET_IP_);
+		return;
+	}
+
+	/*
 	 * Nothing in the kernel sends scan events with data, be safe.
 	 * This is necessary because we cannot fix up scan event data
 	 * for compat, due to being contained in 'extra', but normally
