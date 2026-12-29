@@ -11,3 +11,4 @@ obj-$(CONFIG_MTK_SVS) += mtk-svs.o
 obj-$(CONFIG_MTK_SOCINFO) += mtk-socinfo.o
 obj-$(CONFIG_MT6875_MCUPM) += mt6875-mcupm.o
 obj-$(CONFIG_MT6875_CCF_GATE0C_PROBE) += mt6875-ccf-gate0c.o
+obj-$(CONFIG_MT6875_CCF_GATE0C2_PROBE) += mt6875-ccf-gate0c2.o

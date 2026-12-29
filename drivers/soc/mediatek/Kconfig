@@ -107,4 +107,13 @@ config MT6875_CCF_GATE0C_PROBE
 	  ARMPLL_L_CON1 and CKDIV1_LL, then reads back.  Bring-up test only;
 	  it does not change CPU frequency.
 
+config MT6875_CCF_GATE0C2_PROBE
+	bool "MediaTek MT6875 CCF Gate 0c-2 write-effect probe"
+	help
+	  One-shot diagnostic probe for the chopin-style CPU clock controller.
+	  Clears PCW_CHG on ARMPLL_BL1_CON1 and reads it back to prove the
+	  APMIXED write takes effect, then writes CKDIV1_LL with bit16 set and
+	  reads back to check the Gate 0c bit16 change repeats.  Bring-up test
+	  only; it does not change CPU frequency.
+
 endmenu
