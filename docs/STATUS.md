@@ -2,6 +2,8 @@
 
 状态日期：2026-12-30
 
+本文件是仓库中**唯一集中维护可变状态的文档**：当前默认路线与数值、实测边界、未完成项、分支/tag 现状、构建与 CI 说明都以这里为准。`AGENTS.md` 只保留长期稳定的工程规则与文件指针；`README.md` 只保留项目简介、快速构建、目录速览与长期边界。功能、默认值、实测结果或未完成项变化时，优先更新本文件。
+
 本文件描述 `mainline-7.3.8` 完整源码分支的当前状态。源码与 CI 通过只代表可构建；硬件功能结论来自各阶段实机验收。更早的阶段文档只作追溯，不作为当前能力声明。
 
 ## 1. 分支形态与基线
@@ -15,6 +17,26 @@
 - 旧分支的早期分析文档保存在 `docs/legacy/PATCH-STATUS.md` 与 `docs/legacy/CONFLICT-ANALYSIS.md`，只作历史快照。
 
 ## 2. 构建、配置与 CI
+
+### 本地构建
+
+依赖（Debian/Ubuntu 示例）：`gcc-aarch64-linux-gnu`、`bc`、`bison`、`flex`、`libssl-dev`、`libelf-dev`、`device-tree-compiler`、`ccache`。
+
+```sh
+sudo apt-get update
+sudo apt-get install -y gcc-aarch64-linux-gnu bc bison flex \
+  libssl-dev libelf-dev device-tree-compiler ccache
+make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- atom_defconfig
+make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
+  CC="ccache aarch64-linux-gnu-gcc" HOSTCC="ccache gcc" \
+  Image.gz mediatek/mt6875-atom-usb.dtb
+```
+
+- 主要产物：`arch/arm64/boot/Image.gz`、`arch/arm64/boot/dts/mediatek/mt6875-atom-usb.dtb`、`vmlinux`、`System.map`。
+- 提交前清除构建产物（`.config`、`.o`、`.dtb`、`Image*`、`.ccache` 等），这些不入库。
+- 当前默认配置采用 Wi‑Fi 内建（`mtk_wcn_wlan_gen4_init`、`mtk_wcn_wmt_wifi_init` 位于 `System.map`/`vmlinux`），不依赖外部 Wi‑Fi `.ko` 或 `uname -r`/vermagic；这是当前已验证路线，不等于其他模块化/驱动路线不存在。替代路线可作为独立方案评估，但需写清版本耦合与验证边界，不与当前默认配置混用。
+- 当前内建方案及 iwd 的 AF_ALG 使用依赖 `CONFIG_CRYPTO_USER_API_*`、`KEY_DH_OPERATIONS` 等内建加密符号；改换加密/用户态路线时需重新核对依赖。
+- 本地缺少交叉工具链时以 CI 验证，不能把“未编译”写成“已通过”。
 
 ### 生产配置
 
@@ -34,7 +56,7 @@
 - 配置检查：保留原 Stage15 的内建加密符号断言，同时检查 kexec/crash dump、PMIC 诊断等符号。
 - 构建目标：`Image.gz`、`mediatek/mt6875-atom-usb.dtb`、`vmlinux`；同时静态编译 `wmt_probe_ctl`、`wmt_launcher_lite`、`stage15_wifi_scan`。
 - `builtin-check`：检查 `System.map` 的 `mtk_wcn_wlan_gen4_init`、`mtk_wcn_wmt_wifi_init`，`vmlinux` 中的 `wext: drop cmd` 与 `built-in mode`，并断言生成树内没有 `wmt_drv.ko`、`wmt_chrdev_wifi.ko`、`wlan_drv_gen4m.ko`。
-- 工件名保持 `stage15-wifi-probe-<run_id>-<attempt>`，供已有发布辅助脚本识别；包含日志、内核/DTB、探针工具与可选便携 `wpa_supplicant` 运行库。
+- 工件名保持 `stage15-wifi-probe-<run_id>-<attempt>`，供已有发布辅助脚本识别（如 `tools/panvk-v9/assemble-release-bundle.sh` 与旧文档依赖它）；包含日志、内核/DTB、探针工具与可选便携 `wpa_supplicant` 运行库。不要随意改名。
 - `wpa_supplicant` 下载步骤为可选，失败不阻塞内核/DTB/探针产物；该步骤使用固定版本与 SHA-256，但不具备时不影响 `builtin-check`。
 
 `.github/workflows/panvk-v9-userspace.yml` 与 `atom-build.yml` 的 `release-bundle` job 仅在 `workflow_dispatch` 时运行：
@@ -50,8 +72,9 @@
 ### 3.1 启动、显示、触控：可用
 
 - 主线 7.3.8 可启动进入 Denial 桌面。
-- 显示：MediaTek DRM + Samsung S6E8FC01 面板；正常背光/亮度策略，未恢复诊断期强制最大亮度。
-- 触控：FocalTech FT3518 使用主线 `edt-ft5x06`；MT6875 的 I2C 控制器需向 `OFFSET_CLOCK_DIV` 写入分频（由 `i2c-mt65xx` MT6875 兼容路径处理，寄存器写回 `CLOCK_DIV=0x0202`），修复后 400 kHz 实际总线稳定，触摸上报约 180 Hz。
+- 显示当前路线：MediaTek DRM + Samsung S6E8FC01 面板；正常背光/亮度策略，不使用诊断期强制最大亮度的补丁。其他面板驱动/背光策略如有独立验证可另行评估。
+- 触控当前路线：FocalTech FT3518 使用主线 `edt-ft5x06`（无独立 FT3518 Kconfig）与显式 400 kHz I2C；MT6875 的 I2C 控制器需向 `OFFSET_CLOCK_DIV` 写入分频（由 `i2c-mt65xx` MT6875 兼容路径处理，寄存器写回 `CLOCK_DIV=0x0202`），修复后 400 kHz 实际总线稳定，触摸上报约 180 Hz。其他匹配的触控驱动/绑定、I2C 时钟树/频率的其他修法，以及 100 kHz 降速或其他分频作为诊断或临时方案也可另行评估；替代方案需验证吞吐、丢帧与稳定性。
+- 设备树当前为原生独立 MT6875 DTS（不 include MT8192），复用上游驱动时按其 match 名绑定（如 `mediatek,mt6873-pinctrl`）；其他经核实且不依赖伪造 compatible 的绑定/复用方式也可评估。
 - 当前运行验证采用 `recovery` 分区启动；原厂 `boot` 分区未改写，作为回滚基线。CI 内核产物需要配合私有 initramfs/模板才能封装 recovery，这些东西不在仓库内。
 
 ### 3.2 CPU 调频：当前默认路线与历史实测
@@ -75,6 +98,7 @@
   - **Stage42 自身未跑 900 s**；不要把 Stage38 的 900 s 结果套到 Stage42 或其他后续配置上。
 - 长时异常记录的适用范围：在这台测试机上，Stage39（A55 持续 1687 MHz）约 783 s 后掉电；Stage40（A76 持续 2266 MHz）约 287 s 自动复位；Stage41（A76 4 核 2433 MHz 单簇）约 218.5 s 后掉电复位。这些结果可能受当时电池电量/健康状态、USB 供电/连接状态、充电状态、环境温度等未完全隔离的因素影响，只作为该机单条件下的观察，不代表其他同型号设备必然出现或可复现，也不是 MT6875 平台的普适安全上限。当前树内配置采用保守默认工作点；其他设备或替代路线应独立验证后再调整。
 - 未做/暂停：CPU 结温热保护、CCI DVFS、冷启动复测、1A 输入限流对照。旧的 MCUPM/CSRAM 路线资料、分支与文档全部保留，后续可另行重开。
+- 替代路线：其他基于同等硬件约束的 cpufreq 驱动、governor/boost 策略或不同 OPP/电压映射也可另行评估。当前 CCF 路线与分级 boost 是该阶段已验证的默认实现，不是唯一方案；替代路线需独立完成供电、频率与稳定性验证。
 
 ### 3.3 GPU / Panfrost：部分验收（真实供电、八档 OPP、`mfg1` 总线保护；长时 runtime PM 待完整验收）
 
@@ -85,7 +109,10 @@
 - 当前证据：
   - 早期 Stage21b 的最低证据验收：两轮静止后触控/点击正常，128 次真实 devfreq 换频、八档全覆盖、硬件/VGPU 回读匹配、零 GPU fault/reset；但扰动诊断标记与夹频等限制使其只算部分验收。
   - Stage31 候选：补回 `mfg1` 四组总线保护后，在干净 `control=auto`、无夹频、无旧诊断常开 hold 下运行 440 s，128 次真实换频（54 升 74 降，八档与八档电压均出现），全 boot 无 `wait_ready fail`、`AS_ACTIVE` 卡住、`gpu sched timeout`、软/硬复位超时、GPU fault、WARNING、Oops/panic，用户确认正常使用；但真实 runtime suspend/resume 仍只有启动阶段 5 对，最后约 426 s 未再次 suspend。
-- 结论：Stage31 是当前强正向候选，不是“长时反复 runtime PM 全部结案”。不要改写为完全稳定，也不要为了省事删除 `mfg1` 总线保护或开启 `GPU_PM_RT+CLK_DIS` 之类危险组合。
+- 结论：Stage31 是当前强正向候选，不是“长时反复 runtime PM 全部结案”。不要改写为完全稳定，也不要为省事删除 `mfg1` 总线保护，或在未重新验证前直接启用历史出现过问题的 `GPU_PM_RT+CLK_DIS` 组合。
+- 当前默认让 `mfg1` 正常关开；`mfg1` 四组 AXI 总线保护是避免已知硬挂的关键修复，来自原厂同源序列。若尝试其他电源保持/管理路线（不同保持域、不同断电/上电序列或由其他组件接管），应在独立实验分支完整验证后再评估，未经测试不要删除、重排或跳过保护序列。
+- 历史测试中同时硬开 `GPU_PM_RT` 与 `CLK_DIS` 出现过问题（该机当时条件下的观察），当前默认避开该组合并优先评估 `GPU_PM_RT | VREG_OFF` 等方案；这不是对所有时序组合的普适结论。VGPU/VSRAM 电压、PLL 延时与复位超时在缺少硬件依据时不要盲改。
+- PanVK 是独立用户态 ICD 候选，当前不编入内核（见 `panvk-v9/README.md`）；其他用户态/ICD 集成方式也可评估，但不建议为迁就用户态测试而改动默认内核电源策略。
 - 不修改电压/PLL 延时/PCW_CHG 语义/复位超时；`PCW_CHG`(bit31) 是触发位，不是未锁定证据。
 
 ### 3.4 音频输出：可用（ASP 路线）
@@ -95,6 +122,9 @@
 - 实测通过：S16_LE 48 kHz（SCLK 1.536 MHz）、S24_LE 48 kHz（3.072 MHz）、S16_LE 44.1 kHz（1.4112 MHz）以及 PipeWire 默认协商（3.072 MHz）；扬声器实机可闻。
 - 增益硬上限：Digital PCM ≤57（约 −9.5 dB，SX 原始控值 741）、Analog ≤1（约 +1.5 dB）；通过 `platform_max` 夹位，`snd_soc_limit_volume` 直接套 SX 控件会报 `-EINVAL`。
 - 麦克风采集未实现：目前只有只读可行性评估，尚未添加 Capture 前端与 mic-type 配置。
+- 替代路线：DSP 保护/直通路线并非排除，但需要匹配固件、主线 `cs_dsp` 兼容驱动与独立验证；其他安全路由、校准或限幅实现也可作为候选。
+- 用户态不写死格式/采样率/声道：当前由内核按硬件能力自动计算 SCLK；若采用固定格式或用户态 DSP 等替代方案，应限定适用范围并验证格式/速率，不当成核心默认。
+- 当前未搬运原厂 `audio_device` EQ/DRC 参数，因为没有可靠转换依据；若后续有参数解析或实测校准依据可另行评估。codec 有 capture 能力本身不构成麦克风可用证据。
 
 ### 3.5 Wi‑Fi：已验收并内建（单 STA）
 
@@ -104,6 +134,7 @@
 - 关键修复：WEXT 丢弃已注销 netdevice 事件（systemd-resolved 的 `invalid ifindex 0` 消失）；内建 SDIO 重复注册返回 `-EBUSY` 容错；未配置 BT/GPS 返回 `-1` 不阻断 WLAN；AIS 新连接 pending 标记修复直连切换竞态。
 - 已知非阻塞：`authSendDeauthFrame: No unused DEAUTH_INFO_T !`（限速池暂时用满，deauth 正常完成）；未配置 BT/GPS 时两行 `do common driver init failed, ret:-1`（日志误标）；vendor 历史编译告警。
 - 限制：仅单 STA 验收；AP/热点、P2P/直连、吞吐、长时压测、休眠唤醒未专项验收。连接后新出现 AP 可能需要手动刷新；初始扫描 glue 依赖发行版自带 `iwctl`，缺失时安全跳过。
+- 替代路线：更新版本的厂商驱动/固件、其他上游 Linux WLAN 框架，或明确接受版本耦合且独立隔离的模块化打包方式，都可作为候选；当前配置只是这台设备上已验证的默认，不代表其他板卡/固件必须采用相同开关组合。`CONFIG_MTK_WIFI_CONNAC2X`/2x2 不要当作简单“修配置”直接改为 1；若切换配置/驱动路线，应作为独立实验重新验证 EMI 与固件路径。不要照搬 MT6789/MT6885/MT6893 的 conninfra/EMI 表。
 
 ### 3.6 诊断与其他
 
@@ -112,13 +143,15 @@
 
 ## 4. 未完成与不得外推
 
-- 麦克风采集、蓝牙、GPS、摄像头、基带/蜂窝：未实现或未启用。
+以下仅是当前仓库的进度与现有证据范围，不代表不存在其他实现路线。
+
+- 麦克风采集：仅完成只读可行性评估，采集 DRI/前端与 DTS 修改未实施。蓝牙、GPS、摄像头、基带/蜂窝：未移植或未启用。
 - Wi‑Fi AP/热点、P2P、吞吐基准、长时压力、休眠唤醒：未验收。
 - GPU 长时间、多轮、反复 runtime suspend/resume 的完整验收：待继续；仅保留 Stage31 的正向初筛结果。
 - CPU 热保护、CCI DVFS、冷启动复测、1A 输入限流对照：按 2026-12-29 决定收尾，未做。
 - 历史 Stage42 记录中 900 s 8 核满载未单独跑；不要声称完成，也不要把历史阶段名当作永久“最新版”。
 - 显示在特定电源管理路径下的个别闪烁/唤醒行为：遇到时按新日志单独立项，不与 GPU 作业超时混写。
-- 完整刷机镜像、rootfs、固件/NVRAM 校准数据、PanVK 用户态最终实机验收：均不属于本源码仓库当前承诺；需要单独材料/步骤与验证。
+- 完整刷机镜像、rootfs、固件/NVRAM 校准数据、PanVK 用户态最终实机验收：均不属于本源码仓库当前承诺；需要单独材料/步骤与验证。CI 的 `Image.gz` + DTB 不是可直接刷入的 recovery；recovery/rootfs 还需要额外 initramfs、AVB/模板与用户态环境，这些私有材料不入库。
 
 ## 5. 设备与资料纪律
 
