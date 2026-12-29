@@ -169,6 +169,8 @@ struct panfrost_device {
 		atomic_t pending;
 	} reset;
 	bool trace_armed;
+	unsigned int runtime_suspend_count;
+	unsigned int runtime_resume_count;
 
 	struct mutex shrinker_lock;
 	struct list_head shrinker_list;

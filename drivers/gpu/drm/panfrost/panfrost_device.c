@@ -464,6 +464,10 @@ static int panfrost_device_runtime_resume(struct device *dev)
 	if (ret)
 		goto err_bus_ace_clk;
 	panfrost_devfreq_resume(pfdev);
+	pfdev->runtime_resume_count++;
+	if (pfdev->runtime_resume_count <= 5)
+		dev_info(pfdev->base.dev, "runtime resume #%u (clock=%lu Hz)\n",
+			 pfdev->runtime_resume_count, clk_get_rate(pfdev->clock));
 
 	return 0;
 
@@ -498,6 +502,11 @@ static int panfrost_device_runtime_suspend(struct device *dev)
 		clk_disable(pfdev->clock);
 		reset_control_assert(pfdev->rstc);
 	}
+
+	pfdev->runtime_suspend_count++;
+	if (pfdev->runtime_suspend_count <= 5)
+		dev_info(pfdev->base.dev, "runtime suspend #%u (clock=%lu Hz)\n",
+			 pfdev->runtime_suspend_count, clk_get_rate(pfdev->clock));
 
 	return 0;
 }
