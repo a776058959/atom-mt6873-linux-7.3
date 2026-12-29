@@ -60,6 +60,9 @@ static int s6e8fc01_write_brightness(struct s6e8fc01 *ctx, u16 brightness)
 	};
 
 	s6e8fc01_write_cmd(&dsi_ctx, payload, sizeof(payload));
+	if (ctx->prepared)
+		dev_info(&ctx->dsi->dev, "PANEL_TRACE brightness=%u dcs=51 %02x %02x err=%d\n",
+			 brightness, payload[1], payload[2], dsi_ctx.accum_err);
 
 	return dsi_ctx.accum_err;
 }
@@ -106,11 +109,17 @@ static int s6e8fc01_on(struct s6e8fc01 *ctx)
 	S6E8FC01_WRITE_SEQ(dsi_ctx, 0xb1, 0x80);
 	S6E8FC01_WRITE_SEQ(dsi_ctx, 0xf0, 0xa5, 0xa5);
 	S6E8FC01_WRITE_SEQ(dsi_ctx, 0x53, 0x20);
+	/* Stage9 A/B: force maximum panel brightness, ignoring saved user value. */
+	ctx->backlight->props.brightness = ctx->backlight->props.max_brightness;
+	ctx->backlight->props.power = FB_BLANK_UNBLANK;
+	dev_info(&ctx->dsi->dev, "PANEL_TRACE on force brightness=%d max=%d power=%d\n",
+		 ctx->backlight->props.brightness, ctx->backlight->props.max_brightness, ctx->backlight->props.power);
 	ret = s6e8fc01_write_brightness(ctx, ctx->backlight->props.brightness);
 	if (ret)
 		return ret;
 	mipi_dsi_msleep(&dsi_ctx, 60);
 	S6E8FC01_WRITE_SEQ(dsi_ctx, 0x29);
+	dev_info(&ctx->dsi->dev, "PANEL_TRACE sleep-out err=%d\n", dsi_ctx.accum_err);
 
 	return dsi_ctx.accum_err;
 }
@@ -235,6 +244,8 @@ static int s6e8fc01_backlight_update_status(struct backlight_device *bl)
 {
 	struct s6e8fc01 *ctx = bl_get_data(bl);
 
+	dev_info(&ctx->dsi->dev, "PANEL_TRACE update_status prepared=%d brightness=%d max=%d power=%d state=%#x get=%d\n",
+		 ctx->prepared, bl->props.brightness, bl->props.max_brightness, bl->props.power, bl->props.state, backlight_get_brightness(bl));
 	if (!ctx->prepared)
 		return 0;
 
