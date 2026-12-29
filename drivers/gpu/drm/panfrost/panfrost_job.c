@@ -653,7 +653,7 @@ static u32 panfrost_active_slots(struct panfrost_device *pfdev,
 	return js_state & *js_state_mask;
 }
 
-static void
+static int
 panfrost_reset(struct panfrost_device *pfdev,
 	       struct drm_sched_job *bad)
 {
@@ -663,7 +663,7 @@ panfrost_reset(struct panfrost_device *pfdev,
 	int ret;
 
 	if (!atomic_read(&pfdev->reset.pending))
-		return;
+		return 0;
 
 	/* Stop the schedulers.
 	 *
@@ -730,7 +730,13 @@ panfrost_reset(struct panfrost_device *pfdev,
 	spin_unlock(&pfdev->js->job_lock);
 
 	/* Proceed with reset now. */
-	panfrost_device_reset(pfdev, false);
+	ret = panfrost_device_reset(pfdev, false);
+	if (ret) {
+		atomic_set(&pfdev->reset.pending, 0);
+		dma_fence_end_signalling(cookie);
+		dev_err(pfdev->base.dev, "GPU reset failed (%d), schedulers remain stopped\n", ret);
+		return ret;
+	}
 
 	/* GPU has been reset, we can clear the reset pending bit. */
 	atomic_set(&pfdev->reset.pending, 0);
@@ -755,6 +761,7 @@ panfrost_reset(struct panfrost_device *pfdev,
 	panfrost_jm_enable_interrupts(pfdev);
 
 	dma_fence_end_signalling(cookie);
+	return 0;
 }
 
 static enum drm_gpu_sched_stat panfrost_job_timedout(struct drm_sched_job
@@ -798,7 +805,8 @@ static enum drm_gpu_sched_stat panfrost_job_timedout(struct drm_sched_job
 	panfrost_core_dump(job);
 
 	atomic_set(&pfdev->reset.pending, 1);
-	panfrost_reset(pfdev, sched_job);
+	if (panfrost_reset(pfdev, sched_job))
+		return DRM_GPU_SCHED_STAT_ENODEV;
 
 	return DRM_GPU_SCHED_STAT_RESET;
 }
