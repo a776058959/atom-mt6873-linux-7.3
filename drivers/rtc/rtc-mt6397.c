@@ -287,6 +287,11 @@ static int mtk_rtc_probe(struct platform_device *pdev)
 
 	device_init_wakeup(&pdev->dev, true);
 
+	ret = enable_irq_wake(rtc->irq);
+	if (ret)
+		dev_warn(&pdev->dev,
+			 "Failed to enable RTC alarm wake: %d\n", ret);
+
 	rtc->rtc_dev->ops = &mtk_rtc_ops;
 	rtc->rtc_dev->range_min = RTC_TIMESTAMP_BEGIN_1900;
 	rtc->rtc_dev->range_max = mktime64(2027, 12, 31, 23, 59, 59);
@@ -299,21 +304,11 @@ static int mtk_rtc_probe(struct platform_device *pdev)
 #ifdef CONFIG_PM_SLEEP
 static int mt6397_rtc_suspend(struct device *dev)
 {
-	struct mt6397_rtc *rtc = dev_get_drvdata(dev);
-
-	if (device_may_wakeup(dev))
-		enable_irq_wake(rtc->irq);
-
 	return 0;
 }
 
 static int mt6397_rtc_resume(struct device *dev)
 {
-	struct mt6397_rtc *rtc = dev_get_drvdata(dev);
-
-	if (device_may_wakeup(dev))
-		disable_irq_wake(rtc->irq);
-
 	return 0;
 }
 #endif
