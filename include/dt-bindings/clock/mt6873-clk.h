@@ -82,6 +82,10 @@
 #define CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO	1
 #define CLK_IMP_IIC_WRAP_W_NR_CLK		2
 
+/* IMP_IIC_WRAP_N clock IDs. */
+#define CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO	1
+#define CLK_IMP_IIC_WRAP_N_NR_CLK		3
+
 /* MMSYS multimedia clock IDs from the vendor MT6873 DT ABI. */
 #define CLK_MM_DISP_MUTEX0		1
 #define CLK_MM_DISP_CONFIG		2

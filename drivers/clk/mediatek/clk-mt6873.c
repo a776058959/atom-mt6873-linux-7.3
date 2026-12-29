@@ -17,6 +17,7 @@
  *   usbpll -> SSUSB gate
  *   clk26m/mainpll/ulposc -> axi_sel -> AP_DMA pseudo/real gates
  *   clk26m/mainpll_d4_d8/univpll_d5_d4 -> i2c_sel -> i2c0 gate
+ *   i2c0 gate -> imp_iic_wrap_n I2C0 gate
  *   i2c0 gate -> imp_iic_wrap_w I2C5 gate
  *   mainpll/mmpll/univpll -> disp_sel -> MMSYS multimedia gates
  *
@@ -284,6 +285,23 @@ static const struct mtk_gate imp_iic_wrap_w_clks[] = {
 			    "infracfg_ao_i2c0_cg", 0),
 };
 
+static const struct mtk_gate_regs imp_iic_wrap_n_cg_regs = {
+	.sta_ofs = 0xe00,
+	.clr_ofs = 0xe04,
+	.set_ofs = 0xe08,
+};
+
+#define GATE_IMP_IIC_WRAP_N(_id, _name, _parent, _shift)		\
+	GATE_MTK_FLAGS(_id, _name, _parent, &imp_iic_wrap_n_cg_regs,	\
+		       _shift, &mtk_clk_gate_ops_setclr,		\
+		       CLK_OPS_PARENT_ENABLE)
+
+static const struct mtk_gate imp_iic_wrap_n_clks[] = {
+	GATE_IMP_IIC_WRAP_N(CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO,
+			    "imp_iic_wrap_n_ap_i2c0_cg_ro",
+			    "infracfg_ao_i2c0_cg", 0),
+};
+
 /*
  * The DT clock IDs are sparse. Keep the clk_hw_onecell_data allocation size
  * separate from the number of clocks in each registration array.
@@ -320,6 +338,12 @@ static const struct mt6873_clk_desc imp_iic_wrap_w_desc = {
 	.num_clk_ids = CLK_IMP_IIC_WRAP_W_NR_CLK,
 	.gate_clks = imp_iic_wrap_w_clks,
 	.num_gate_clks = ARRAY_SIZE(imp_iic_wrap_w_clks),
+};
+
+static const struct mt6873_clk_desc imp_iic_wrap_n_desc = {
+	.num_clk_ids = CLK_IMP_IIC_WRAP_N_NR_CLK,
+	.gate_clks = imp_iic_wrap_n_clks,
+	.num_gate_clks = ARRAY_SIZE(imp_iic_wrap_n_clks),
 };
 
 static bool clk_mt6873_root_is_supported(void)
@@ -434,6 +458,8 @@ static const struct of_device_id clk_mt6873_of_match[] = {
 	{ .compatible = "mediatek,mt6873-topckgen", .data = &topck_desc },
 	{ .compatible = "mediatek,mt6873-infracfg_ao",
 	  .data = &infra_ao_desc },
+	{ .compatible = "mediatek,mt6873-imp_iic_wrap_n",
+	  .data = &imp_iic_wrap_n_desc },
 	{ .compatible = "mediatek,mt6873-imp_iic_wrap_w",
 	  .data = &imp_iic_wrap_w_desc },
 	{ .compatible = "mediatek,topckgen", .data = &topck_desc },

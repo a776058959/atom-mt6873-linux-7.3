@@ -12,12 +12,14 @@ maintainers:
 
 description: |
   The MT6873 functional clock controllers provide gates for peripheral
-  subsystems. This schema currently documents only the I2C5 wrapper gate
-  required by the MT6360 bring-up path.
+  subsystems. This schema currently documents the I2C0 and I2C5 wrapper
+  gates required by the touch controller and MT6360 bring-up paths.
 
 properties:
   compatible:
-    const: mediatek,mt6873-imp_iic_wrap_w
+    enum:
+      - mediatek,mt6873-imp_iic_wrap_n
+      - mediatek,mt6873-imp_iic_wrap_w
 
   reg:
     maxItems: 1
