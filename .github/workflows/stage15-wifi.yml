@@ -88,6 +88,15 @@ jobs:
             fi
           done
           test "$missing" -eq 0
+          kdump_missing=0
+          for sym in KEXEC KEXEC_FILE CRASH_DUMP CRASH_RESERVE PROC_VMCORE MT6359_PMIC_DIAG; do
+            if ! grep -q "^CONFIG_${sym}=y$" .config; then
+              echo "ERROR: required crash/PMIC diagnostic symbol missing: CONFIG_${sym}=y"
+              kdump_missing=1
+            fi
+          done
+          grep -E '^CONFIG_(KEXEC|CRASH_DUMP|CRASH_RESERVE|PROC_VMCORE|MT6359_PMIC_DIAG)' .config || true
+          test "$kdump_missing" -eq 0
 
       - name: Stage MediaTek Wi-Fi drivers for built-in build
         run: bash wifi/build/prepare_intree.sh "$PWD/linux"

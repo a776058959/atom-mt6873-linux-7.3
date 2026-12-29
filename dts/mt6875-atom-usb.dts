@@ -666,6 +666,18 @@
 				wakeup-source;
 			};
 		};
+
+		pmic-diag {
+			compatible = "mediatek,mt6359-pmic-diag";
+			interrupt-parent = <&mt6359>;
+			interrupts = <1 IRQ_TYPE_LEVEL_HIGH>,  /* VCORE_OC */
+				     <5 IRQ_TYPE_LEVEL_HIGH>,  /* VPROC1_OC */
+				     <6 IRQ_TYPE_LEVEL_HIGH>,  /* VPROC2_OC */
+				     <31 IRQ_TYPE_LEVEL_HIGH>, /* VSRAM_PROC1_OC */
+				     <32 IRQ_TYPE_LEVEL_HIGH>; /* VSRAM_PROC2_OC */
+			interrupt-names = "vcore_oc", "vproc1_oc", "vproc2_oc",
+					  "vsram_proc1_oc", "vsram_proc2_oc";
+		};
 	};
 };
 
