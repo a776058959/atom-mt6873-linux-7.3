@@ -56,8 +56,8 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 - 配置检查：保留原 Stage15 的内建加密符号断言，同时检查 kexec/crash dump、PMIC 诊断等符号。
 - 构建目标：`Image.gz`、`mediatek/mt6875-atom-usb.dtb`、`vmlinux`；同时静态编译 `wmt_probe_ctl`、`wmt_launcher_lite`、`stage15_wifi_scan`。
 - `builtin-check`：检查 `System.map` 的 `mtk_wcn_wlan_gen4_init`、`mtk_wcn_wmt_wifi_init`，`vmlinux` 中的 `wext: drop cmd` 与 `built-in mode`，并断言生成树内没有 `wmt_drv.ko`、`wmt_chrdev_wifi.ko`、`wlan_drv_gen4m.ko`。
-- 工件名保持 `stage15-wifi-probe-<run_id>-<attempt>`，供已有发布辅助脚本识别（如 `tools/panvk-v9/assemble-release-bundle.sh` 与旧文档依赖它）；包含日志、内核/DTB、探针工具与可选便携 `wpa_supplicant` 运行库。不要随意改名。
-- `wpa_supplicant` 下载步骤为可选，失败不阻塞内核/DTB/探针产物；该步骤使用固定版本与 SHA-256，但不具备时不影响 `builtin-check`。
+- 工件名保持 `stage15-wifi-probe-<run_id>-<attempt>`，供已有发布辅助脚本识别（如 `tools/panvk-v9/assemble-release-bundle.sh` 与旧文档依赖它）；包含日志、内核/DTB、探针工具与 `builtin-check`/ccache 记录，不再附带便携 `wpa_supplicant` 运行库。不要随意改名。
+- 阶段15 曾用 Arch Linux ARM 的 `wpa_supplicant`/OpenSSL/pcsclite 便携包在 Arch 测试 rootfs 上辅助联调；该可选下载步骤已移除，不属于内核、探针或当前发行版无关的 Wi‑Fi 路线（当前 Wi‑Fi 走内建驱动与 `iwd`）。
 
 `.github/workflows/panvk-v9-userspace.yml` 与 `atom-build.yml` 的 `release-bundle` job 仅在 `workflow_dispatch` 时运行：
 
