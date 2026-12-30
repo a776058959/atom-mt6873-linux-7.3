@@ -145,7 +145,7 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 
 - 实验分支 `dt/usb-host-otg`（基于 `mainline-7.3.8`）已补设备树：`mtu3` 改为 `dr_mode = "otg"` 并启用 `usb-role-switch`（默认角色 `peripheral`）；`mt6360_otg_vbus` 通过 `vbus-supply` 在 host 角色时提供 VBUS；`mt6875.dtsi` 增加 `atom_xhci`（`mediatek,mt6873-xhci` 回退 `mediatek,mtk-xhci`），板级启用；`mt6360-tcpc` 的 `connector` 补 `power-role`/`data-role`/`try-power-role`、`pd-disable`、`typec-power-opmode` 以及到 `mtu3` 的 graph 连接。
 - 范围先限定为 USB2 High-Speed Host + Type-C 数据角色切换。USB3 SuperSpeed 方向切换/redriver（vendor `usb_c_pinctrl`）、`usb_boost_manager`、`ssusb_ip_sleep`、PD 策略与充电策略变更均未纳入。
-- 当前仅完成源码改动与静态检查，CI/DTB 编译和实机验证结果待记录；**未实机验证前不得视为 USB Host 已通过**。
+- CI run `52680214435`（workflow_dispatch，DTS 提交 `2e7d04094`）的 `kernel` job 成功并产出 DTB（`builtin-check PASS`），`panvk-v9-userspace` 与 `release-bundle` 也通过；**目前仍未实机验证，USB Host 不得视为已通过**。
 - 默认分支 `mainline-7.3.8` 尚未合并该实验分支；验证通过后再更新默认分支状态。
 
 ## 4. 未完成与不得外推
@@ -153,7 +153,7 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 以下仅是当前仓库的进度与现有证据范围，不代表不存在其他实现路线。
 
 - 麦克风采集：仅完成只读可行性评估，采集 DRI/前端与 DTS 修改未实施。蓝牙、GPS、摄像头、基带/蜂窝：未移植或未启用。
-- USB Host / Type-C 角色切换：仅实验分支 `dt/usb-host-otg` 已补 DTS，USB2 High-Speed Host 与自动角色切换待 CI/实机验证；USB3 SuperSpeed 方向切换/redriver 与 PD 未实现；默认分支尚未启用。
+- USB Host / Type-C 角色切换：仅实验分支 `dt/usb-host-otg` 已补 DTS，DTB/CI 已通过；USB2 High-Speed Host 与自动角色切换待实机验证；USB3 SuperSpeed 方向切换/redriver 与 PD 未实现；默认分支尚未启用。
 - Wi‑Fi AP/热点、P2P、吞吐基准、长时压力、休眠唤醒：未验收。
 - GPU 长时间、多轮、反复 runtime suspend/resume 的完整验收：待继续；仅保留 Stage31 的正向初筛结果。
 - CPU 热保护、CCI DVFS、冷启动复测、1A 输入限流对照：按 2026-12-29 决定收尾，未做。
