@@ -61,6 +61,12 @@ docs/legacy/                                 早期 bring-up 历史快照（仅�
 AGENTS.md                                    长期工程约束与入口指针
 ```
 
+## 致谢
+
+- 项目维护、实机验证：[a776058959](https://github.com/a776058959)
+- AI 实现与验证：DeepSeek Harness（模型：DeepSeek v4.1 Flash），负责内核与驱动修改、文档、CI、镜像打包及日志分析
+- 外部模型分析参考：Claude、Gemini、GPT（问题分析与建议，不代表代码作者）
+
 ## 重要边界
 
 - 本仓库只含源码与辅助脚本，**不含**固件、NVRAM、校准数据、rootfs、镜像或预编译 `.ko`。运行时所需固件/NVRAM 由设备上系统分区提供。

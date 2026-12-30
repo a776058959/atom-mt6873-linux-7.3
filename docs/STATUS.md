@@ -144,20 +144,19 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 - `mt6359-pmic-diag` debugfs 接口：OC 计数与原始寄存器读取；用于供电/复位诊断，不能当作热传感器。
 - kdump：kconfig 已开 `KEXEC/KEXEC_FILE/CRASH_DUMP/CRASH_RESERVE/PROC_VMCORE`，`crashkernel` 保留区等需配合启动参数/设备树与用户态工具。kdump 能力验证过服务/`kexec_crash_loaded`，但不等同所有崩溃均可成功转储。
 
-### 3.7 USB Host / Type-C 角色切换：实验分支（USB2 Host 枚举已验证，往返切换待复测，未合并默认分支）
+### 3.7 USB Host / Type-C 角色切换：USB2 High-Speed Host 与角色往返已实机验证（已合入 `mainline-7.3.8`）
 
-- 实验分支 `dt/usb-host-otg`（基于 `mainline-7.3.8`）已补设备树：`mtu3` 改为 `dr_mode = "otg"` 并启用 `usb-role-switch`（默认角色 `peripheral`），由 `mtu3` 的 `vbus-supply = <&mt6360_otg_vbus>` 在 host 角色时供电；`atom_xhci` 保留 `vusb33-supply`、不声明 `vbus-supply`，避免 xHCI 探测时提前占用 OTG 升压；两处均以 `mediatek,u3p-dis-msk = <0x1>` 关闭未使用的 U3 端口。`mt6875.dtsi` 增加 `atom_xhci`（`mediatek,mt6873-xhci` 回退 `mediatek,mtk-xhci`），板级启用；`mt6360-tcpc` 的 `PD_IRQB` 改为低电平触发，`connector` 补 `power-role`/`data-role`/`try-power-role`/`self-powered`、`pd-disable`、`typec-power-opmode` 以及到 `mtu3` 的 graph 连接；`mtu3` 驱动补 `vbus_on` 状态去抖、角色切换时同步 T-PHY mode、仅 host-only 模式在探测阶段开 VBUS，以及角色切换时先卸载 xHCI 子设备再切到 device、切回 host 后重新启用 host IP 并重新注册 xHCI 子设备（避免 HCD 向已交给 gadget 的控制器提交命令）。
+- `mainline-7.3.8` 已合入原实验分支 `dt/usb-host-otg`：`mtu3` 改为 `dr_mode = "otg"` 并启用 `usb-role-switch`（默认角色 `peripheral`），由 `mtu3` 的 `vbus-supply = <&mt6360_otg_vbus>` 在 host 角色时供电；`atom_xhci` 保留 `vusb33-supply`、不声明 `vbus-supply`，避免 xHCI 探测时提前占用 OTG 升压；两处均以 `mediatek,u3p-dis-msk = <0x1>` 关闭未使用的 U3 端口。`mt6875.dtsi` 增加 `atom_xhci`（`mediatek,mt6873-xhci` 回退 `mediatek,mtk-xhci`），板级启用；`mt6360-tcpc` 的 `PD_IRQB` 改为低电平触发，`connector` 补 `power-role`/`data-role`/`try-power-role`/`self-powered`、`pd-disable`、`typec-power-opmode` 以及到 `mtu3` 的 graph 连接；`mtu3` 驱动补 `vbus_on` 状态去抖、角色切换时同步 T-PHY mode、仅 host-only 模式在探测阶段开 VBUS，以及角色切换时先卸载 xHCI 子设备再切到 device、切回 host 后重新启用 host IP 并重新注册 xHCI 子设备（避免 HCD 向已交给 gadget 的控制器提交命令）。
 - 范围先限定为 USB2 High-Speed Host + Type-C 数据角色切换。USB3 SuperSpeed 方向切换/redriver（vendor `usb_c_pinctrl`）、`usb_boost_manager`、`ssusb_ip_sleep`、PD 策略与充电策略变更均未纳入。
-- 实机记录（2026-12-30，v4 recovery `21088c59…ed2e9`，内核 `7.3.8-gc504954c00ae`）：启动进入 Arch 正常；插入 USB-C OTG 转接头 + SanDisk Extreme Pro（`0781:5588`）后 Type-C 变为 `data_role=[host]`、`power_role=[source]`、`role=host`，xHCI 以 **High-Speed（480 Mbps，USB2 回落）** 枚举成功：`usb 1-1: new high-speed USB device number 2 using xhci-mtk`、`usb-storage 1-1:1.0: USB Mass Storage device detected`、`scsi host1`。USB2 高速 Host 枚举已验证，USB3 SuperSpeed 未验证。
-- 同一轮拔掉 OTG 后切回 device 时观察到 `xhci-mtk 11200000.usb: Timeout while waiting for evaluate context command` / `Abort failed to stop command ring: -110` / `HC died; cleaning up`：mtu3 先切走 port0，USB 核心随后仍经 xHCI 发 Evaluate Context 命令而无应答。已在上面的驱动补丁中让角色切换先卸载 xHCI 子设备；**往返切换修复尚待实机复测**。
-- 默认分支 `mainline-7.3.8` 尚未合并该实验分支；验证通过后再更新默认分支状态。
+- 实机记录（2026-12-30，v5 recovery `0fca1f3a…8bfe6a82`，内核 `7.3.8-gf6c0b3d7c663`）：Arch 正常启动；uptime 144.7 s 插入 USB-C OTG 转接头 + SanDisk Extreme Pro（`0781:5588`）时 Type-C 变为 `data_role=[host]`、`power_role=[source]`、`role=host`，xHCI 以 High-Speed（480 Mbps，USB2 回落）枚举为 `usb-storage`（`usb 1-1: new high-speed USB device number 2 using xhci-mtk`、`usb-storage 1-1:1.0: USB Mass Storage device detected`、`scsi host1`）；拔出后 xHCI 子设备正常卸载并切回 device；再次插入后第二次枚举成功，再次拔出仍正常卸载。全程无 `Timeout while waiting for evaluate context`、`HC died` 或 Oops。
+- 期间修复：早期 v4 在拔出 OTG 切回 device 时，mtu3 先切走 port0，USB 核心仍经 xHCI 发 Evaluate Context 命令导致超时并判 HC dead；`f6c0b3d7c` 让角色切换在 host→device 前先卸载 xHCI 子设备、device→host 后再重新启用 host IP 并注册 xHCI。分支 CI run `52745742029`（`f6c0b3d7c`）成功且 `builtin-check PASS`。
 
 ## 4. 未完成与不得外推
 
 以下仅是当前仓库的进度与现有证据范围，不代表不存在其他实现路线。
 
 - 麦克风采集：仅完成只读可行性评估，采集 DRI/前端与 DTS 修改未实施。蓝牙、GPS、摄像头、基带/蜂窝：未移植或未启用。
-- USB Host / Type-C 角色切换：仅实验分支 `dt/usb-host-otg`；USB2 High-Speed Host 枚举已实机验证（SanDisk Extreme Pro 以 480 Mbps 枚举为 usb-storage），host→device→host 往返切换修复待实机复测；USB3 SuperSpeed 方向切换/redriver 与 PD 未实现；默认分支尚未启用。
+- USB Host / Type-C 角色切换：USB2 High-Speed Host 枚举与 host↔device↔host 往返已实机验证（SanDisk Extreme Pro 以 480 Mbps 枚举为 usb-storage，两轮插拔无 xHCI 超时）；USB3 SuperSpeed 方向切换/redriver 与 PD 未实现；长时热插拔压力、外设吞吐与其他设备类型未测试。
 - Wi‑Fi AP/热点、P2P、吞吐基准、长时压力、休眠唤醒：未验收。
 - GPU 长时间、多轮、反复 runtime suspend/resume 的完整验收：待继续；仅保留 Stage31 的正向初筛结果。
 - CPU 热保护、CCI DVFS、冷启动复测、1A 输入限流对照：按 2026-12-29 决定收尾，未做。
