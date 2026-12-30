@@ -110,6 +110,11 @@ int ssusb_set_vbus(struct otg_switch_mtk *otg_sx, int is_on)
 	if (!vbus)
 		return 0;
 
+	/* Keep regulator enable/disable calls balanced across role switches. */
+	if (!!is_on == otg_sx->vbus_on)
+		return 0;
+	otg_sx->vbus_on = !!is_on;
+
 	dev_dbg(ssusb->dev, "%s: turn %s\n", __func__, str_on_off(is_on));
 
 	if (is_on) {
@@ -123,6 +128,18 @@ int ssusb_set_vbus(struct otg_switch_mtk *otg_sx, int is_on)
 	}
 
 	return 0;
+}
+
+/*
+ * The role must reach the U2 port through both the IPPC force mode and
+ * the T-PHY IDDIG force (U2PHYDTM1), as on the MT6771/MT6873 OTG path.
+ */
+static void ssusb_phys_set_mode(struct ssusb_mtk *ssusb, enum phy_mode mode)
+{
+	int i;
+
+	for (i = 0; i < ssusb->num_phys; i++)
+		phy_set_mode(ssusb->phys[i], mode);
 }
 
 static void ssusb_mode_sw_work(struct work_struct *work)
@@ -154,12 +171,14 @@ static void ssusb_mode_sw_work(struct work_struct *work)
 	case USB_ROLE_HOST:
 		ssusb_set_force_mode(ssusb, MTU3_DR_FORCE_HOST);
 		mtu3_stop(mtu);
+		ssusb_phys_set_mode(ssusb, PHY_MODE_USB_HOST);
 		switch_port_to_host(ssusb);
 		ssusb_set_vbus(otg_sx, 1);
 		ssusb->is_host = true;
 		break;
 	case USB_ROLE_DEVICE:
 		ssusb_set_force_mode(ssusb, MTU3_DR_FORCE_DEVICE);
+		ssusb_phys_set_mode(ssusb, PHY_MODE_USB_DEVICE);
 		ssusb->is_host = false;
 		ssusb_set_vbus(otg_sx, 0);
 		switch_port_to_device(ssusb);

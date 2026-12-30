@@ -348,9 +348,16 @@ static void ssusb_host_setup(struct ssusb_mtk *ssusb)
 	 */
 	ssusb_host_enable(ssusb);
 	ssusb_set_force_mode(ssusb, MTU3_DR_FORCE_HOST);
+	if (ssusb->num_phys)
+		phy_set_mode(ssusb->phys[0], PHY_MODE_USB_HOST);
 
-	/* if port0 supports dual-role, works as host mode by default */
-	ssusb_set_vbus(&ssusb->otg_switch, 1);
+	/*
+	 * Only a host-only controller owns VBUS here. In OTG mode the role
+	 * switch enables it on the host transition, so booting with a cable
+	 * attached as a peripheral does not back-drive VBUS.
+	 */
+	if (ssusb->dr_mode == USB_DR_MODE_HOST)
+		ssusb_set_vbus(&ssusb->otg_switch, 1);
 }
 
 static void ssusb_host_cleanup(struct ssusb_mtk *ssusb)

@@ -216,6 +216,7 @@ struct mtu3_gpd_ring {
 */
 struct otg_switch_mtk {
 	struct regulator *vbus;
+	bool vbus_on;
 	struct extcon_dev *edev;
 	struct notifier_block id_nb;
 	struct work_struct dr_work;

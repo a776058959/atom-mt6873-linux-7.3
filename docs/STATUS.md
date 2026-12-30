@@ -143,7 +143,7 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 
 ### 3.7 USB Host / Type-C 角色切换：实验分支待实机验证（未合并默认分支）
 
-- 实验分支 `dt/usb-host-otg`（基于 `mainline-7.3.8`）已补设备树：`mtu3` 改为 `dr_mode = "otg"` 并启用 `usb-role-switch`（默认角色 `peripheral`）；`mt6360_otg_vbus` 同时通过 `mtu3` 与 `atom_xhci` 的 `vbus-supply` 提供 VBUS，`atom_xhci` 另保留 `vusb33-supply`，满足主线 `xhci-mtk` 对 `vbus`/`vusb33` 两路 regulator 的要求；`mt6875.dtsi` 增加 `atom_xhci`（`mediatek,mt6873-xhci` 回退 `mediatek,mtk-xhci`），板级启用；`mt6360-tcpc` 的 `connector` 补 `power-role`/`data-role`/`try-power-role`、`pd-disable`、`typec-power-opmode` 以及到 `mtu3` 的 graph 连接。
+- 实验分支 `dt/usb-host-otg`（基于 `mainline-7.3.8`）已补设备树：`mtu3` 改为 `dr_mode = "otg"` 并启用 `usb-role-switch`（默认角色 `peripheral`），由 `mtu3` 的 `vbus-supply = <&mt6360_otg_vbus>` 在 host 角色时供电；`atom_xhci` 保留 `vusb33-supply`、不声明 `vbus-supply`，避免 xHCI 探测时提前占用 OTG 升压；两处均以 `mediatek,u3p-dis-msk = <0x1>` 关闭未使用的 U3 端口。`mt6875.dtsi` 增加 `atom_xhci`（`mediatek,mt6873-xhci` 回退 `mediatek,mtk-xhci`），板级启用；`mt6360-tcpc` 的 `PD_IRQB` 改为低电平触发，`connector` 补 `power-role`/`data-role`/`try-power-role`/`self-powered`、`pd-disable`、`typec-power-opmode` 以及到 `mtu3` 的 graph 连接；`mtu3` 驱动补 `vbus_on` 状态去抖、角色切换时同步 T-PHY mode，以及仅 host-only 模式在探测阶段开 VBUS。
 - 范围先限定为 USB2 High-Speed Host + Type-C 数据角色切换。USB3 SuperSpeed 方向切换/redriver（vendor `usb_c_pinctrl`）、`usb_boost_manager`、`ssusb_ip_sleep`、PD 策略与充电策略变更均未纳入。
 - CI run `52680214435`（workflow_dispatch，DTS 提交 `2e7d04094`）的 `kernel` job 成功并产出 DTB（`builtin-check PASS`），`panvk-v9-userspace` 与 `release-bundle` 也通过；**目前仍未实机验证，USB Host 不得视为已通过**。
 - 默认分支 `mainline-7.3.8` 尚未合并该实验分支；验证通过后再更新默认分支状态。
