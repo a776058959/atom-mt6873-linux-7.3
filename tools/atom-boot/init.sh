@@ -99,8 +99,8 @@ rescue() {
 			"ATOM RESCUE MODE" \
 			"rootfs not found" \
 			"check linuxdata / rootfs partition" \
-			"USB serial shell: ttyGS0 (host COM#)" \
-			"debug UART: ttyS0 921600" \
+			"USB serial shell: ttyGS0 (CDC ACM)" \
+			"hardware UART shell: ttyS0" \
 			"reboot to try again" >/dev/kmsg 2>&1
 		log "rescue screen rc=$?"
 	else
