@@ -51,7 +51,7 @@ rescue() {
 		log "watchdog keepalive started"
 	fi
 	# Bring up a rescue-only CDC ACM gadget so the shell is reachable over USB
-	# serial (COM14). The normal rootfs boot does not use this gadget.
+	# serial (host-assigned COM number). The normal rootfs boot does not use this gadget.
 	mkdir -p /sys/kernel/config
 	mount -t configfs none /sys/kernel/config 2>/dev/null
 	G=/sys/kernel/config/usb_gadget/atom_rescue
@@ -99,8 +99,8 @@ rescue() {
 			"ATOM RESCUE MODE" \
 			"rootfs not found" \
 			"check linuxdata / rootfs partition" \
-			"USB serial shell: COM14 (ttyGS0)" \
-			"UART shell: ttyS0 921600" \
+			"USB serial shell: ttyGS0 (host COM#)" \
+			"debug UART: ttyS0 921600" \
 			"reboot to try again" >/dev/kmsg 2>&1
 		log "rescue screen rc=$?"
 	else
