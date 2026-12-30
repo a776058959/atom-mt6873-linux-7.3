@@ -789,6 +789,8 @@
 				regulator-name = "usb-otg-vbus";
 				regulator-min-microvolt = <4425000>;
 				regulator-max-microvolt = <5825000>;
+				/* Match the stock OTG boost current limit (1.1 A). */
+				regulator-max-microamp = <1100000>;
 			};
 		};
 

@@ -102,6 +102,10 @@
 #define MT6360_IEOC_MIN		100000
 #define MT6360_IEOC_MAX		850000
 #define MT6360_IEOC_STEP	50000
+/* uA, vendor MT6360 OTG OC threshold steps (CHG_CTRL10 OTG_OC field) */
+static const int mt6360_otg_oc_limits[] = {
+	500000, 700000, 1100000, 1300000, 1800000, 2100000, 2400000, 3000000,
+};
 
 enum {
 	MT6360_RANGE_VMIVR,
@@ -573,6 +577,42 @@ static const struct power_supply_desc mt6360_charger_desc = {
 				  BIT(POWER_SUPPLY_USB_TYPE_UNKNOWN),
 };
 
+static int mt6360_otg_set_current_limit(struct regulator_dev *rdev,
+					int min_uA, int max_uA)
+{
+	struct mt6360_chg_info *mci = rdev_get_drvdata(rdev);
+	int sel;
+
+	if (min_uA < 0 || max_uA < min_uA)
+		return -EINVAL;
+
+	for (sel = 0; sel < ARRAY_SIZE(mt6360_otg_oc_limits); sel++) {
+		if (mt6360_otg_oc_limits[sel] >= max_uA)
+			break;
+	}
+	if (sel == ARRAY_SIZE(mt6360_otg_oc_limits))
+		return -EINVAL;
+
+	return regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL10,
+				  MT6360_OTG_OC_MASK, sel);
+}
+
+static int mt6360_otg_get_current_limit(struct regulator_dev *rdev)
+{
+	struct mt6360_chg_info *mci = rdev_get_drvdata(rdev);
+	unsigned int sel;
+	int ret;
+
+	ret = regmap_read(mci->regmap, MT6360_PMU_CHG_CTRL10, &sel);
+	if (ret)
+		return ret;
+	sel &= MT6360_OTG_OC_MASK;
+	if (sel >= ARRAY_SIZE(mt6360_otg_oc_limits))
+		return -EINVAL;
+
+	return mt6360_otg_oc_limits[sel];
+}
+
 static const struct regulator_ops mt6360_chg_otg_ops = {
 	.list_voltage = regulator_list_voltage_linear,
 	.enable = regulator_enable_regmap,
@@ -580,6 +620,8 @@ static const struct regulator_ops mt6360_chg_otg_ops = {
 	.is_enabled = regulator_is_enabled_regmap,
 	.set_voltage_sel = regulator_set_voltage_sel_regmap,
 	.get_voltage_sel = regulator_get_voltage_sel_regmap,
+	.set_current_limit = mt6360_otg_set_current_limit,
+	.get_current_limit = mt6360_otg_get_current_limit,
 };
 
 static const struct regulator_desc mt6360_otg_rdesc = {
@@ -823,6 +865,7 @@ static int mt6360_charger_probe(struct platform_device *pdev)
 
 	config.dev = &pdev->dev;
 	config.regmap = mci->regmap;
+	config.driver_data = mci;
 	mci->otg_rdev = devm_regulator_register(&pdev->dev, &mt6360_otg_rdesc,
 						&config);
 	if (IS_ERR(mci->otg_rdev))

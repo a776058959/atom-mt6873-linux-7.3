@@ -148,7 +148,9 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 ### 3.7 USB Host / Type-C 角色切换：USB2 High-Speed Host 与角色往返已实机验证（已合入 `mainline-7.3.8`）
 
 - `mainline-7.3.8` 已合入原实验分支 `dt/usb-host-otg`：`mtu3` 改为 `dr_mode = "otg"` 并启用 `usb-role-switch`（默认角色 `peripheral`），由 `mtu3` 的 `vbus-supply = <&mt6360_otg_vbus>` 在 host 角色时供电；`atom_xhci` 保留 `vusb33-supply`、不声明 `vbus-supply`，避免 xHCI 探测时提前占用 OTG 升压；两处均以 `mediatek,u3p-dis-msk = <0x1>` 关闭未使用的 U3 端口。`mt6875.dtsi` 增加 `atom_xhci`（`mediatek,mt6873-xhci` 回退 `mediatek,mtk-xhci`），板级启用；`mt6360-tcpc` 的 `PD_IRQB` 改为低电平触发，`connector` 补 `power-role`/`data-role`/`try-power-role`/`self-powered`、`pd-disable`、`typec-power-opmode` 以及到 `mtu3` 的 graph 连接；`mtu3` 驱动补 `vbus_on` 状态去抖、角色切换时同步 T-PHY mode、仅 host-only 模式在探测阶段开 VBUS，以及角色切换时先卸载 xHCI 子设备再切到 device、切回 host 后重新启用 host IP 并重新注册 xHCI 子设备（避免 HCD 向已交给 gadget 的控制器提交命令）。
-- 范围先限定为 USB2 High-Speed Host + Type-C 数据角色切换。USB3 SuperSpeed 方向切换/redriver（vendor `usb_c_pinctrl`）、`usb_boost_manager`、`ssusb_ip_sleep`、PD 策略与充电策略变更均未纳入。
+- 端口能力边界：本机 USB-C 仅 USB 2.0（公开规格与评测一致；实机 Android 设备树也没有 `usb_c_pinctrl` SuperSpeed mux/redriver 节点），USB3 SuperSpeed 及 vendor `usb_c_pinctrl`/U3 redriver 在本机不适用，不是待办缺口。
+- `usb_boost_manager`：atom 原厂 DT 的 `boost_period = <0>`，vendor 驱动的周期性 boost/WDT 工作不启用；其开 OTG 时实际执行的是把 OTG 限流设为 1.1 A。主线在 `mt6360_charger.c` 补 OTG current limit 调节并用 DT `regulator-max-microamp = <1100000>` 对齐（CI 待验证，实机未测）。`ssusb_ip_sleep`（vendor 的 IP sleep 唤醒 EINT 包装）未移植；基础 USB 不依赖它，低功耗唤醒未验证。
+- PD 与充电策略：`pd-disable` 保持开启（5 V PD 作为单独实验另行评估），9 V 以上快充策略、充电策略与 Alt Mode 未实现。
 - 实机记录（2026-12-30，v5 recovery `0fca1f3a…8bfe6a82`，内核 `7.3.8-gf6c0b3d7c663`）：Arch 正常启动；uptime 144.7 s 插入 USB-C OTG 转接头 + SanDisk Extreme Pro（`0781:5588`）时 Type-C 变为 `data_role=[host]`、`power_role=[source]`、`role=host`，xHCI 以 High-Speed（480 Mbps，USB2 回落）枚举为 `usb-storage`（`usb 1-1: new high-speed USB device number 2 using xhci-mtk`、`usb-storage 1-1:1.0: USB Mass Storage device detected`、`scsi host1`）；拔出后 xHCI 子设备正常卸载并切回 device；再次插入后第二次枚举成功，再次拔出仍正常卸载。全程无 `Timeout while waiting for evaluate context`、`HC died` 或 Oops。
 - 期间修复：早期 v4 在拔出 OTG 切回 device 时，mtu3 先切走 port0，USB 核心仍经 xHCI 发 Evaluate Context 命令导致超时并判 HC dead；`f6c0b3d7c` 让角色切换在 host→device 前先卸载 xHCI 子设备、device→host 后再重新启用 host IP 并注册 xHCI。分支 CI run `52745742029`（`f6c0b3d7c`）成功且 `builtin-check PASS`。
 
@@ -157,7 +159,7 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 以下仅是当前仓库的进度与现有证据范围，不代表不存在其他实现路线。
 
 - 麦克风采集：仅完成只读可行性评估，采集 DRI/前端与 DTS 修改未实施。蓝牙、GPS、摄像头、基带/蜂窝：未移植或未启用。
-- USB Host / Type-C 角色切换：USB2 High-Speed Host 枚举与 host↔device↔host 往返已实机验证（SanDisk Extreme Pro 以 480 Mbps 枚举为 usb-storage，两轮插拔无 xHCI 超时）；USB3 SuperSpeed 方向切换/redriver 与 PD 未实现；长时热插拔压力、外设吞吐与其他设备类型未测试。
+- USB Host / Type-C 角色切换：USB2 High-Speed Host 枚举与 host↔device↔host 往返已实机验证（SanDisk Extreme Pro 以 480 Mbps 枚举为 usb-storage，两轮插拔无 xHCI 超时）；本机端口仅 USB 2.0，USB3 SuperSpeed 不适用；OTG 1.1 A 限流为新增改动待实机验证，PD 保持禁用，9 V+ 快充/充电策略、长时热插拔压力、外设吞吐、其他设备类型与正常系统 gadget（除 recovery CDC ACM）未测试。
 - Wi‑Fi AP/热点、P2P、吞吐基准、长时压力、休眠唤醒：未验收。
 - GPU 长时间、多轮、反复 runtime suspend/resume 的完整验收：待继续；仅保留 Stage31 的正向初筛结果。
 - CPU 热保护、CCI DVFS、冷启动复测、1A 输入限流对照：按 2026-12-29 决定收尾，未做。
