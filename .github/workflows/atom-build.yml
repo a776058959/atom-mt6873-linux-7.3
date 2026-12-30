@@ -343,8 +343,9 @@ jobs:
 
           KVER="$(awk -F' *= *' '/^VERSION *=/{v=$2} /^PATCHLEVEL *=/{p=$2} /^SUBLEVEL *=/{s=$2} END{print v"."p"."s}' Makefile)"
           DATE="$(TZ=UTC git show -s --format=%cd --date=format:%Y%m%d HEAD)"
+          TIME="$(TZ=UTC git show -s --format=%cd --date=format:%H%M%S HEAD)"
           SHORT="$(git rev-parse --short=9 HEAD)"
-          TAG="kernel-v${KVER}-${DATE}-${SHORT}"
+          TAG="kernel-v${KVER}-r${DATE}T${TIME}Z-${SHORT}"
 
           PREV_TAG="$(git describe --tags --abbrev=0 --match 'kernel-v*' HEAD^ 2>/dev/null || true)"
           if [ -n "$PREV_TAG" ]; then
