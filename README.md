@@ -51,6 +51,7 @@ wifi/                                        Wi-Fi 构建配置、探针与说�
 configs/                                     参考配置片段（诊断配置不并入生产）
 panvk-v9/                                    可选 PanVK v9 用户态构建输入与锁定清单
 tools/panvk-v9/                              overlay/recovery 辅助脚本
+tools/atom-boot/                             initramfs init、救援画面与 recovery/boot 镜像打包工具
 tools/atom-audio-tone.c                      音频测试辅助
 docs/STATUS.md                               唯一集中维护可变状态的文档
 docs/legacy/                                 早期 bring-up 历史快照（仅追溯）
@@ -61,7 +62,7 @@ AGENTS.md                                    长期工程约束与入口指针
 ## 重要边界
 
 - 本仓库只含源码与辅助脚本，**不含**固件、NVRAM、校准数据、rootfs、镜像或预编译 `.ko`。运行时所需固件/NVRAM 由设备上系统分区提供。
-- CI 的 `Image.gz` 与 DTB 不是可直接刷写的 recovery；recovery/rootfs 封装所需的私有模板与 initramfs 不入库。
+- CI 的 `Image.gz` 与 DTB 不是可直接刷写的镜像；`tools/atom-boot/` 提供 initramfs init、救援工具与 recovery/boot 打包器源码，busybox 基础 cpio、模板镜像与 rootfs 仍在本地提供、不入库。
 - 当前设备流程只写 `recovery` 并回读校验，保持原厂 `boot` 不变；不自动重启/关机，由用户手动进入测试系统。
 - 核心功能保持发行版无关；不要把 Arch、Denial、PipeWire/WirePlumber 的特定路径或格式写死进内核修复。
 - 未完成或未验收的能力不得外推为已支持；当前未完成项、默认路线与实测边界统一见 [`docs/STATUS.md`](docs/STATUS.md)。

@@ -107,6 +107,13 @@ jobs:
           test -s wmt_launcher_lite
           test -s stage15_wifi_scan
 
+      - name: Build static rescue framebuffer tool
+        run: |
+          set -euo pipefail
+          aarch64-linux-gnu-gcc -static -O2 -Wall -Werror \
+            -o atom-rescue-fb tools/atom-boot/atom-rescue-fb.c
+          test -s atom-rescue-fb
+
       - name: Verify Wi-Fi drivers are built into vmlinux
         run: |
           set -euo pipefail
@@ -160,6 +167,7 @@ jobs:
             wmt_probe_ctl
             wmt_launcher_lite
             stage15_wifi_scan
+            atom-rescue-fb
 
   panvk-v9-userspace:
     if: github.event_name == 'workflow_dispatch'

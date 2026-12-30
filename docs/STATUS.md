@@ -75,7 +75,8 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 - 显示当前路线：MediaTek DRM + Samsung S6E8FC01 面板；正常背光/亮度策略，不使用诊断期强制最大亮度的补丁。其他面板驱动/背光策略如有独立验证可另行评估。
 - 触控当前路线：FocalTech FT3518 使用主线 `edt-ft5x06`（无独立 FT3518 Kconfig）与显式 400 kHz I2C；MT6875 的 I2C 控制器需向 `OFFSET_CLOCK_DIV` 写入分频（由 `i2c-mt65xx` MT6875 兼容路径处理，寄存器写回 `CLOCK_DIV=0x0202`），修复后 400 kHz 实际总线稳定，触摸上报约 180 Hz。其他匹配的触控驱动/绑定、I2C 时钟树/频率的其他修法，以及 100 kHz 降速或其他分频作为诊断或临时方案也可另行评估；替代方案需验证吞吐、丢帧与稳定性。
 - 设备树当前为原生独立 MT6875 DTS（不 include MT8192），复用上游驱动时按其 match 名绑定（如 `mediatek,mt6873-pinctrl`）；其他经核实且不依赖伪造 compatible 的绑定/复用方式也可评估。
-- 当前运行验证采用 `recovery` 分区启动；原厂 `boot` 分区未改写，作为回滚基线。CI 内核产物需要配合私有 initramfs/模板才能封装 recovery，这些东西不在仓库内。
+- 当前运行验证采用 `recovery` 分区启动；原厂 `boot` 分区未改写，作为回滚基线。可发布两种镜像：recovery 版（128 MiB）与 boot 版（64 MiB，MTK bootimg v2）；boot 版仅做结构校验、未经实机验证，发布时须标注 `UNTESTED`。
+- initramfs 的 init、rootfs 自动发现、救援画面与打包工具源码在 `tools/atom-boot/`（busybox 基础 cpio、模板镜像与 rootfs 仍需本地提供）：启动时按 rootfs 内容标记自动发现 ext4 分区，不写死 UUID、盘符或分区大小；分区大于文件系统时调用 rootfs 自带的 `resize2fs` 在线扩容。找不到 rootfs 或 cmdline 带 `atom.rescue=1` 时不 switch_root：`/dev/fb0` 绘制救援提示，`ttyS0` 921600（COM14）提供交互 shell。2026-12-24 rootfs 当前为 8 GiB ext4，更小分区需另行重建 rootfs，本轮未做。
 
 ### 3.2 CPU 调频：当前默认路线与历史实测
 
@@ -151,7 +152,7 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 - CPU 热保护、CCI DVFS、冷启动复测、1A 输入限流对照：按 2026-12-29 决定收尾，未做。
 - 历史 Stage42 记录中 900 s 8 核满载未单独跑；不要声称完成，也不要把历史阶段名当作永久“最新版”。
 - 显示在特定电源管理路径下的个别闪烁/唤醒行为：遇到时按新日志单独立项，不与 GPU 作业超时混写。
-- 完整刷机镜像、rootfs、固件/NVRAM 校准数据、PanVK 用户态最终实机验收：均不属于本源码仓库当前承诺；需要单独材料/步骤与验证。CI 的 `Image.gz` + DTB 不是可直接刷入的 recovery；recovery/rootfs 还需要额外 initramfs、AVB/模板与用户态环境，这些私有材料不入库。
+- 完整刷机镜像、rootfs、固件/NVRAM 校准数据、PanVK 用户态最终实机验收：均不属于本源码仓库当前承诺；需要单独材料/步骤与验证。CI 的 `Image.gz` + DTB 不是可直接刷入的镜像；recovery/boot 镜像还需用 `tools/atom-boot/` 打包器配合本地基础 initramfs、模板镜像与 rootfs 生成，这些私有输入不入库。
 
 ## 5. 设备与资料纪律
 
