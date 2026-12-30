@@ -20,6 +20,8 @@
 - **救援模式**：找不到 rootfs、挂载失败或内核 cmdline 带 `atom.rescue=1` 时，不 switch_root：`atom-rescue-fb` 在 `/dev/fb0` 绘制救援提示（`ATOM RESCUE MODE` 等）；同时在 configfs 创建仅救援期使用的 USB CDC ACM gadget（`atom_rescue`，设备侧为 `/dev/ttyGS0`；主机侧串行端口号由操作系统动态分配，不在镜像或提示中写死），并分别在 `ttyGS0` 与 `ttyS0`（硬件调试 UART）提供可交互 shell；有 `/dev/watchdog` 时启动 busybox `watchdog` 喂狗保持显示。屏幕只提示设备侧名称，不含任何随主机变化的端口名/端口号。
 - 正常启动日志 `atom-init: rootfs auto …`、`rootfs grow …` 写入 `/dev/kmsg`。
 
+面向使用者的完整分区、首次安装、串口救援与分层恢复流程见 [`docs/PARTITIONING-AND-RESCUE.md`](../../docs/PARTITIONING-AND-RESCUE.md)。
+
 ### 支持的 kernel cmdline 参数
 
 - `atom.rescue=1` / `atom.rescue=force`：跳过 rootfs 发现，强制进入救援模式（用于测试，正常镜像不要携带）。

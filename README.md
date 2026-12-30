@@ -35,6 +35,7 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 
 - [`docs/STATUS.md`](docs/STATUS.md)：**唯一集中维护可变状态的文档**——当前默认路线与数值、实测边界、未完成项、分支/tag 现状与 CI 说明。
 - [`docs/DT-GAP-ANALYSIS.md`](docs/DT-GAP-ANALYSIS.md)：主线设备树与原厂 vendor DT 的缺口对照与 disabled 节点可行性分析（2026-12-30 快照）。
+- [`docs/PARTITIONING-AND-RESCUE.md`](docs/PARTITIONING-AND-RESCUE.md)：首次创建 `linuxdata`、写入 rootfs/recovery 与分层救砖手册。
 - [`AGENTS.md`](AGENTS.md)：长期稳定的工程约束、设备纪律与改动流程。
 - [`wifi/README.md`](wifi/README.md)：内建 Wi‑Fi 的来源、配置、验收明细与已知告警。
 - [`panvk-v9/README.md`](panvk-v9/README.md)：可选 PanVK v9 用户态 ICD 的锁定输入、构建、安装布局与验证要求。
@@ -54,6 +55,7 @@ tools/panvk-v9/                              overlay/recovery 辅助脚本
 tools/atom-boot/                             initramfs init、救援画面与 recovery/boot 镜像打包工具
 tools/atom-audio-tone.c                      音频测试辅助
 docs/STATUS.md                               唯一集中维护可变状态的文档
+docs/PARTITIONING-AND-RESCUE.md               分区、首次安装与救砖手册
 docs/legacy/                                 早期 bring-up 历史快照（仅追溯）
 .github/workflows/atom-build.yml             内核 + 内建 Wi-Fi 主构建
 AGENTS.md                                    长期工程约束与入口指针
