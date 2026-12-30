@@ -323,29 +323,39 @@ jobs:
           cp "$KERNEL_DIR/atom-build.log" release-assets/
           SHA_FILES="Image.gz mt6875-atom-usb.dtb atom-config-resolved.txt builtin-check.txt atom-build.log"
           BOOT_ASSET=""
+          RECOVERY_ASSET=""
 
-          # Build atom-boot-UNTESTED.img from the newest previous release that
-          # carries a boot image: reuse its AVB-preserving boot layout as the
-          # pack template and its ramdisk as the initramfs base.
+          # Build the boot and recovery images from the newest previous releases
+          # that carry them: reuse their AVB-preserving layouts as templates and
+          # the boot image's ramdisk as the initramfs base (repacked with the
+          # current init.sh and static atom-rescue-fb).
           if [ -f "$KERNEL_DIR/atom-rescue-fb" ]; then
             BOOT_SEED_TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '[.[] | select(.assets[]?.name == "atom-boot-UNTESTED.img")][0].tag_name // empty' || true)"
             if [ -n "$BOOT_SEED_TAG" ]; then
-              mkdir -p boot-seed
-              gh release download "$BOOT_SEED_TAG" --repo "$GITHUB_REPOSITORY" --pattern atom-boot-UNTESTED.img --dir boot-seed
-              node tools/atom-boot/extract-boot-ramdisk.mjs boot-seed/atom-boot-UNTESTED.img boot-seed/base-initramfs.cpio.gz
-              node tools/atom-boot/build-initramfs.mjs boot-seed/base-initramfs.cpio.gz tools/atom-boot/init.sh "$KERNEL_DIR/atom-rescue-fb" boot-seed/initramfs.cpio.gz
-              node tools/atom-boot/pack-image.mjs boot boot-seed/atom-boot-UNTESTED.img release-assets/Image.gz release-assets/mt6875-atom-usb.dtb boot-seed/initramfs.cpio.gz release-assets/atom-boot-UNTESTED.img
+              mkdir -p image-seed
+              gh release download "$BOOT_SEED_TAG" --repo "$GITHUB_REPOSITORY" --pattern atom-boot-UNTESTED.img --dir image-seed
+              node tools/atom-boot/extract-boot-ramdisk.mjs image-seed/atom-boot-UNTESTED.img image-seed/base-initramfs.cpio.gz
+              node tools/atom-boot/build-initramfs.mjs image-seed/base-initramfs.cpio.gz tools/atom-boot/init.sh "$KERNEL_DIR/atom-rescue-fb" image-seed/initramfs.cpio.gz
+              node tools/atom-boot/pack-image.mjs boot image-seed/atom-boot-UNTESTED.img release-assets/Image.gz release-assets/mt6875-atom-usb.dtb image-seed/initramfs.cpio.gz release-assets/atom-boot-UNTESTED.img
               BOOT_ASSET="release-assets/atom-boot-UNTESTED.img"
               SHA_FILES="${SHA_FILES} atom-boot-UNTESTED.img"
+
+              RECOVERY_SEED_TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '[.[] | select(.assets[]?.name == "atom-recovery.img")][0].tag_name // empty' || true)"
+              if [ -n "$RECOVERY_SEED_TAG" ]; then
+                gh release download "$RECOVERY_SEED_TAG" --repo "$GITHUB_REPOSITORY" --pattern atom-recovery.img --dir image-seed
+                node tools/atom-boot/pack-image.mjs recovery image-seed/atom-recovery.img release-assets/Image.gz release-assets/mt6875-atom-usb.dtb image-seed/initramfs.cpio.gz release-assets/atom-recovery.img
+                RECOVERY_ASSET="release-assets/atom-recovery.img"
+                SHA_FILES="${SHA_FILES} atom-recovery.img"
+              fi
             fi
           fi
           (cd release-assets && sha256sum ${SHA_FILES} > SHA256SUMS.txt)
 
           KVER="$(awk -F' *= *' '/^VERSION *=/{v=$2} /^PATCHLEVEL *=/{p=$2} /^SUBLEVEL *=/{s=$2} END{print v"."p"."s}' Makefile)"
-          DATE="$(TZ=UTC git show -s --format=%cd --date=format:%Y%m%d HEAD)"
-          TIME="$(TZ=UTC git show -s --format=%cd --date=format:%H%M%S HEAD)"
+          DATE="$(TZ=UTC git show -s --format=%cd --date=format-local:%Y%m%d HEAD)"
+          TIME="$(TZ=UTC git show -s --format=%cd --date=format-local:%H%M%S HEAD)"
           SHORT="$(git rev-parse --short=9 HEAD)"
-          TAG="kernel-v${KVER}-r${DATE}T${TIME}Z-${SHORT}"
+          TAG="kernel-v${KVER}-u${DATE}T${TIME}Z-${SHORT}"
 
           PREV_TAG="$(git describe --tags --abbrev=0 --match 'kernel-v*' HEAD^ 2>/dev/null || true)"
           if [ -n "$PREV_TAG" ]; then
@@ -373,9 +383,14 @@ jobs:
             else
               echo "- 本次未生成 \`atom-boot-UNTESTED.img\`（构建产物缺少 \`atom-rescue-fb\` 或没有可用的旧 boot 模板）"
             fi
+            if [ -n "$RECOVERY_ASSET" ]; then
+              echo "- \`atom-recovery.img\`：128 MiB recovery 镜像（以最近带 recovery 的旧 Release 为模板保留 AVB 元数据，换入本次内核/DTB 与重新打包的 initramfs）"
+            else
+              echo "- 本次未生成 \`atom-recovery.img\`（缺少旧 recovery 模板或 \`atom-rescue-fb\`）"
+            fi
             echo "- \`SHA256SUMS.txt\`：上述附件的 SHA-256 校验表"
             echo
-            echo "本发布为内核构建产物与可选 boot 镜像，均不是可直接刷写的 recovery 镜像；recovery 需本地模板另行打包。已验证范围与限制见 [\`docs/STATUS.md\`](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/STATUS.md)；安装与救砖见 [\`docs/PARTITIONING-AND-RESCUE.md\`](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/PARTITIONING-AND-RESCUE.md)。"
+            echo "内核构建产物不是可直接刷写的分区镜像；boot/recovery 镜像沿用旧模板的 AVB 元数据，boot 仍为 UNTESTED，recovery 的本次打包未单独实机验证。已验证范围与限制见 [\`docs/STATUS.md\`](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/STATUS.md)；安装与救砖见 [\`docs/PARTITIONING-AND-RESCUE.md\`](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/PARTITIONING-AND-RESCUE.md)。"
           } > RELEASE-NOTES.md
 
           {
@@ -406,6 +421,9 @@ jobs:
           ASSETS=(release-assets/Image.gz release-assets/mt6875-atom-usb.dtb release-assets/atom-config-resolved.txt release-assets/builtin-check.txt release-assets/atom-build.log)
           if [ -f release-assets/atom-boot-UNTESTED.img ]; then
             ASSETS+=(release-assets/atom-boot-UNTESTED.img)
+          fi
+          if [ -f release-assets/atom-recovery.img ]; then
+            ASSETS+=(release-assets/atom-recovery.img)
           fi
           ASSETS+=(release-assets/SHA256SUMS.txt)
           gh release create "$TAG" \
