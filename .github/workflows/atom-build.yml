@@ -21,7 +21,47 @@ env:
   CCACHE_NOHASHDIR: "1"
 
 jobs:
+  find-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      reuse_run_id: ${{ steps.find.outputs.reuse_run_id }}
+      reuse_artifact: ${{ steps.find.outputs.reuse_artifact }}
+    steps:
+      - name: Look for an existing successful build of this commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" != "push" ] || [ "${GITHUB_REF}" != "refs/heads/mainline-7.3.8" ]; then
+            echo "reuse_run_id=" >> "$GITHUB_OUTPUT"
+            echo "reuse_artifact=" >> "$GITHUB_OUTPUT"
+            echo "Not a default-branch push; nothing to reuse."
+            exit 0
+          fi
+          FOUND_RUN=""
+          FOUND_ART=""
+          RUN_IDS="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/atom-build.yml/runs?head_sha=${GITHUB_SHA}&status=success&per_page=50" --jq "[.workflow_runs[] | select(.id != ${GITHUB_RUN_ID}) | .id][0:20] | .[]" || true)"
+          for rid in $RUN_IDS; do
+            art="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${rid}/artifacts?per_page=100" --jq '[.artifacts[] | select(.expired == false) | select(.name | startswith("stage15-wifi-probe-")) | .name][0] // empty' || true)"
+            if [ -n "$art" ]; then
+              FOUND_RUN="$rid"
+              FOUND_ART="$art"
+              break
+            fi
+          done
+          echo "reuse_run_id=${FOUND_RUN}" >> "$GITHUB_OUTPUT"
+          echo "reuse_artifact=${FOUND_ART}" >> "$GITHUB_OUTPUT"
+          if [ -n "$FOUND_RUN" ]; then
+            echo "Reusing build run ${FOUND_RUN} artifact ${FOUND_ART}"
+          else
+            echo "No reusable build found for ${GITHUB_SHA}; kernel will be built."
+          fi
+
   kernel:
+    needs: [find-build]
+    if: needs.find-build.outputs.reuse_run_id == ''
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -226,3 +266,148 @@ jobs:
           name: atom-release-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: error
           path: dist-release/**
+
+  publish-release:
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/mainline-7.3.8' && (needs.kernel.result == 'success' || needs.find-build.outputs.reuse_run_id != '')
+    needs: [find-build, kernel]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Check out repository with tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Resolve build source
+        id: src
+        run: |
+          if [ -n "${{ needs.find-build.outputs.reuse_run_id }}" ]; then
+            echo "run_id=${{ needs.find-build.outputs.reuse_run_id }}" >> "$GITHUB_OUTPUT"
+            echo "artifact=${{ needs.find-build.outputs.reuse_artifact }}" >> "$GITHUB_OUTPUT"
+            echo "Reusing artifact ${{ needs.find-build.outputs.reuse_artifact }} from run ${{ needs.find-build.outputs.reuse_run_id }}"
+          else
+            echo "run_id=${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
+            echo "artifact=stage15-wifi-probe-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+            echo "Using artifact from this run"
+          fi
+
+      - name: Download kernel build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.src.outputs.artifact }}
+          run-id: ${{ steps.src.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: downloaded/kernel
+
+      - name: Assemble release assets and notes
+        id: prep
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ steps.src.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          KERNEL_DIR=downloaded/kernel
+          test -s "$KERNEL_DIR/arch/arm64/boot/Image.gz"
+          test -s "$KERNEL_DIR/arch/arm64/boot/dts/mediatek/mt6875-atom-usb.dtb"
+          grep -q '^builtin-check PASS$' "$KERNEL_DIR/builtin-check.txt"
+
+          mkdir -p release-assets
+          cp "$KERNEL_DIR/arch/arm64/boot/Image.gz" release-assets/
+          cp "$KERNEL_DIR/arch/arm64/boot/dts/mediatek/mt6875-atom-usb.dtb" release-assets/
+          cp "$KERNEL_DIR/atom-config-resolved.txt" release-assets/
+          cp "$KERNEL_DIR/builtin-check.txt" release-assets/
+          cp "$KERNEL_DIR/atom-build.log" release-assets/
+          SHA_FILES="Image.gz mt6875-atom-usb.dtb atom-config-resolved.txt builtin-check.txt atom-build.log"
+          BOOT_ASSET=""
+
+          # Build atom-boot-UNTESTED.img from the newest previous release that
+          # carries a boot image: reuse its AVB-preserving boot layout as the
+          # pack template and its ramdisk as the initramfs base.
+          if [ -f "$KERNEL_DIR/atom-rescue-fb" ]; then
+            BOOT_SEED_TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '[.[] | select(.assets[]?.name == "atom-boot-UNTESTED.img")][0].tag_name // empty' || true)"
+            if [ -n "$BOOT_SEED_TAG" ]; then
+              mkdir -p boot-seed
+              gh release download "$BOOT_SEED_TAG" --repo "$GITHUB_REPOSITORY" --pattern atom-boot-UNTESTED.img --dir boot-seed
+              node tools/atom-boot/extract-boot-ramdisk.mjs boot-seed/atom-boot-UNTESTED.img boot-seed/base-initramfs.cpio.gz
+              node tools/atom-boot/build-initramfs.mjs boot-seed/base-initramfs.cpio.gz tools/atom-boot/init.sh "$KERNEL_DIR/atom-rescue-fb" boot-seed/initramfs.cpio.gz
+              node tools/atom-boot/pack-image.mjs boot boot-seed/atom-boot-UNTESTED.img release-assets/Image.gz release-assets/mt6875-atom-usb.dtb boot-seed/initramfs.cpio.gz release-assets/atom-boot-UNTESTED.img
+              BOOT_ASSET="release-assets/atom-boot-UNTESTED.img"
+              SHA_FILES="${SHA_FILES} atom-boot-UNTESTED.img"
+            fi
+          fi
+          (cd release-assets && sha256sum ${SHA_FILES} > SHA256SUMS.txt)
+
+          KVER="$(awk -F' *= *' '/^VERSION *=/{v=$2} /^PATCHLEVEL *=/{p=$2} /^SUBLEVEL *=/{s=$2} END{print v"."p"."s}' Makefile)"
+          DATE="$(TZ=UTC git show -s --format=%cd --date=format:%Y%m%d HEAD)"
+          SHORT="$(git rev-parse --short=9 HEAD)"
+          TAG="kernel-v${KVER}-${DATE}-${SHORT}"
+
+          PREV_TAG="$(git describe --tags --abbrev=0 --match 'kernel-v*' HEAD^ 2>/dev/null || true)"
+          if [ -n "$PREV_TAG" ]; then
+            CHANGES="$(git log --no-merges --pretty=format:'- %s（%h）' "$PREV_TAG"..HEAD)"
+          else
+            CHANGES="$(git log --no-merges -n 20 --pretty=format:'- %s（%h）' HEAD)"
+          fi
+          test -n "$CHANGES"
+
+          {
+            echo "# Atom MT6875 Linux ${KVER} 内核发布"
+            echo
+            echo "- 提交：[\`${GITHUB_SHA}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})"
+            echo "- 内核构建 CI：[run ${BUILD_RUN_ID}](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID})（\`kernel\` 成功，\`builtin-check PASS\`）"
+            echo
+            echo "## 更新说明"
+            echo
+            echo "${CHANGES}"
+            echo
+            echo "## 附件"
+            echo
+            echo "- \`Image.gz\`、\`mt6875-atom-usb.dtb\`、\`atom-config-resolved.txt\`、\`builtin-check.txt\`、\`atom-build.log\`：本次 CI 构建产物"
+            if [ -n "$BOOT_ASSET" ]; then
+              echo "- \`atom-boot-UNTESTED.img\`：64 MiB boot 镜像（以上一版发布 boot 为模板，换入本次内核/DTB 与重新打包的 initramfs；仍标 UNTESTED，未实机验证）"
+            else
+              echo "- 本次未生成 \`atom-boot-UNTESTED.img\`（构建产物缺少 \`atom-rescue-fb\` 或没有可用的旧 boot 模板）"
+            fi
+            echo "- \`SHA256SUMS.txt\`：上述附件的 SHA-256 校验表"
+            echo
+            echo "本发布为内核构建产物与可选 boot 镜像，均不是可直接刷写的 recovery 镜像；recovery 需本地模板另行打包。已验证范围与限制见 [\`docs/STATUS.md\`](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/STATUS.md)；安装与救砖见 [\`docs/PARTITIONING-AND-RESCUE.md\`](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/PARTITIONING-AND-RESCUE.md)。"
+          } > RELEASE-NOTES.md
+
+          {
+            echo "tag=${TAG}"
+            echo "kver=${KVER}"
+            echo "date=${DATE}"
+            echo "short=${SHORT}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.prep.outputs.tag }}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; skipping."
+            exit 0
+          fi
+          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            git tag -a "$TAG" -m "Atom MT6875 Linux ${{ steps.prep.outputs.kver }} release $TAG"
+          fi
+          if ! git ls-remote --tags origin "refs/tags/$TAG" | grep "refs/tags/$TAG$" >/dev/null; then
+            git push origin "refs/tags/$TAG"
+          fi
+          ASSETS=(release-assets/Image.gz release-assets/mt6875-atom-usb.dtb release-assets/atom-config-resolved.txt release-assets/builtin-check.txt release-assets/atom-build.log)
+          if [ -f release-assets/atom-boot-UNTESTED.img ]; then
+            ASSETS+=(release-assets/atom-boot-UNTESTED.img)
+          fi
+          ASSETS+=(release-assets/SHA256SUMS.txt)
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Atom MT6875 Linux ${{ steps.prep.outputs.kver }} 内核发布（${{ steps.prep.outputs.date }}，${{ steps.prep.outputs.short }}）" \
+            --notes-file RELEASE-NOTES.md \
+            --verify-tag \
+            "${ASSETS[@]}"

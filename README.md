@@ -39,7 +39,7 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 - [`AGENTS.md`](AGENTS.md)：长期稳定的工程约束、设备纪律与改动流程。
 - [`wifi/README.md`](wifi/README.md)：内建 Wi‑Fi 的来源、配置、验收明细与已知告警。
 - [`panvk-v9/README.md`](panvk-v9/README.md)：可选 PanVK v9 用户态 ICD 的锁定输入、构建、安装布局与验证要求。
-- [`.github/workflows/atom-build.yml`](.github/workflows/atom-build.yml)：内核与探针构建/检查的实际定义；[`.github/workflows/panvk-v9-userspace.yml`](.github/workflows/panvk-v9-userspace.yml) 为可选手动用户态构建。
+- [`.github/workflows/atom-build.yml`](.github/workflows/atom-build.yml)：内核与探针构建/检查、默认分支内核自动发布 Release 的实际定义；[`.github/workflows/panvk-v9-userspace.yml`](.github/workflows/panvk-v9-userspace.yml) 为可选手动用户态构建。
 
 ## 目录速览
 

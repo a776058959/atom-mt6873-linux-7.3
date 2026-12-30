@@ -11,6 +11,7 @@
 | `font8x16.h` | 从 `lib/fonts/font_8x16.c` 提取的 ASCII 8×16 点阵字库（GPL-2.0） |
 | `build-initramfs.mjs` | 以已有基础 cpio.gz（busybox + musl）为底，替换 `init` 并加入 `bin/atom-rescue-fb` |
 | `pack-image.mjs` | 统一构建 recovery（128 MiB）或 boot（64 MiB）MTK bootimg v2 镜像，保留模板 AVB 元数据 |
+| `extract-boot-ramdisk.mjs` | 从 MTK bootimg v2 镜像（如已发布的 `atom-boot-UNTESTED.img`）提取 gzip ramdisk，作为 `build-initramfs.mjs` 的基础 cpio.gz |
 
 ## initramfs 行为
 
@@ -40,6 +41,12 @@ node tools/atom-boot/pack-image.mjs recovery recovery-template.img Image.gz mt68
 
 # 3) boot 镜像（模板为官方 V13.0.8.0 boot.img，64 MiB；未实机验证）
 node tools/atom-boot/pack-image.mjs boot boot-stock.img Image.gz mt6875-atom-usb.dtb atom-initramfs.cpio.gz atom-boot.img
+
+# 3b) 没有本地基础 initramfs 时，可从上一版 boot 镜像提取 ramdisk 作底再重打包
+#     （GitHub Actions 自动发布即这样做；上一版 boot 同时用作保留 AVB 元数据的模板）
+node tools/atom-boot/extract-boot-ramdisk.mjs atom-boot-old.img base.cpio.gz
+node tools/atom-boot/build-initramfs.mjs base.cpio.gz tools/atom-boot/init.sh atom-rescue-fb atom-initramfs.cpio.gz
+node tools/atom-boot/pack-image.mjs boot atom-boot-old.img Image.gz mt6875-atom-usb.dtb atom-initramfs.cpio.gz atom-boot.img
 
 # 4) 强制救援测试镜像（仅用于测试，发版前恢复普通镜像）
 node tools/atom-boot/pack-image.mjs recovery recovery-template.img Image.gz mt6875-atom-usb.dtb atom-initramfs.cpio.gz atom-recovery-rescue-test.img --cmdline-extra=atom.rescue=1
