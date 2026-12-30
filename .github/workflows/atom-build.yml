@@ -137,6 +137,9 @@ jobs:
                 exit 1
               fi
             done
+            echo "==== mt6873 platform ops object ===="
+            test -f drivers/misc/mediatek/connectivity/common/common_main/platform/mt6873.o
+            echo "mt6873 platform ops object PASS"
             echo "builtin-check PASS"
           } | tee builtin-check.txt
 

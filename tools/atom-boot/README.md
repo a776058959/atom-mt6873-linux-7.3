@@ -16,7 +16,7 @@
 
 - 启动后清理 `misc` 的前 2048 字节 BCB（与原 init 相同，避免异常重启后卡在 recovery）。
 - **rootfs 自动发现**：枚举块分区，对 ext4 做只读试挂（`ro,noload`），根目录存在 `README-ATOM-ROOTFS.txt`、`etc/atom-rootfs-release`，或同时存在 `etc/os-release` 与 `sbin/init`（当前 Arch Linux ARM rootfs 即属于后者）即选中；优先 `PARTNAME=linuxdata` 或文件系统 `LABEL=linuxdata`/`atom-rootfs`。BusyBox `blkid` 只用于输出完整探测行并解析 `TYPE="ext4"`/`LABEL="…"`，不依赖 `-o value`。不依赖 UUID、盘符或分区名。
-- **分区大小**：不按大小筛选，也不写死容量。挂载后若分区比文件系统大 8 MiB 以上，会把 `/dev /proc /sys` 迁入新根并在 chroot 内调用 rootfs 自带的 `resize2fs` 在线扩展（失败只记录 `atom-init:` 日志，不阻断启动）。当前 2026-12-24 rootfs 文件系统为 8 GiB，因此分区至少 8 GiB；更大的分区会自动扩到分区大小。
+- **分区大小**：不按大小筛选，也不写死容量。挂载 rw 后会把 `/dev /proc /sys` 迁入新根，并在 chroot 内调用 rootfs 自带的 `resize2fs`；文件系统已满时它输出 `Nothing to do!`（rc=0），分区更大时在线扩展（失败只记录 `atom-init:` 日志，不阻断启动）。当前 rootfs 文件系统为 8 GiB，因此分区至少 8 GiB。
 - **救援模式**：找不到 rootfs、挂载失败或内核 cmdline 带 `atom.rescue=1` 时，不 switch_root：`atom-rescue-fb` 在 `/dev/fb0` 绘制救援提示（`ATOM RESCUE MODE` 等）；同时在 configfs 创建仅救援期使用的 USB CDC ACM gadget（`atom_rescue`，`/dev/ttyGS0` → PC 的 COM14），并分别在 `ttyGS0` 与 `ttyS0`（921600）提供可交互 shell；有 `/dev/watchdog` 时启动 busybox `watchdog` 喂狗保持显示。
 - 正常启动日志 `atom-init: rootfs auto …`、`rootfs grow …` 写入 `/dev/kmsg`。
 

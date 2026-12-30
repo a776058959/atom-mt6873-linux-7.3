@@ -76,7 +76,7 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 - 触控当前路线：FocalTech FT3518 使用主线 `edt-ft5x06`（无独立 FT3518 Kconfig）与显式 400 kHz I2C；MT6875 的 I2C 控制器需向 `OFFSET_CLOCK_DIV` 写入分频（由 `i2c-mt65xx` MT6875 兼容路径处理，寄存器写回 `CLOCK_DIV=0x0202`），修复后 400 kHz 实际总线稳定，触摸上报约 180 Hz。其他匹配的触控驱动/绑定、I2C 时钟树/频率的其他修法，以及 100 kHz 降速或其他分频作为诊断或临时方案也可另行评估；替代方案需验证吞吐、丢帧与稳定性。
 - 设备树当前为原生独立 MT6875 DTS（不 include MT8192），复用上游驱动时按其 match 名绑定（如 `mediatek,mt6873-pinctrl`）；其他经核实且不依赖伪造 compatible 的绑定/复用方式也可评估。
 - 当前运行验证采用 `recovery` 分区启动；原厂 `boot` 分区未改写，作为回滚基线。可发布两种镜像：recovery 版（128 MiB）与 boot 版（64 MiB，MTK bootimg v2）；boot 版仅做结构校验、未经实机验证，发布时须标注 `UNTESTED`。
-- initramfs 的 init、rootfs 自动发现、救援画面与打包工具源码在 `tools/atom-boot/`（busybox 基础 cpio、模板镜像与 rootfs 仍需本地提供）：启动时按 rootfs 内容标记自动发现 ext4 分区（`README-ATOM-ROOTFS.txt` / `etc/atom-rootfs-release`，或 `etc/os-release` + `sbin/init`），不写死 UUID、盘符或分区大小；分区大于文件系统时调用 rootfs 自带的 `resize2fs` 在线扩容。找不到 rootfs 或 cmdline 带 `atom.rescue=1` 时不 switch_root：`/dev/fb0` 绘制救援提示，并在 configfs 创建救援专用 USB CDC ACM gadget 提供 `ttyGS0`（COM14）交互 shell（另有 `ttyS0` 921600）。2026-12-24 rootfs 当前为 8 GiB ext4，更小分区需另行重建 rootfs，本轮未做。
+- initramfs 的 init、rootfs 自动发现、救援画面与打包工具源码在 `tools/atom-boot/`（busybox 基础 cpio、模板镜像与 rootfs 仍需本地提供）：启动时按 rootfs 内容标记自动发现 ext4 分区（`README-ATOM-ROOTFS.txt` / `etc/atom-rootfs-release`，或 `etc/os-release` + `sbin/init`），不写死 UUID、盘符或分区大小；挂载 rw 后调用 rootfs 自带的 `resize2fs` 尝试在线扩容（已满时输出 `Nothing to do!`，无改动）。找不到 rootfs 或 cmdline 带 `atom.rescue=1` 时不 switch_root：`/dev/fb0` 绘制救援提示，并在 configfs 创建救援专用 USB CDC ACM gadget 提供 `ttyGS0`（COM14）交互 shell（另有 `ttyS0` 921600）。2026-12-24 rootfs 当前为 8 GiB ext4，更小分区需另行重建 rootfs，本轮未做。
 
 ### 3.2 CPU 调频：当前默认路线与历史实测
 
@@ -131,6 +131,7 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 
 - 源码来源：Linux 4.14.357 厂商 connectivity 子树（WMT 公共层、WLAN adaptor、gen4m）；在 7.3.8 主线树上配合 shim 编译为 `vmlinux` 一部分，不再使用外部 `.ko`，不依赖 kernel release/vermagic。
 - 配置：`CONFIG_MTK_WIFI_CONNAC2X` 不启用，2x2 不启用（沿用原厂工作路径的 generic CONNAC2X 配置）；dedicated log、BTIF、测试/服务卸载关闭；`MTK_ANDROID_EMI` 走已验证的下载路径。
+- 全源码构建修复（2026-12-30）：`common/Makefile` 去除 `CONFIG_MTK_COMBO_CHIP` 的单引号后再匹配 `CONSYS_%`，确保 `common_main/platform/mt6873.o`（强 `mtk_wcn_get_consys_ic_ops`/`consys_ic_ops`）及 `MTK_WCN_SOC_CHIP_SUPPORT`、`MTK_WCN_WLAN_GEN2` 编译生效；`builtin-check` 断言该对象存在。漏编时弱实现返回 NULL，会在 `wmt_probe_ctl init` 的 `mtk_wmt_probe` 处触发空指针 Oops。
 - 验收：2.4 GHz 与 5 GHz STA 关联；DHCP/网关/DNS/NTP/HTTPS；已连接态直接切换另一 SSID（5 次约 168–273 ms）；手动断开后重连（约 85–98 ms）及自动重连；首次打开列表可见其他 AP（初始扫描服务）。
 - 关键修复：WEXT 丢弃已注销 netdevice 事件（systemd-resolved 的 `invalid ifindex 0` 消失）；内建 SDIO 重复注册返回 `-EBUSY` 容错；未配置 BT/GPS 返回 `-1` 不阻断 WLAN；AIS 新连接 pending 标记修复直连切换竞态。
 - 已知非阻塞：`authSendDeauthFrame: No unused DEAUTH_INFO_T !`（限速池暂时用满，deauth 正常完成）；未配置 BT/GPS 时两行 `do common driver init failed, ret:-1`（日志误标）；vendor 历史编译告警。

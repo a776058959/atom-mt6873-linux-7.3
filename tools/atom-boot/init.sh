@@ -211,38 +211,30 @@ else
 	fi
 fi
 
-# Grow the filesystem to fill a larger partition, using the rootfs's own
-# resize2fs. Failure is non-fatal: an unchanged filesystem still boots.
+# Ask rootfs's own resize2fs to fill the partition on every boot. When the
+# filesystem is already full-size it reports "Nothing to do!" and exits 0;
+# failure is non-fatal and the system still boots.
 MOVED=0
 if [ "$MNT_RW" = 1 ]; then
-	fs_kb=$(df -P -k /newroot 2>/dev/null | awk 'NR==2 {print $2}')
-	if [ -n "$fs_kb" ]; then
-		need=$(awk -v p="$pbytes" -v f="$fs_kb" \
-			'BEGIN { print (p > f * 1024 + 8388608) ? 1 : 0 }')
-		if [ "$need" = 1 ]; then
-			RESIZE_REL=""
-			for rel in /usr/bin/resize2fs /usr/sbin/resize2fs /sbin/resize2fs /bin/resize2fs; do
-				if [ -x "/newroot$rel" ]; then
-					RESIZE_REL=$rel
-					break
-				fi
-			done
-			if [ -n "$RESIZE_REL" ]; then
-				mkdir -p /newroot/dev /newroot/proc /newroot/sys
-				mount --move /dev /newroot/dev 2>/dev/null
-				mount --move /proc /newroot/proc 2>/dev/null
-				mount --move /sys /newroot/sys 2>/dev/null
-				MOVED=1
-				echo "atom-init: rootfs grow: part=$pbytes fs=$((fs_kb*1024)) via $RESIZE_REL" > /newroot/dev/kmsg
-				chroot /newroot "$RESIZE_REL" "$FOUND_DEV" > /newroot/dev/kmsg 2>&1
-				rrc=$?
-				echo "atom-init: resize2fs rc=$rrc" > /newroot/dev/kmsg
-			else
-				log "WARN resize2fs not found in rootfs, skip grow"
-			fi
-		else
-			log "rootfs grow: fs=$((fs_kb*1024)) part=$pbytes, no-op"
+	RESIZE_REL=""
+	for rel in /usr/bin/resize2fs /usr/sbin/resize2fs /sbin/resize2fs /bin/resize2fs; do
+		if [ -x "/newroot$rel" ]; then
+			RESIZE_REL=$rel
+			break
 		fi
+	done
+	if [ -n "$RESIZE_REL" ]; then
+		mkdir -p /newroot/dev /newroot/proc /newroot/sys
+		mount --move /dev /newroot/dev 2>/dev/null
+		mount --move /proc /newroot/proc 2>/dev/null
+		mount --move /sys /newroot/sys 2>/dev/null
+		MOVED=1
+		echo "atom-init: rootfs grow: chroot $RESIZE_REL $FOUND_DEV" > /newroot/dev/kmsg
+		chroot /newroot "$RESIZE_REL" "$FOUND_DEV" > /newroot/dev/kmsg 2>&1
+		rrc=$?
+		echo "atom-init: resize2fs rc=$rrc" > /newroot/dev/kmsg
+	else
+		log "WARN resize2fs not found in rootfs, skip grow"
 	fi
 fi
 
