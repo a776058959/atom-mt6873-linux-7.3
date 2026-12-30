@@ -637,6 +637,7 @@
 
 &atom_xhci {
 	status = "okay";
+	vbus-supply = <&mt6360_otg_vbus>;
 	vusb33-supply = <&mt6359_vusb>;
 };
 
