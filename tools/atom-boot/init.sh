@@ -47,7 +47,7 @@ fi
 rescue() {
 	log "entering rescue: $*"
 	if [ -c /dev/watchdog ] && [ -x /bin/watchdog ]; then
-		watchdog -T 60 -t 10 /dev/watchdog >/dev/null 2>&1 &
+		watchdog /dev/watchdog >/dev/null 2>&1 &
 		log "watchdog keepalive started"
 	fi
 	if [ -x /bin/atom-rescue-fb ]; then
