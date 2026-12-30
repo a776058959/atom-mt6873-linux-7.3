@@ -50,12 +50,57 @@ rescue() {
 		watchdog /dev/watchdog >/dev/null 2>&1 &
 		log "watchdog keepalive started"
 	fi
+	# Bring up a rescue-only CDC ACM gadget so the shell is reachable over USB
+	# serial (COM14). The normal rootfs boot does not use this gadget.
+	mkdir -p /sys/kernel/config
+	mount -t configfs none /sys/kernel/config 2>/dev/null
+	G=/sys/kernel/config/usb_gadget/atom_rescue
+	if [ -d /sys/kernel/config/usb_gadget ] && [ ! -d "$G" ]; then
+		mkdir -p "$G/strings/0x409" "$G/configs/c.1/strings/0x409" "$G/functions/acm.rescue"
+		echo 0x1d6b > "$G/idVendor"
+		echo 0x0104 > "$G/idProduct"
+		echo "AtomRescue" > "$G/strings/0x409/serialnumber"
+		echo "Xiaomi" > "$G/strings/0x409/manufacturer"
+		echo "Redmi10X Rescue ACM" > "$G/strings/0x409/product"
+		echo "CDC ACM" > "$G/configs/c.1/strings/0x409/configuration"
+		ln -sf "$G/functions/acm.rescue" "$G/configs/c.1/acm.rescue" 2>/dev/null
+		UDC=""
+		i=0
+		while [ $i -lt 15 ]; do
+			for u in /sys/class/udc/*; do
+				[ -e "$u" ] || continue
+				case "$u" in */dummy_udc.*) continue ;; esac
+				UDC=${u##*/}
+				break
+			done
+			[ -n "$UDC" ] && break
+			sleep 1
+			i=$((i+1))
+		done
+		if [ -n "$UDC" ]; then
+			echo "$UDC" > "$G/UDC"
+			log "rescue acm: bound UDC=$UDC"
+		else
+			log "rescue acm: no UDC found"
+		fi
+	fi
+	i=0
+	while [ $i -lt 10 ] && [ ! -c /dev/ttyGS0 ]; do
+		sleep 1
+		i=$((i+1))
+	done
+	if [ -c /dev/ttyGS0 ]; then
+		log "rescue acm: /dev/ttyGS0 ready"
+	else
+		log "rescue acm: /dev/ttyGS0 missing"
+	fi
 	if [ -x /bin/atom-rescue-fb ]; then
 		/bin/atom-rescue-fb \
 			"ATOM RESCUE MODE" \
 			"rootfs not found" \
 			"check linuxdata / rootfs partition" \
-			"serial shell: ttyS0 921600 (COM14)" \
+			"USB serial shell: COM14 (ttyGS0)" \
+			"UART shell: ttyS0 921600" \
 			"reboot to try again" >/dev/kmsg 2>&1
 		log "rescue screen rc=$?"
 	else
@@ -97,13 +142,17 @@ scan_rootfs() {
 			[ -e "$b/partition" ] || continue
 			name=${b##*/}
 			[ -b "/dev/$name" ] || continue
-			type=$(blkid -s TYPE -o value "/dev/$name" 2>/dev/null)
-			[ "$type" = "ext4" ] || continue
+			info=$(blkid "/dev/$name" 2>/dev/null)
+			case "$info" in
+			*TYPE=\"ext4\"*) ;;
+			*) continue ;;
+			esac
 			pref=0
 			ue=$(cat "$b/uevent" 2>/dev/null)
 			case "$ue" in *PARTNAME=linuxdata*) pref=1 ;; esac
-			label=$(blkid -s LABEL -o value "/dev/$name" 2>/dev/null)
-			[ "$label" = "atom-rootfs" ] && pref=1
+			case "$info" in
+			*LABEL=\"linuxdata\"*|*LABEL=\"atom-rootfs\"*) pref=1 ;;
+			esac
 			if [ "$phase" = 1 ] && [ "$pref" = 0 ]; then
 				continue
 			fi
@@ -112,8 +161,14 @@ scan_rootfs() {
 			fi
 			mkdir -p /tmp/probe
 			if mount -t ext4 -o ro,noload "/dev/$name" /tmp/probe 2>/dev/null; then
-				if [ -e /tmp/probe/README-ATOM-ROOTFS.txt ] || \
-				   [ -e /tmp/probe/etc/atom-rootfs-release ]; then
+				isfs=0
+				[ -e /tmp/probe/README-ATOM-ROOTFS.txt ] && isfs=1
+				[ -e /tmp/probe/etc/atom-rootfs-release ] && isfs=1
+				if [ -e /tmp/probe/etc/os-release ] && \
+				   [ -e /tmp/probe/sbin/init ]; then
+					isfs=1
+				fi
+				if [ "$isfs" = 1 ]; then
 					umount /tmp/probe
 					FOUND_NAME=$name
 					FOUND_DEV=/dev/$name

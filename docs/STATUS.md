@@ -76,7 +76,7 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 - 触控当前路线：FocalTech FT3518 使用主线 `edt-ft5x06`（无独立 FT3518 Kconfig）与显式 400 kHz I2C；MT6875 的 I2C 控制器需向 `OFFSET_CLOCK_DIV` 写入分频（由 `i2c-mt65xx` MT6875 兼容路径处理，寄存器写回 `CLOCK_DIV=0x0202`），修复后 400 kHz 实际总线稳定，触摸上报约 180 Hz。其他匹配的触控驱动/绑定、I2C 时钟树/频率的其他修法，以及 100 kHz 降速或其他分频作为诊断或临时方案也可另行评估；替代方案需验证吞吐、丢帧与稳定性。
 - 设备树当前为原生独立 MT6875 DTS（不 include MT8192），复用上游驱动时按其 match 名绑定（如 `mediatek,mt6873-pinctrl`）；其他经核实且不依赖伪造 compatible 的绑定/复用方式也可评估。
 - 当前运行验证采用 `recovery` 分区启动；原厂 `boot` 分区未改写，作为回滚基线。可发布两种镜像：recovery 版（128 MiB）与 boot 版（64 MiB，MTK bootimg v2）；boot 版仅做结构校验、未经实机验证，发布时须标注 `UNTESTED`。
-- initramfs 的 init、rootfs 自动发现、救援画面与打包工具源码在 `tools/atom-boot/`（busybox 基础 cpio、模板镜像与 rootfs 仍需本地提供）：启动时按 rootfs 内容标记自动发现 ext4 分区，不写死 UUID、盘符或分区大小；分区大于文件系统时调用 rootfs 自带的 `resize2fs` 在线扩容。找不到 rootfs 或 cmdline 带 `atom.rescue=1` 时不 switch_root：`/dev/fb0` 绘制救援提示，`ttyS0` 921600（COM14）提供交互 shell。2026-12-24 rootfs 当前为 8 GiB ext4，更小分区需另行重建 rootfs，本轮未做。
+- initramfs 的 init、rootfs 自动发现、救援画面与打包工具源码在 `tools/atom-boot/`（busybox 基础 cpio、模板镜像与 rootfs 仍需本地提供）：启动时按 rootfs 内容标记自动发现 ext4 分区（`README-ATOM-ROOTFS.txt` / `etc/atom-rootfs-release`，或 `etc/os-release` + `sbin/init`），不写死 UUID、盘符或分区大小；分区大于文件系统时调用 rootfs 自带的 `resize2fs` 在线扩容。找不到 rootfs 或 cmdline 带 `atom.rescue=1` 时不 switch_root：`/dev/fb0` 绘制救援提示，并在 configfs 创建救援专用 USB CDC ACM gadget 提供 `ttyGS0`（COM14）交互 shell（另有 `ttyS0` 921600）。2026-12-24 rootfs 当前为 8 GiB ext4，更小分区需另行重建 rootfs，本轮未做。
 
 ### 3.2 CPU 调频：当前默认路线与历史实测
 

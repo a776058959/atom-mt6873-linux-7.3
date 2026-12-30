@@ -15,9 +15,9 @@
 ## initramfs 行为
 
 - 启动后清理 `misc` 的前 2048 字节 BCB（与原 init 相同，避免异常重启后卡在 recovery）。
-- **rootfs 自动发现**：枚举块分区，对 ext4 做只读试挂（`ro,noload`），根目录存在 `README-ATOM-ROOTFS.txt` 或 `etc/atom-rootfs-release` 即选中；优先 `PARTNAME=linuxdata` 或文件系统 `LABEL=atom-rootfs`。不依赖 UUID、盘符或分区名。
+- **rootfs 自动发现**：枚举块分区，对 ext4 做只读试挂（`ro,noload`），根目录存在 `README-ATOM-ROOTFS.txt`、`etc/atom-rootfs-release`，或同时存在 `etc/os-release` 与 `sbin/init`（当前 Arch Linux ARM rootfs 即属于后者）即选中；优先 `PARTNAME=linuxdata` 或文件系统 `LABEL=linuxdata`/`atom-rootfs`。BusyBox `blkid` 只用于输出完整探测行并解析 `TYPE="ext4"`/`LABEL="…"`，不依赖 `-o value`。不依赖 UUID、盘符或分区名。
 - **分区大小**：不按大小筛选，也不写死容量。挂载后若分区比文件系统大 8 MiB 以上，会把 `/dev /proc /sys` 迁入新根并在 chroot 内调用 rootfs 自带的 `resize2fs` 在线扩展（失败只记录 `atom-init:` 日志，不阻断启动）。当前 2026-12-24 rootfs 文件系统为 8 GiB，因此分区至少 8 GiB；更大的分区会自动扩到分区大小。
-- **救援模式**：找不到 rootfs、挂载失败或内核 cmdline 带 `atom.rescue=1` 时，不 switch_root：`atom-rescue-fb` 在 `/dev/fb0` 绘制救援提示（`ATOM RESCUE MODE` 等），串口 `ttyS0`（921600，COM14；若有 `ttyGS0` 同样）提供可交互 shell；有 `/dev/watchdog` 时启动 busybox `watchdog` 喂狗保持显示。
+- **救援模式**：找不到 rootfs、挂载失败或内核 cmdline 带 `atom.rescue=1` 时，不 switch_root：`atom-rescue-fb` 在 `/dev/fb0` 绘制救援提示（`ATOM RESCUE MODE` 等）；同时在 configfs 创建仅救援期使用的 USB CDC ACM gadget（`atom_rescue`，`/dev/ttyGS0` → PC 的 COM14），并分别在 `ttyGS0` 与 `ttyS0`（921600）提供可交互 shell；有 `/dev/watchdog` 时启动 busybox `watchdog` 喂狗保持显示。
 - 正常启动日志 `atom-init: rootfs auto …`、`rootfs grow …` 写入 `/dev/kmsg`。
 
 ### 支持的 kernel cmdline 参数
@@ -56,4 +56,4 @@ node tools/atom-boot/pack-image.mjs recovery recovery-template.img Image.gz mt68
 - 自动发现按 rootfs 内容标记识别，不识别没有标记的普通 ext4。
 - 当前 rootfs 为 8 GiB ext4 镜像；想使用更小分区需要另行重建并缩小 rootfs 镜像（本轮未做）。更大分区的扩容依赖 rootfs 内的 `resize2fs`。
 - 扩容通过 chroot 调用 rootfs 自带工具；rootfs 缺少 `resize2fs` 时仅记录警告并继续启动。
-- 救援界面仅绘制英文 ASCII；交互 shell 走串口控制台。若某镜像缺少 `/dev/fb0`，救援界面无法显示，仅剩串口 shell/日志。
+- 救援界面仅绘制英文 ASCII；交互 shell 走 USB 串口 `ttyGS0`（COM14，依赖 `CONFIG_USB_CONFIGFS_ACM` 与 UDC）或硬件 UART `ttyS0` 921600。若某镜像缺少 `/dev/fb0`，救援界面无法显示，仅剩串口 shell/日志。
