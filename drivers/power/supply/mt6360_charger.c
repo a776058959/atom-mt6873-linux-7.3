@@ -94,6 +94,7 @@
 #define MT6360_AICR_MIN		100000
 #define MT6360_AICR_MAX		3250000
 #define MT6360_AICR_STEP	50000
+#define MT6360_AICR_SDP_UA	500000
 /* uA */
 #define MT6360_IPREC_MIN	100000
 #define MT6360_IPREC_MAX	850000
@@ -138,6 +139,7 @@ struct mt6360_chg_info {
 	bool bc12_en;
 	int psy_usb_type;
 	struct work_struct chrdet_work;
+	struct notifier_block psy_nb;
 };
 
 enum mt6360_iinlmtsel {
@@ -409,6 +411,130 @@ static int mt6360_charger_set_aicr(struct mt6360_chg_info *mci,
 				  MT6360_PMU_CHG_CTRL3,
 				  MT6360_IAICR_MASK,
 				  sel << MT6360_IAICR_SHFT);
+}
+
+static bool mt6360_is_pd_psy(struct power_supply *psy)
+{
+	return psy->desc->type == POWER_SUPPLY_TYPE_USB &&
+	       (psy->desc->usb_types & BIT(POWER_SUPPLY_USB_TYPE_PD));
+}
+
+/*
+ * Follow the Type-C/PD source limit reported by TCPM. A fixed 5V/2A contract
+ * must reach the charger's input current limit register; otherwise the chip
+ * stays at the 500 mA SDP default even though PD has negotiated more.
+ */
+static int mt6360_sync_input_limit(struct mt6360_chg_info *mci,
+				   struct power_supply *pd_psy)
+{
+	union power_supply_propval online = { .intval = 0 };
+	union power_supply_propval curmax = { .intval = 0 };
+	const struct linear_range *r = &mt6360_chg_range[MT6360_RANGE_AICR];
+	u32 target_ua = MT6360_AICR_SDP_UA;
+	unsigned int reg, old_sel, sel, old_ua, sel_ua;
+	bool found;
+	int ret;
+
+	if (pd_psy) {
+		ret = power_supply_get_property(pd_psy,
+						POWER_SUPPLY_PROP_ONLINE, &online);
+		if (ret) {
+			dev_warn_once(mci->dev, "failed to read PD online: %d\n", ret);
+			online.intval = 0;
+		}
+		if (online.intval) {
+			ret = power_supply_get_property(pd_psy,
+							POWER_SUPPLY_PROP_CURRENT_MAX,
+							&curmax);
+			if (!ret && curmax.intval > 0)
+				target_ua = clamp_t(u32, (u32)curmax.intval,
+						    MT6360_AICR_MIN, MT6360_AICR_MAX);
+		}
+	}
+
+	/* Round down: the input limit must never exceed the negotiated value. */
+	ret = linear_range_get_selector_low(r, target_ua, &sel, &found);
+	if (ret) {
+		dev_err(mci->dev, "invalid input current limit %u uA\n", target_ua);
+		return ret;
+	}
+
+	ret = regmap_read(mci->regmap, MT6360_PMU_CHG_CTRL3, &reg);
+	if (ret)
+		return ret;
+	old_sel = (reg & MT6360_IAICR_MASK) >> MT6360_IAICR_SHFT;
+	if (old_sel == sel)
+		return 0;
+
+	ret = regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL3,
+				 MT6360_IAICR_MASK, sel << MT6360_IAICR_SHFT);
+	if (ret) {
+		dev_err(mci->dev, "failed to set input current limit: %d\n", ret);
+		return ret;
+	}
+
+	ret = regmap_read(mci->regmap, MT6360_PMU_CHG_CTRL3, &reg);
+	if (ret)
+		return ret;
+	if (((reg & MT6360_IAICR_MASK) >> MT6360_IAICR_SHFT) != sel) {
+		dev_err(mci->dev, "input current limit readback mismatch (wrote sel %u)\n",
+			sel);
+		return -EIO;
+	}
+
+	linear_range_get_value(r, old_sel, &old_ua);
+	linear_range_get_value(r, sel, &sel_ua);
+	dev_info(mci->dev, "input current limit %u mA -> %u mA (PD online=%d current_max=%d uA)\n",
+		 old_ua / 1000, sel_ua / 1000, online.intval, curmax.intval);
+	return 0;
+}
+
+struct mt6360_pd_lookup {
+	struct mt6360_chg_info *mci;
+	bool found;
+};
+
+static int mt6360_sync_pd_lookup(struct power_supply *psy, void *data)
+{
+	struct mt6360_pd_lookup *lookup = data;
+
+	if (lookup->found || !mt6360_is_pd_psy(psy))
+		return 0;
+	lookup->found = true;
+	mt6360_sync_input_limit(lookup->mci, psy);
+	return 0;
+}
+
+static void mt6360_sync_input_limit_from_psys(struct mt6360_chg_info *mci)
+{
+	struct mt6360_pd_lookup lookup = { .mci = mci };
+
+	power_supply_for_each_psy(&lookup, mt6360_sync_pd_lookup);
+	if (!lookup.found)
+		mt6360_sync_input_limit(mci, NULL);
+}
+
+static int mt6360_psy_notify(struct notifier_block *nb, unsigned long event,
+			     void *data)
+{
+	struct mt6360_chg_info *mci = container_of(nb, struct mt6360_chg_info,
+						   psy_nb);
+	struct power_supply *psy = data;
+
+	if (event != PSY_EVENT_PROP_CHANGED || !psy || !mt6360_is_pd_psy(psy))
+		return NOTIFY_DONE;
+
+	mutex_lock(&mci->chgdet_lock);
+	mt6360_sync_input_limit(mci, psy);
+	mutex_unlock(&mci->chgdet_lock);
+	return NOTIFY_OK;
+}
+
+static void mt6360_unreg_psy_notifier(void *data)
+{
+	struct mt6360_chg_info *mci = data;
+
+	power_supply_unreg_notifier(&mci->psy_nb);
 }
 
 static int mt6360_charger_set_mivr(struct mt6360_chg_info *mci,
@@ -870,6 +996,18 @@ static int mt6360_charger_probe(struct platform_device *pdev)
 						&config);
 	if (IS_ERR(mci->otg_rdev))
 		return PTR_ERR(mci->otg_rdev);
+
+	mci->psy_nb.notifier_call = mt6360_psy_notify;
+	ret = power_supply_reg_notifier(&mci->psy_nb);
+	if (ret)
+		return dev_err_probe(&pdev->dev, ret, "Failed to register psy notifier\n");
+	ret = devm_add_action_or_reset(&pdev->dev, mt6360_unreg_psy_notifier, mci);
+	if (ret)
+		return dev_err_probe(&pdev->dev, ret, "Failed to add notifier cleanup\n");
+
+	mutex_lock(&mci->chgdet_lock);
+	mt6360_sync_input_limit_from_psys(mci);
+	mutex_unlock(&mci->chgdet_lock);
 
 	schedule_work(&mci->chrdet_work);
 
