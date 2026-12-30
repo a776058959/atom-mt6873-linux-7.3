@@ -175,8 +175,14 @@ static void ssusb_mode_sw_work(struct work_struct *work)
 		switch_port_to_host(ssusb);
 		ssusb_set_vbus(otg_sx, 1);
 		ssusb->is_host = true;
+		ssusb_host_otg_enable(ssusb);
 		break;
 	case USB_ROLE_DEVICE:
+		/*
+		 * Remove xHCI while the controller is still in host mode, so
+		 * usb_remove_hcd() completes before port0 belongs to gadget.
+		 */
+		ssusb_host_otg_disable(ssusb);
 		ssusb_set_force_mode(ssusb, MTU3_DR_FORCE_DEVICE);
 		ssusb_phys_set_mode(ssusb, PHY_MODE_USB_DEVICE);
 		ssusb->is_host = false;

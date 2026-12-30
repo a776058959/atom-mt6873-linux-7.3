@@ -398,3 +398,37 @@ void ssusb_host_exit(struct ssusb_mtk *ssusb)
 	of_platform_depopulate(ssusb->dev);
 	ssusb_host_cleanup(ssusb);
 }
+
+/*
+ * Dual-role helpers: the xHCI child must not stay bound while port0 is
+ * handed over to the gadget IP.  Tear the host side down while the
+ * controller is still in host mode, and bring it back up after the port
+ * has been switched back to host, so the HCD never submits commands to a
+ * controller that no longer owns the port.
+ */
+void ssusb_host_otg_disable(struct ssusb_mtk *ssusb)
+{
+	of_platform_depopulate(ssusb->dev);
+	ssusb_host_cleanup(ssusb);
+}
+
+int ssusb_host_otg_enable(struct ssusb_mtk *ssusb)
+{
+	struct device *parent_dev = ssusb->dev;
+	int ret;
+
+	ret = ssusb_host_enable(ssusb);
+	if (ret) {
+		dev_err(parent_dev, "failed to enable host IP: %d\n", ret);
+		return ret;
+	}
+
+	ret = of_platform_populate(parent_dev->of_node, NULL, NULL, parent_dev);
+	if (ret) {
+		dev_err(parent_dev, "failed to create host child devices: %d\n",
+			ret);
+		ssusb_host_disable(ssusb);
+	}
+
+	return ret;
+}
