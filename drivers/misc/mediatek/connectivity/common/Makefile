@@ -29,6 +29,10 @@ ifeq ($(CONFIG_MTK_COMBO_CHIP),)
     $(error CONFIG_MTK_COMBO_CHIP not defined)
 endif
 
+# config-builtin.mk passes the chip name with shell quotes; strip the single
+# quotes so the "CONSYS_%" filters below match and select mt6873 platform ops.
+CONFIG_MTK_COMBO_CHIP := $(subst ',,$(CONFIG_MTK_COMBO_CHIP))
+
 ifeq ($(TARGET_BUILD_VARIANT),$(filter $(TARGET_BUILD_VARIANT),userdebug user))
     #ldflags-y += -s
 endif

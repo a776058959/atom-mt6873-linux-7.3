@@ -107,6 +107,13 @@ jobs:
           test -s wmt_launcher_lite
           test -s stage15_wifi_scan
 
+      - name: Build static rescue framebuffer tool
+        run: |
+          set -euo pipefail
+          aarch64-linux-gnu-gcc -static -O2 -Wall -Werror \
+            -o atom-rescue-fb tools/atom-boot/atom-rescue-fb.c
+          test -s atom-rescue-fb
+
       - name: Verify Wi-Fi drivers are built into vmlinux
         run: |
           set -euo pipefail
@@ -130,6 +137,9 @@ jobs:
                 exit 1
               fi
             done
+            echo "==== mt6873 platform ops object ===="
+            test -f drivers/misc/mediatek/connectivity/common/common_main/platform/mt6873.o
+            echo "mt6873 platform ops object PASS"
             echo "builtin-check PASS"
           } | tee builtin-check.txt
 
@@ -142,42 +152,6 @@ jobs:
         with:
           path: ${{ github.workspace }}/.ccache
           key: ${{ steps.ccache-restore.outputs.cache-primary-key }}
-
-      - name: Fetch portable wpa_supplicant and runtime libs (optional)
-        continue-on-error: true
-        run: |
-          set -euxo pipefail
-          rm -rf portable-wifi
-          mkdir -p portable-wifi/pkgs portable-wifi/tmp portable-wifi/runtime
-          base="https://mi.us.mirror.archlinuxarm.org/aarch64"
-          fetch() {
-            file="$1"; url="$2"; sha256="$3"
-            curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 \
-              "$url" -o "portable-wifi/pkgs/$file"
-            echo "$sha256  portable-wifi/pkgs/$file" | sha256sum -c -
-          }
-          fetch wpa_supplicant.pkg.tar.xz \
-            "$base/core/wpa_supplicant-2%3A2.12-2-aarch64.pkg.tar.xz" \
-            87ca7d0bba84b5bf0a8355ae77b964dcfbb9dd45fab794d9632c3907f13a8035
-          fetch openssl.pkg.tar.xz \
-            "$base/core/openssl-4.1.1-1-aarch64.pkg.tar.xz" \
-            2f201469046a709735bab331dffee38f0b60577a8cbd013e5c23311a1682dad6
-          fetch pcsclite.pkg.tar.xz \
-            "$base/extra/pcsclite-2.5.5-1-aarch64.pkg.tar.xz" \
-            7e13668af112b07479b188b2b078cd7ad0fa59fecdd2b3badb10e9cfde776c85
-          tar -xJf portable-wifi/pkgs/wpa_supplicant.pkg.tar.xz -C portable-wifi/tmp \
-            --wildcards 'usr/bin/wpa_supplicant' 'usr/bin/wpa_cli'
-          tar -xJf portable-wifi/pkgs/openssl.pkg.tar.xz -C portable-wifi/tmp \
-            --wildcards 'usr/lib/libssl.so.4' 'usr/lib/libcrypto.so.4'
-          tar -xJf portable-wifi/pkgs/pcsclite.pkg.tar.xz -C portable-wifi/tmp \
-            --wildcards 'usr/lib/libpcsclite.so.1'
-          cp portable-wifi/tmp/usr/bin/wpa_supplicant portable-wifi/tmp/usr/bin/wpa_cli \
-            portable-wifi/tmp/usr/lib/libssl.so.4 portable-wifi/tmp/usr/lib/libcrypto.so.4 \
-            portable-wifi/tmp/usr/lib/libpcsclite.so.1 portable-wifi/runtime/
-          chmod 0755 portable-wifi/runtime/wpa_supplicant portable-wifi/runtime/wpa_cli \
-            portable-wifi/runtime/*.so.*
-          file portable-wifi/runtime/*
-          sha256sum portable-wifi/runtime/*
 
       - name: Upload kernel, probes and logs
         if: always()
@@ -196,7 +170,7 @@ jobs:
             wmt_probe_ctl
             wmt_launcher_lite
             stage15_wifi_scan
-            portable-wifi/runtime/**
+            atom-rescue-fb
 
   panvk-v9-userspace:
     if: github.event_name == 'workflow_dispatch'

@@ -56,8 +56,8 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 - 配置检查：保留原 Stage15 的内建加密符号断言，同时检查 kexec/crash dump、PMIC 诊断等符号。
 - 构建目标：`Image.gz`、`mediatek/mt6875-atom-usb.dtb`、`vmlinux`；同时静态编译 `wmt_probe_ctl`、`wmt_launcher_lite`、`stage15_wifi_scan`。
 - `builtin-check`：检查 `System.map` 的 `mtk_wcn_wlan_gen4_init`、`mtk_wcn_wmt_wifi_init`，`vmlinux` 中的 `wext: drop cmd` 与 `built-in mode`，并断言生成树内没有 `wmt_drv.ko`、`wmt_chrdev_wifi.ko`、`wlan_drv_gen4m.ko`。
-- 工件名保持 `stage15-wifi-probe-<run_id>-<attempt>`，供已有发布辅助脚本识别（如 `tools/panvk-v9/assemble-release-bundle.sh` 与旧文档依赖它）；包含日志、内核/DTB、探针工具与可选便携 `wpa_supplicant` 运行库。不要随意改名。
-- `wpa_supplicant` 下载步骤为可选，失败不阻塞内核/DTB/探针产物；该步骤使用固定版本与 SHA-256，但不具备时不影响 `builtin-check`。
+- 工件名保持 `stage15-wifi-probe-<run_id>-<attempt>`，供已有发布辅助脚本识别（如 `tools/panvk-v9/assemble-release-bundle.sh` 与旧文档依赖它）；包含日志、内核/DTB、探针工具与 `builtin-check`/ccache 记录，不再附带便携 `wpa_supplicant` 运行库。不要随意改名。
+- 阶段15 曾用 Arch Linux ARM 的 `wpa_supplicant`/OpenSSL/pcsclite 便携包在 Arch 测试 rootfs 上辅助联调；该可选下载步骤已移除，不属于内核、探针或当前发行版无关的 Wi‑Fi 路线（当前 Wi‑Fi 走内建驱动与 `iwd`）。
 
 `.github/workflows/panvk-v9-userspace.yml` 与 `atom-build.yml` 的 `release-bundle` job 仅在 `workflow_dispatch` 时运行：
 
@@ -75,7 +75,9 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 - 显示当前路线：MediaTek DRM + Samsung S6E8FC01 面板；正常背光/亮度策略，不使用诊断期强制最大亮度的补丁。其他面板驱动/背光策略如有独立验证可另行评估。
 - 触控当前路线：FocalTech FT3518 使用主线 `edt-ft5x06`（无独立 FT3518 Kconfig）与显式 400 kHz I2C；MT6875 的 I2C 控制器需向 `OFFSET_CLOCK_DIV` 写入分频（由 `i2c-mt65xx` MT6875 兼容路径处理，寄存器写回 `CLOCK_DIV=0x0202`），修复后 400 kHz 实际总线稳定，触摸上报约 180 Hz。其他匹配的触控驱动/绑定、I2C 时钟树/频率的其他修法，以及 100 kHz 降速或其他分频作为诊断或临时方案也可另行评估；替代方案需验证吞吐、丢帧与稳定性。
 - 设备树当前为原生独立 MT6875 DTS（不 include MT8192），复用上游驱动时按其 match 名绑定（如 `mediatek,mt6873-pinctrl`）；其他经核实且不依赖伪造 compatible 的绑定/复用方式也可评估。
-- 当前运行验证采用 `recovery` 分区启动；原厂 `boot` 分区未改写，作为回滚基线。CI 内核产物需要配合私有 initramfs/模板才能封装 recovery，这些东西不在仓库内。
+- 当前运行验证采用 `recovery` 分区启动；原厂 `boot` 分区未改写，作为回滚基线。可发布两种镜像：recovery 版（128 MiB）与 boot 版（64 MiB，MTK bootimg v2）；boot 版仅做结构校验、未经实机验证，发布时须标注 `UNTESTED`。
+- initramfs 的 init、rootfs 自动发现、救援画面与打包工具源码在 `tools/atom-boot/`（busybox 基础 cpio、模板镜像与 rootfs 仍需本地提供）：启动时按 rootfs 内容标记自动发现 ext4 分区（`README-ATOM-ROOTFS.txt` / `etc/atom-rootfs-release`，或 `etc/os-release` + `sbin/init`），不写死 UUID、盘符或分区大小；挂载 rw 后调用 rootfs 自带的 `resize2fs` 尝试在线扩容（已满时 no-op、rc=0）。找不到 rootfs 或 cmdline 带 `atom.rescue=1` 时不 switch_root：`/dev/fb0` 绘制救援提示（只写设备侧 `ttyGS0 (CDC ACM)` 与 `ttyS0`，不含随主机变化的端口名/号），并在 configfs 创建救援专用 USB CDC ACM gadget 提供 `ttyGS0` 交互 shell（主机侧串行端口由操作系统动态分配）；另有硬件 UART `ttyS0`（cmdline 固定 921600 bps、8N1）。2026-12-24 rootfs 当前为 8 GiB ext4，更小分区需另行重建 rootfs，本轮未做。
+- 2026-12-30 实机验证（recovery，内核 `7.3.8-g0e5cbcd0c992`，boot_id `da98ba3d-8241-43db-8402-60ab9c0e76de`）：`atom-init: rootfs auto` 命中 `/dev/sdc60`、挂载 rw、`resize2fs` rc=0；根分区 `/dev/sdc60 ext4 rw`，`atom-denial`/`atom-wifi-load`/`iwd` active、`wlan0 UP`，无 Oops/Fatal。强制 `atom.rescue=1` 时屏幕救援提示可见，USB CDC ACM `ttyGS0` 在主机动态枚举（实测不同启动被分配过不同编号）并验证 root shell、`/newroot` 未挂载。boot 版未实机测试。
 
 ### 3.2 CPU 调频：当前默认路线与历史实测
 
@@ -130,6 +132,7 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 
 - 源码来源：Linux 4.14.357 厂商 connectivity 子树（WMT 公共层、WLAN adaptor、gen4m）；在 7.3.8 主线树上配合 shim 编译为 `vmlinux` 一部分，不再使用外部 `.ko`，不依赖 kernel release/vermagic。
 - 配置：`CONFIG_MTK_WIFI_CONNAC2X` 不启用，2x2 不启用（沿用原厂工作路径的 generic CONNAC2X 配置）；dedicated log、BTIF、测试/服务卸载关闭；`MTK_ANDROID_EMI` 走已验证的下载路径。
+- 全源码构建修复（2026-12-30）：`common/Makefile` 去除 `CONFIG_MTK_COMBO_CHIP` 的单引号后再匹配 `CONSYS_%`，确保 `common_main/platform/mt6873.o`（强 `mtk_wcn_get_consys_ic_ops`/`consys_ic_ops`）及 `MTK_WCN_SOC_CHIP_SUPPORT`、`MTK_WCN_WLAN_GEN2` 编译生效；`builtin-check` 断言该对象存在。漏编时弱实现返回 NULL，会在 `wmt_probe_ctl init` 的 `mtk_wmt_probe` 处触发空指针 Oops。该修复已实机验证（CI `52694516569` 日志确认 `mt6873.o` 编译、`builtin-check PASS`；启动后 `atom-wifi-load` active、`wlan0 UP`、无 Oops）。
 - 验收：2.4 GHz 与 5 GHz STA 关联；DHCP/网关/DNS/NTP/HTTPS；已连接态直接切换另一 SSID（5 次约 168–273 ms）；手动断开后重连（约 85–98 ms）及自动重连；首次打开列表可见其他 AP（初始扫描服务）。
 - 关键修复：WEXT 丢弃已注销 netdevice 事件（systemd-resolved 的 `invalid ifindex 0` 消失）；内建 SDIO 重复注册返回 `-EBUSY` 容错；未配置 BT/GPS 返回 `-1` 不阻断 WLAN；AIS 新连接 pending 标记修复直连切换竞态。
 - 已知非阻塞：`authSendDeauthFrame: No unused DEAUTH_INFO_T !`（限速池暂时用满，deauth 正常完成）；未配置 BT/GPS 时两行 `do common driver init failed, ret:-1`（日志误标）；vendor 历史编译告警。
@@ -159,7 +162,7 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 - CPU 热保护、CCI DVFS、冷启动复测、1A 输入限流对照：按 2026-12-29 决定收尾，未做。
 - 历史 Stage42 记录中 900 s 8 核满载未单独跑；不要声称完成，也不要把历史阶段名当作永久“最新版”。
 - 显示在特定电源管理路径下的个别闪烁/唤醒行为：遇到时按新日志单独立项，不与 GPU 作业超时混写。
-- 完整刷机镜像、rootfs、固件/NVRAM 校准数据、PanVK 用户态最终实机验收：均不属于本源码仓库当前承诺；需要单独材料/步骤与验证。CI 的 `Image.gz` + DTB 不是可直接刷入的 recovery；recovery/rootfs 还需要额外 initramfs、AVB/模板与用户态环境，这些私有材料不入库。
+- 完整刷机镜像、rootfs、固件/NVRAM 校准数据、PanVK 用户态最终实机验收：均不属于本源码仓库当前承诺；需要单独材料/步骤与验证。CI 的 `Image.gz` + DTB 不是可直接刷入的镜像；recovery/boot 镜像还需用 `tools/atom-boot/` 打包器配合本地基础 initramfs、模板镜像与 rootfs 生成，这些私有输入不入库。
 
 ## 5. 设备与资料纪律
 
@@ -174,6 +177,7 @@ make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
 
 - [`AGENTS.md`](../AGENTS.md)：给后续 AI/维护者的工程约束、雷区和改动流程。
 - [`docs/DT-GAP-ANALYSIS.md`](DT-GAP-ANALYSIS.md)：主线设备树与原厂 vendor DT 的缺口对照（2026-12-30 快照），以及“先加 disabled 节点”的可行性分析。
+- [`docs/PARTITIONING-AND-RESCUE.md`](PARTITIONING-AND-RESCUE.md)：首次创建 `linuxdata`、写入 rootfs/recovery、救援模式与分层救砖流程。
 - [`wifi/README.md`](../wifi/README.md)：Wi‑Fi 来源、内建方式、验收明细和已知告警。
 - [`panvk-v9/README.md`](../panvk-v9/README.md)：可选 PanVK v9 用户态 ICD 的输入锁定、构建、安装布局与验证要求。
 - [`docs/legacy/PATCH-STATUS.md`](legacy/PATCH-STATUS.md)、[`docs/legacy/CONFLICT-ANALYSIS.md`](legacy/CONFLICT-ANALYSIS.md)：早期 bring-up 历史快照，不代表当前状态。

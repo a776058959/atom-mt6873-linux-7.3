@@ -17,6 +17,7 @@ Redmi 10X 5G（atom / MT6875，平台代码 mt6873）主线 Wi‑Fi 支持。当
 
 - `wifi/config-builtin.mk` 提供内建构建配置，`wifi/config.mk` 定义基础端口参数；
 - `.github/workflows/atom-build.yml` 在 Linux 7.3.8 全内核构建中把 WMT 公共层、WLAN adaptor、gen4m 编入 vmlinux，并生成 `builtin-check.txt` 校验内建符号、`builtin mode` 字符串、WEXT guard 与“无 Wi‑Fi `.ko` 需求”；
+- 构建配置的 `CONFIG_MTK_COMBO_CHIP` 带 shell 引号，`common/Makefile` 需去掉单引号后再做 `CONSYS_%` filter，否则会漏编 `common_main/platform/mt6873.o`（强 `mtk_wcn_get_consys_ic_ops`）而落入弱实现，触发 `mtk_wmt_probe` 空指针；`builtin-check` 现同时断言该平台对象已编译；
 - 实际工作配置沿用 vendor 4.14.357 的 generic CONNAC2X 路径（`CONFIG_MTK_WIFI_CONNAC2X` 不启用，2x2 不启用；依据为原厂工作内核的 `asicPdmaConfig`/`asicCapInit` 与 TX ring `Tok[0/1536]` 证据）；dedicated log、BTIF、测试/服务卸载保持关闭，`MTK_ANDROID_EMI` 走已验证的 EMI 下载路径；
 - 内建 `common_drv_init` 将已经由 `wmt_detect` 注册 SDIO 驱动后再次注册返回的 `-EBUSY` 视为预期；未配置的 BT/GPS 可选组件返回 `-1` 不会阻断 WLAN（但会留下两行误标日志，见下）。
 
