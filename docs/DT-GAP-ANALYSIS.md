@@ -15,9 +15,9 @@
 结论摘要：
 
 1. 主线 DTS 是面向**已适配功能**裁剪的最小集，不是原厂 vendor DT 的完整翻译；基础 CPU/GPU/Wi-Fi/音频输出/显示/触控/UFS/USB 外设模式均可用。
-2. 已适配功能里仍有缺口（见第 2 节），其中热管理、电量计/充电策略、USB Host 最关键。
+2. 已适配功能里仍有缺口（见第 2 节），其中热管理、电量计/充电策略最关键；USB Host 已由实验分支 `dt/usb-host-otg` 按主线绑定补齐 DTS（USB2 High-Speed，待实机验证）。
 3. 相机/ISP、基带、SCP/SSPM/ADSP、多媒体/AI、传感器/指纹/NFC/马达等属于**整块未适配硬件**（见第 3 节），缺少节点是结果，不是单纯漏写 DTS。
-4. `status = "disabled"` 节点不会被正常 platform 驱动 probe，但**不能因此把原厂 DTS 整段复制进主线**（见第 5 节）；本轮只记录文档，不向 DTS 添加任何 disabled 节点。
+4. `status = "disabled"` 节点不会被正常 platform 驱动 probe，但**不能因此把原厂 DTS 整段复制进主线**（见第 5 节）；当前仍不向默认 DTS 批量添加 disabled vendor 节点。USB Host 是实验分支按主线绑定新增并启用的正常节点，不是 disabled 参考节点。
 
 ## 2. 已适配功能中仍缺的节点
 
@@ -25,7 +25,7 @@
 |---|---|---|
 | 热管理 | `therm_ctrl@1100b000`、`thermal-sensor1/2/3/6`（`mtboard-thermistor*`，引用 MT6359 AUXADC 通道） | 主线完全没有这些节点，也没有 `thermal-zones`/cooling 配置。原厂 DTS 本身也没有 `thermal-zones`（至少上述三个 vendor 文件都没有），只有控制器与热敏节点；主线有 `mt6359_adc` 电池温度通道，但未接热管理。对应 CPU 结温热保护未实现 |
 | 电量计 / 充电管理 | `mt6359_gauge`、`gauge_timer`、`battery`（`bat_gm30` 整套电池曲线/参数）、`mt_charger`、`lk_charger`、`charger`（`SwitchCharging2`）、`pd_adapter`、`rt-pd-manager` | 主线只有 `adc-battery`（MT6360 ADC 的 VBAT/IBAT + MT6359 AUXADC 温度）、`mt6360_charger` 与 `mt6360-tcpc`；没有电量计、充电策略和 PD 管理 |
-| USB Host | `usb3@11200000`、`usb_xhci@11200000`、`extcon_usb`、`usb_boost_manager`、`ssusb_ip_sleep` | 主线只启用 `usbphy0` + `mtu3`（`dr_mode = "peripheral"`、high-speed，见板级 DTS 的 USB 节点）；没有 XHCI 节点，USB Host 未启用。原厂 `usb_xhci` 的 compatible 是 `mediatek,mt67xx-xhci`，与主线 `xhci-mtk` 的匹配表不同 |
+| USB Host | `usb3@11200000`、`usb_xhci@11200000`、`extcon_usb`、`usb_boost_manager`、`ssusb_ip_sleep` | 实验分支 `dt/usb-host-otg` 已按主线绑定补齐 USB2 High-Speed Host DTS：`mtu3` 改 OTG 并配置 `usb-role-switch`/默认 peripheral 与 `vbus-supply`；`mt6875.dtsi` 增加 `atom_xhci`（`mediatek,mt6873-xhci` 回退 `mediatek,mtk-xhci`，GIC_SPI 0x61，SSUSB/XHCI 时钟与 USBPLL），板级启用；`mt6360-tcpc` connector 补 `power-role`/`data-role`/`try-power-role`、`pd-disable`、`typec-power-opmode` 及 graph。尚待 CI/实机验证；未移植 vendor `usb_c_pinctrl`/USB3 SuperSpeed 方向切换、`usb_boost_manager`、`ssusb_ip_sleep` 与 PD/充电策略 |
 | MT6360 / MT6359 扩展 | `mt6360_pmu_dts`（fled、rgbled、完整 chg）、`mt6360_pmic_dts`（BUCK1/BUCK2 等）、`mt6360_ldo_dts`（其余 LDO）；MT6359 的摄像头/指纹等专用 LDO | 主线 `mt6360` 只有 `adc`、单个 `ldo2`（触控 VTP）、`charger`、`tcpc` 四类子节点；MT6359 只保留当前用到的 regulator 子集。缺的多数是外设供电/闪光灯/指示灯节点，只在对应功能需要时才补 |
 | 显示扩展链路 | `disp_ovl0_2l`、`disp_rsz0`、`disp_color0`、`disp_ccorr0`、`disp_aal0`、`disp_gamma0`、`disp_postmask0`、`disp_dither0`、`disp_dsc_wrap`、`disp_wdma0`、`disp_ufbc_wdma0`、`disp_ovl2_2l`、`disp_rdma4`、`dpi0`、`disp_pwm0`、整套 MDP（`mdp_*@1f…`）以及 `pwmleds`/`disp_leds` | 主线只保留 OVL0 → RDMA0 → MIPI-TX → DSI + 面板的最小链路（以及显示 SMI/IOMMU）。基础显示与亮度路径可用，但硬件缩放/颜色/后处理、MDP、DPI、PWM 等节点没有搬 |
 | 音频 DSP / 蓝牙音频 | `snd_audio_dsp`、`audio_sram@11212000`、`mtk-btcvsd-snd@18050000`、`mt_soc_playback_offload` | 主线只有 AFE + MT6359 + CS35L41 的 ASP 输出链路；DSP、音频 SRAM、BT CVSD/offload 节点没有。当前 ASP 路线不依赖它们，不代表补节点即可出声或修 DSP |
@@ -93,7 +93,7 @@
 
 - **热管理**：`therm_ctrl` 与 `thermal-sensor*` 可以做 disabled 参考节点（传感器若使用已存在的 `mt6359_adc` 通道，引用可解析），但当前 defconfig 只有 `CONFIG_MTK_THERMAL=m`，本次构建不产出 modules，且主线 thermal 驱动匹配表没有 MT6873/MT6875 的 `therm_ctrl`；**启用也不会产生热保护**，必须另做驱动、`thermal-zones` 与 cooling 配置。
 - **电量计/充电**：`mt6359_gauge`、`bat_gm30`、`mediatek,charger` 在当前主线没有匹配驱动；启用只会得到无驱动设备（通常不报错、无功能）。要真正支持需移植驱动，并避免与已启用的 `mt6360_charger` 同时争抢同一充电芯片。
-- **USB Host**：vendor 的 `usb_xhci` compatible 为 `mediatek,mt67xx-xhci`，不在主线 `xhci-mtk` 的匹配表中；原样启用不会绑定主线 XHCI。若要启用主线驱动，需要改成 `mediatek,mtk-xhci` 并补齐 wrapper/PHY/clock/角色切换；当前 `mtu3` 是 peripheral-only 且共享 PHY，贸然启用可能与现有外设模式冲突或 probe 失败。
+- **USB Host**：vendor 的 `usb_xhci` compatible 为 `mediatek,mt67xx-xhci`，不能原样绑定主线 XHCI；实验分支 `dt/usb-host-otg` 已按主线方式改用 `mediatek,mt6873-xhci` 回退 `mediatek,mtk-xhci`，补 `mtu3` OTG/role-switch、XHCI 子节点、时钟/中断和 `mt6360-tcpc` connector 属性；仅覆盖 USB2 High-Speed Host，仍需 CI/实机验证，USB3 SuperSpeed 方向切换/redriver 和 PD 未做。
 - **SPI / UART1 / MSDC**：主线有 `SPI_MT65XX=y`、`SERIAL_8250_MT6577=y`，但需要核对 clock/pinctrl/供电；`msdc` 的 vendor compatible（`mediatek,msdc`）不在主线 `mtk-sd` 匹配表内，需另做驱动适配。可先做 disabled 参考，启用必须逐项验证。
 - **相机、基带、SCP/SSPM/ADSP、多媒体/AI、传感器/NFC/指纹/马达**：vendor compatible 通常无主线驱动匹配，整块启用只会得到未绑定设备（无功能、不等于可用），且依赖大量未移植的电源域、IOMMU、firmware、reserved-memory；不能作为支持这些硬件的捷径。
 

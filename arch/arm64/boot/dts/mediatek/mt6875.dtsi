@@ -654,6 +654,9 @@
 			reg = <0x0 0x11201000 0x0 0x2e00>,
 			      <0x0 0x11203e00 0x0 0x100>;
 			reg-names = "mac", "ippc";
+			#address-cells = <2>;
+			#size-cells = <2>;
+			ranges = <0 0 0 0x11200000 0 0x4000>;
 			interrupts = <GIC_SPI 0x60 IRQ_TYPE_LEVEL_HIGH>;
 			interrupt-names = "device";
 			/*
@@ -664,6 +667,32 @@
 				 <&infracfg_ao CLK_INFRA_AO_SSUSB_XHCI_CG>;
 			clock-names = "sys_ck", "ref_ck";
 			status = "disabled";
+
+			/*
+			 * USB host controller.  mtk-xhci's binding lists
+			 * mt6873-xhci; the driver matches the generic mtk-xhci
+			 * fallback.  The MTU3 parent owns the PHYs.
+			 */
+			atom_xhci: usb@0 {
+				compatible = "mediatek,mt6873-xhci",
+					     "mediatek,mtk-xhci";
+				reg = <0 0 0 0x1000>;
+				reg-names = "mac";
+				interrupts = <GIC_SPI 0x61 IRQ_TYPE_LEVEL_HIGH>;
+				interrupt-names = "host";
+				assigned-clocks = <&topckgen CLK_TOP_MUX_USB_TOP>,
+						  <&topckgen CLK_TOP_MUX_SSUSB_XHCI>;
+				assigned-clock-parents =
+						<&topckgen CLK_TOP_UNIVPLL_D5_D4>,
+						<&topckgen CLK_TOP_UNIVPLL_D5_D4>;
+				clocks = <&infracfg_ao CLK_INFRA_AO_SSUSB_CG>,
+					 <&apmixed CLK_APMIXED_USBPLL>,
+					 <&clk26m>, <&clk26m>,
+					 <&infracfg_ao CLK_INFRA_AO_SSUSB_XHCI_CG>;
+				clock-names = "sys_ck", "ref_ck", "mcu_ck",
+					      "dma_ck", "xhci_ck";
+				status = "disabled";
+			};
 		};
 
 		/*

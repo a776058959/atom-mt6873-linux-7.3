@@ -620,10 +620,24 @@
 	status = "okay";
 	phys = <&u2port0 PHY_TYPE_USB2>, <&u3port0 PHY_TYPE_USB3>;
 	vusb33-supply = <&mt6359_vusb>;
-	dr_mode = "peripheral";
+	vbus-supply = <&mt6360_otg_vbus>;
+	dr_mode = "otg";
+	usb-role-switch;
+	role-switch-default-mode = "peripheral";
 	maximum-speed = "high-speed";
 	pinctrl-names = "default";
 	pinctrl-0 = <&atom_mtu3_usb_pins>;
+
+	port {
+		atom_mtu3_role_sw: endpoint {
+			remote-endpoint = <&atom_typec_con_hs>;
+		};
+	};
+};
+
+&atom_xhci {
+	status = "okay";
+	vusb33-supply = <&mt6359_vusb>;
 };
 
 &pwrap {
@@ -769,7 +783,7 @@
 		mt6360_charger: charger {
 			compatible = "mediatek,mt6360-chg";
 
-			usb-otg-vbus-regulator {
+			mt6360_otg_vbus: usb-otg-vbus-regulator {
 				regulator-name = "usb-otg-vbus";
 				regulator-min-microvolt = <4425000>;
 				regulator-max-microvolt = <5825000>;
@@ -784,6 +798,17 @@
 
 			connector {
 				compatible = "usb-c-connector";
+				power-role = "dual";
+				data-role = "dual";
+				try-power-role = "sink";
+				pd-disable;
+				typec-power-opmode = "default";
+
+				port {
+					atom_typec_con_hs: endpoint {
+						remote-endpoint = <&atom_mtu3_role_sw>;
+					};
+				};
 			};
 		};
 	};
