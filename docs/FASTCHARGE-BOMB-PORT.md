@@ -1,0 +1,65 @@
+# MT6360 / atom 22.5W 快充栈移植（charger_bomb）
+
+状态日期：2026-12-31。实验分支 `charger-fastcharge`（基于 `charger-ichg-2a@54d6f4099`），**未合入 `mainline-7.3.8`，未启用**。
+
+## 1. 原厂源码与配置（已核对）
+
+`MiCode/Xiaomi_Kernel_OpenSource` 的 `cezanne-r-oss` 分支直接包含 atom 的 vendor 文件：
+
+- `arch/arm64/boot/dts/mediatek/atom-mt6873.dtsi`、`atom.dts`
+- `arch/arm64/configs/atom_user_defconfig`
+- `drivers/power/supply/mediatek/charger_bomb/`（50 个文件，Makefile 编入 `charger_class.o mtk_charger.o mtk_switch_charging.o mtk_pdc_intf.o mtk_chg_type_det.o mtk_pe40_intf.o mtk_linear_charging.o adapter_class.o mtk_pd_adapter.o mtk_switch_charging2.o mtk_intf.o mtk_pe40.o mtk_pdc.o`；按配置再编 `xmusb350.o` 等）
+- `drivers/power/supply/ti_bomb/`：`bq2597x_charger.c`、`bq25970_reg.h`、`cp_qc30.c/.h`、`pd_policy_manager.c/.h`
+- `drivers/misc/mediatek/pmic/mt6360/pmu/mt6360_pmu_chg.c` 与 `inc/mt6360_pmu_chg.h`（MT6360 充电寄存器/charger_class 后端参考）
+
+`atom_user_defconfig` 原厂充电相关配置（节选）：
+
+```
+CONFIG_MTK_EXTERNAL_CHARGER_TYPE_DETECT=y
+CONFIG_MFD_MT6360_PMU=y
+CONFIG_MT6360_PMU_CHARGER=y
+CONFIG_TCPC_MT6360=y
+CONFIG_MTK_CHARGER=y
+CONFIG_MTK_CHARGER_BOMB=y
+CONFIG_BQ2597X_CHARGE_PUMP=y
+CONFIG_XMUSB350_DET_CHG=y
+```
+
+说明：`CONFIG_MTK_CHARGER_CEZANNE`、`CONFIG_MTK_CHARGER_CANNON` 未启用；实际使用 **`charger_bomb`** 目录，而不是 `drivers/power/supply/mediatek/charger/`（通用）或 `charger_agate/`。
+
+## 2. atom 原厂参数（`atom-mt6873.dtsi` 原文数值）
+
+- `&lk_charger`：`max_charger_voltage = 14500000`；`usb_charger_current = 500000`；`ac_charger_current/input_current = 1500000`；`ta_ac_charger_current = 1500000`；`pd_charger_current = 1500000`。
+- `&charger`：
+  - `algorithm_name = "SwitchCharging2"`；`battery_cv = 4450000`；`max_charger_voltage = 14500000`；
+  - `enable_vote; enable_cv_step; enable_ffc; enable_sw_jeita; enable_min_charge_temp;`
+  - `step_a=4250000 step_b=4450000 current_a=4420000 current_b=3536000 current_max=6000000 step_hy_down_a/b=150000`；
+  - `non_ffc_ieoc=200000 non_ffc_cv=4450000 ffc_ieoc=550000 ffc_cv=4490000`；
+  - JEITA CV：`above_t4/t3_to_t4=4100000`，其余档 `4450000`；温度阈值 `t4=60(退58), t3=48(退47), t2=15(进13), t1p5=10(进8), t1=5(进2), t0=0(进-2), tn1=-10, neg_10=-10`；
+  - FCC：`t3_to_t4=2210000, t2_to_t3=4000000, t1p5_to_t2=3536000, t1_to_t1p5=2210000, t0_to_t1=884000, tn1_to_t0=442000`；
+  - `min_charge_temp=0(退2) max_charge_temp=60(退58)`；
+  - `xm_pps_single_charger_input_current=3000000 xm_pps_single_charger_current=6000000 xm_pps_dual_charger_input_current=3000000 xm_pps_dual_charger_chg1_current=500000 xm_pps_dual_charger_chg2_current=2500000 xm_pps_max_vbus=12000000 xm_pps_max_ibus=3000000 xm_pps_single_charger_current_non_verified_pps=4800000`；`pd_vbus_upper_bound=9000000`；`ac_charger_input_current=1500000 ac_charger_current=2000000 non_std_ac_charger_current=1000000`；`use_xmusb350_do_apsd; disable_soc_decimal`；
+  - `qcom,thermal-mitigation-*` 降流表（DCP/QC3P5/QC3/QC3-CLASSB/QC2/PD-BASE）。
+- `&mt6360_pmu { chg { cv = <4450000>; ieoc = <200000>; }; };`
+- `&i2c9`（`clock-frequency = <100000>`）下：
+  - `bq2597x-standalone@66`：`compatible="ti,bq2597x-standalone"`，中断 `GPIO3` 下降沿，pinctrl `bq2597x_int_default`；阈值 `bat-ovp=4525, bat-ovp-alarm=4480, bat-ocp=7000, bat-ocp-alarm=6000, bus-ovp=12000, bus-ovp-alarm=11000, bus-ocp=3750, bus-ocp-alarm=3500, die-therm=145, ac-ovp=14, sense-resistor=5mΩ`；部分保护 disable 项按原位照搬。
+  - `xmusb350-charger@35`：`compatible="xm,xmusb350-charger"`，中断 `GPIO1` 下降沿，`xmusb350_rst_gpio=<&pio 126>`、`sda=<&pio 121>`、`scl=<&pio 120>`、`mi,connect_therm=<&pio 127>`，`en_bc12/en_hvdcp/en_intb/en_sleep`；pinctrl `xmusb350_*_normal/isp`（GPIO120=SDA9 / 121=SCL9）。
+- `&cp_qc30`、`&usbpd_pm`（Xiaomi 私有 QC3+/PD 策略参数）与 `&pd_adapter { mi,non-mtk-pps-ctrl; }` 也在 `atom-mt6873.dtsi`。
+
+## 3. 移植缺口与依赖（代码核对）
+
+- `charger_bomb/mtk_charger.c`（4923 行）依赖 vendor 目录外头文件：`mt-plat/charger_type.h`、`mt-plat/mtk_battery.h`、`mt-plat/mtk_boot.h`、`pmic.h`、`mtk_gauge_time_service.h`、`<linux/power/mtk_charger_intf_mi.h>`、`<tcpm.h>` 等；`mtk_switch_charging2.c`（1456 行）有 `xm_pps` 字段（含 `xm_pps:0` 日志），`xmusb350.c` 2984 行依赖 `mt-plat/charger_class.h`、`charger_type.h`、`upmu_common.h`、`mtk_charger_intf.h`；`bq2597x_charger.c` 2652 行依赖 `bq25970_reg.h` 与 `linux/power_supply` API。
+- 主线 7.3.8 无这些 vendor 头文件/符号；需要一层最小兼容头（`mt-plat/*`、`pmic.h`、`tcpm.h`、`mtk_gauge_time_service.h` 等）或等价改写，并替换 4.14→7.3 的 API（如 `power_supply_property`、`of_gpio`、`workqueue`、attribute 组等）。
+- 目标架构（见 `docs/STATUS.md` 的 `charger-ichg-2a` 说明）：**保留主线 `mt6360_charger.c` 作为底层 regmap/OTG/5V 基座**，新增 `charger_class` 后端 ops 提供给 `mtk_charger`/`SwitchCharging2`；vendor 栈接管充电时暂停 ICHG/AICR 直写，失败/禁用时回退 `charger-ichg-2a` 的 5V/2A+ICHG 2A 路径。`mt6360_pmu_chg.c` 作为寄存器位/ADC 换算参考，不整体替换现有驱动。
+
+## 4. 当前进度
+
+- [x] 找到 atom 精确 vendor 源码（`cezanne-r-oss` 的 `charger_bomb`/`ti_bomb`/`mt6360_pmu_chg.c`）并本地归档到 `D:\AAPP\charger-fastcharge-20261231\upstream\cezanne\`。
+- [x] 核对 atom 原厂 DTS/defconfig 的全部快充参数与节点（见上）。
+- [ ] P0：用现有新小米充电器/小米旗下充电宝在原厂 Android 下实测能触发的档位（需要用户插拔配合；若原厂也只能 5V，则高压验收另借兼容充电器）。
+- [ ] P1：vendor 源落位 + 兼容头/API 适配，使 `charger_bomb`、`xmusb350`、`bq2597x` 在实验分支可编译但不启用。
+- [ ] P2：xmusb350/bq2597x 只读探测。
+- [ ] P3：5V 由 `SwitchCharging2` 接管（含 JEITA）。
+- [ ] P4：PE4/PPS/XM-PPS 升压 + bq2597x 电荷泵实测（上限 12V/3A 输入，原厂 10V/2.25A 档目标）。
+
+**约束**：用户明确确认前不合入 `mainline-7.3.8`、不发 Release；只刷 `recovery`，`boot` 不动；不自动重启；不盲写未经核对的寄存器。
