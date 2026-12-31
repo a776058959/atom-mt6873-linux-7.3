@@ -235,6 +235,58 @@ static struct power_supply_attr power_supply_attrs[] __ro_after_init = {
 	POWER_SUPPLY_ATTR(MODEL_NAME),
 	POWER_SUPPLY_ATTR(MANUFACTURER),
 	POWER_SUPPLY_ATTR(SERIAL_NUMBER),
+	[POWER_SUPPLY_PROP_CHARGING_ENABLED] = {
+		.prop_name = "CHARGING_ENABLED", .attr_name = "charging_enabled",
+	},
+	[POWER_SUPPLY_PROP_TI_CHARGE_MODE] = {
+		.prop_name = "TI_CHARGE_MODE", .attr_name = "ti_charge_mode",
+	},
+	[POWER_SUPPLY_PROP_TI_BATTERY_PRESENT] = {
+		.prop_name = "TI_BATTERY_PRESENT", .attr_name = "ti_battery_present",
+	},
+	[POWER_SUPPLY_PROP_TI_VBUS_PRESENT] = {
+		.prop_name = "TI_VBUS_PRESENT", .attr_name = "ti_vbus_present",
+	},
+	[POWER_SUPPLY_PROP_TI_BATTERY_VOLTAGE] = {
+		.prop_name = "TI_BATTERY_VOLTAGE", .attr_name = "ti_battery_voltage",
+	},
+	[POWER_SUPPLY_PROP_TI_BATTERY_CURRENT] = {
+		.prop_name = "TI_BATTERY_CURRENT", .attr_name = "ti_battery_current",
+	},
+	[POWER_SUPPLY_PROP_TI_BATTERY_TEMPERATURE] = {
+		.prop_name = "TI_BATTERY_TEMPERATURE", .attr_name = "ti_battery_temperature",
+	},
+	[POWER_SUPPLY_PROP_TI_BUS_VOLTAGE] = {
+		.prop_name = "TI_BUS_VOLTAGE", .attr_name = "ti_bus_voltage",
+	},
+	[POWER_SUPPLY_PROP_TI_BUS_CURRENT] = {
+		.prop_name = "TI_BUS_CURRENT", .attr_name = "ti_bus_current",
+	},
+	[POWER_SUPPLY_PROP_TI_BUS_TEMPERATURE] = {
+		.prop_name = "TI_BUS_TEMPERATURE", .attr_name = "ti_bus_temperature",
+	},
+	[POWER_SUPPLY_PROP_TI_DIE_TEMPERATURE] = {
+		.prop_name = "TI_DIE_TEMPERATURE", .attr_name = "ti_die_temperature",
+	},
+	[POWER_SUPPLY_PROP_TI_ALARM_STATUS] = {
+		.prop_name = "TI_ALARM_STATUS", .attr_name = "ti_alarm_status",
+	},
+	[POWER_SUPPLY_PROP_TI_FAULT_STATUS] = {
+		.prop_name = "TI_FAULT_STATUS", .attr_name = "ti_fault_status",
+	},
+	[POWER_SUPPLY_PROP_TI_REG_STATUS] = {
+		.prop_name = "TI_REG_STATUS", .attr_name = "ti_reg_status",
+	},
+	[POWER_SUPPLY_PROP_TI_SET_BUS_PROTECTION_FOR_QC3] = {
+		.prop_name = "TI_SET_BUS_PROTECTION_FOR_QC3",
+		.attr_name = "ti_set_bus_protection_for_qc3",
+	},
+	[POWER_SUPPLY_PROP_BQ_CHARGE_DONE] = {
+		.prop_name = "BQ_CHARGE_DONE", .attr_name = "bq_charge_done",
+	},
+	[POWER_SUPPLY_PROP_HV_CHARGE_ENABLED] = {
+		.prop_name = "HV_CHARGE_ENABLED", .attr_name = "hv_charge_enable",
+	},
 };
 #define POWER_SUPPLY_ATTR_CNT ARRAY_SIZE(power_supply_attrs)
 

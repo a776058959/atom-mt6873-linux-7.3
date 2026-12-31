@@ -1,0 +1,7 @@
+config BQ2597X_CHARGE_PUMP
+	tristate "TI BQ2597x charge pump driver (MTK/Xiaomi charger stack)"
+	depends on I2C
+	help
+	  Port of the MediaTek/Xiaomi BQ2597x standalone charge pump driver.
+	  This is experimental bring-up code for the atom fast-charge stack;
+	  it probes only when the device tree contains a matching node.
