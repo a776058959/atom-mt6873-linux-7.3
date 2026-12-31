@@ -57,7 +57,7 @@ CONFIG_XMUSB350_DET_CHG=y
 - [x] 找到 atom 精确 vendor 源码（`cezanne-r-oss` 的 `charger_bomb`/`ti_bomb`/`mt6360_pmu_chg.c`）并本地归档到 `D:\AAPP\charger-fastcharge-20261231\upstream\cezanne\`。
 - [x] 核对 atom 原厂 DTS/defconfig 的全部快充参数与节点（见上）。
 - [ ] P0：用现有新小米充电器/小米旗下充电宝在原厂 Android 下实测能触发的档位（需要用户插拔配合；若原厂也只能 5V，则高压验收另借兼容充电器）。
-- [~] P1：vendor 源落位 + 兼容头/API 适配，使 `charger_bomb`、`xmusb350`、`bq2597x` 在实验分支可编译但不启用。已落位 `ti_bomb/bq2597x_charger.c`（补丁集 `drivers/power/supply/mediatek/ti_bomb/`）：按 7.3 API 改写 i2c probe/remove、`power_supply_config.fwnode`、移除旧 `*.owner`；在 `power_supply` 枚举/属性表尾部追加该驱动用到的 17 个 TI 自定义属性（不改动原有属性枚举顺序）。`CONFIG_BQ2597X_CHARGE_PUMP=y` 仅编译内建，DTS 尚无节点故不会 probe；待 CI 验证编译。
+- [~] P1：vendor 源落位 + 兼容头/API 适配，使 `charger_bomb`、`xmusb350`、`bq2597x` 在实验分支可编译但不启用。首个分片已编译通过：`ti_bomb/bq2597x_charger.c`（`drivers/power/supply/mediatek/ti_bomb/`）按 7.3 API 改写 i2c probe/remove、`power_supply_config.fwnode`，移除旧 `*.owner`；在 `power_supply` 枚举/属性表尾部追加该驱动用到的 17 个 TI 自定义属性（不改动原有属性枚举顺序）；SC8551 ADC 换算由 NEON 浮点改为整数定点；移除对本地 static 符号的 `EXPORT_SYMBOL_GPL`。`CONFIG_BQ2597X_CHARGE_PUMP=y` 仅编译内建，DTS 尚无节点故不会 probe。CI run `52981244345`（commit `9eda2e967`）`kernel` success、`builtin-check PASS`；`publish-release` skipped，未合入默认分支。
 - [ ] P2：xmusb350/bq2597x 只读探测。
 - [ ] P3：5V 由 `SwitchCharging2` 接管（含 JEITA）。
 - [ ] P4：PE4/PPS/XM-PPS 升压 + bq2597x 电荷泵实测（上限 12V/3A 输入，原厂 10V/2.25A 档目标）。
@@ -66,4 +66,4 @@ CONFIG_XMUSB350_DET_CHG=y
 
 ## 5. P1 分片进度
 
-- 分片 1（进行中）：`bq2597x` 独立电荷泵驱动。它是自包含 `power_supply` 驱动（未引用 `charger_class`/`mtk_charger`），适合作为首个可编译切片；当前仅编译，无 DTS 节点、不启用、不写寄存器。后续切片：`xmusb350` 检测驱动、`charger_bomb` 核心（`charger_class`/`adapter_class`/`mtk_charger`/`SwitchCharging2`）及 `mt6360_charger` 后端适配。
+- 分片 1（已完成，仅编译）：`bq2597x` 独立电荷泵驱动。它是自包含 `power_supply` 驱动（未引用 `charger_class`/`mtk_charger`），适合作为首个可编译切片；当前仅编译，无 DTS 节点、不启用、不写寄存器。CI `52981244345` 成功且 `builtin-check PASS`，编译有若干未使用函数告警（移除 vendor 导出后产生，不影响链接）。后续切片：`xmusb350` 检测驱动、`charger_bomb` 核心（`charger_class`/`adapter_class`/`mtk_charger`/`SwitchCharging2`）及 `mt6360_charger` 后端适配。
