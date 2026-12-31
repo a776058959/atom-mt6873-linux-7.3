@@ -34,7 +34,6 @@
 #include <linux/debugfs.h>
 #include <linux/bitops.h>
 #include <linux/math64.h>
-#include <asm/neon.h>
 
 #include "bq25970_reg.h"
 /*#include "bq2597x.h"*/
@@ -54,16 +53,21 @@ enum {
 	ADC_MAX_NUM,
 };
 
-static float sc8551_adc_lsb[] = {
-	[ADC_IBUS]	= SC8551_IBUS_ADC_LSB,
-	[ADC_VBUS]	= SC8551_VBUS_ADC_LSB,
-	[ADC_VAC]	= SC8551_VAC_ADC_LSB,
-	[ADC_VOUT]	= SC8551_VOUT_ADC_LSB,
-	[ADC_VBAT]	= SC8551_VBAT_ADC_LSB,
-	[ADC_IBAT]	= SC8551_IBAT_ADC_LSB,
-	[ADC_TBUS]	= SC8551_TSBUS_ADC_LSB,
-	[ADC_TBAT]	= SC8551_TSBAT_ADC_LSB,
-	[ADC_TDIE]	= SC8551_TDIE_ADC_LSB,
+/*
+ * Vendor values are floats; keep the same LSB scaling with integer math
+ * (units of 1e-7) instead of unforeseeable FP/NEON context in get_property.
+ */
+#define SC8551_ADC_LSB_SCALE	10000000LL
+static const s64 sc8551_adc_lsb_scaled[] = {
+	[ADC_IBUS]	= 15625000LL,	/* 1.5625 */
+	[ADC_VBUS]	= 37500000LL,	/* 3.75 */
+	[ADC_VAC]	= 50000000LL,	/* 5 */
+	[ADC_VOUT]	= 12500000LL,	/* 1.25 */
+	[ADC_VBAT]	= 12575000LL,	/* 1.2575 */
+	[ADC_IBAT]	= 31250000LL,	/* 3.125 */
+	[ADC_TBUS]	= 9766LL,	/* 0.0009766 */
+	[ADC_TBAT]	= 9766LL,	/* 0.0009766 */
+	[ADC_TDIE]	= 5000000LL,	/* 0.5 */
 };
 
 #define BQ25970_ROLE_STDALONE   0
@@ -1134,9 +1138,9 @@ static int bq2597x_get_adc_data(struct bq2597x *bq, int channel,  int *result)
 	*result = t;
 
 	if (bq->chip_vendor == SC8551) {
-		kernel_neon_begin();
-		*result = (int)(t * sc8551_adc_lsb[channel]);
-		kernel_neon_end();
+		s64 scaled = (s64)t * sc8551_adc_lsb_scaled[channel];
+
+		*result = (int)(scaled / SC8551_ADC_LSB_SCALE);
 	}
 
 	return 0;
@@ -2158,7 +2162,7 @@ static int bq2597x_psy_register(struct bq2597x *bq)
 	bq->psy_desc.property_is_writeable = bq2597x_charger_is_writeable;
 
 
-	bq->fc2_psy = devm_power_supply_register(bq->dev,
+	bq->fc2_psy = power_supply_register(bq->dev,
 			&bq->psy_desc, &bq->psy_cfg);
 	if (IS_ERR(bq->fc2_psy)) {
 		bq_err("failed to register fc2_psy:%d\n",
