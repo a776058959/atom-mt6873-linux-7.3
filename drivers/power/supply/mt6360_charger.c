@@ -943,6 +943,65 @@ static int mt6360_chg_init_setting(struct mt6360_chg_info *mci)
 	return 0;
 }
 
+static void mt6360_apply_battery_ichg(struct mt6360_chg_info *mci)
+{
+	struct power_supply_battery_info *info = NULL;
+	const struct linear_range *r = &mt6360_chg_range[MT6360_RANGE_ICHG];
+	u32 target_ua, sel, old_sel, old_ua, new_ua;
+	unsigned int reg;
+	bool found;
+	int ret;
+
+	ret = power_supply_get_battery_info(mci->psy, &info);
+	if (ret || !info || info->constant_charge_current_max_ua <= 0) {
+		dev_warn(mci->dev,
+			 "battery charge-current limit unavailable (%d), keeping hardware default\n",
+			 ret ? ret : -EINVAL);
+		return;
+	}
+
+	target_ua = clamp_t(u32, (u32)info->constant_charge_current_max_ua,
+			    MT6360_ICHG_MIN, MT6360_ICHG_MAX);
+
+	/* Round down: never exceed the battery profile's maximum charge current. */
+	ret = linear_range_get_selector_low(r, target_ua, &sel, &found);
+	if (ret) {
+		dev_err(mci->dev, "invalid charge current %u uA\n", target_ua);
+		return;
+	}
+
+	ret = regmap_read(mci->regmap, MT6360_PMU_CHG_CTRL7, &reg);
+	if (ret)
+		return;
+	old_sel = (reg & MT6360_ICHG_MASK) >> MT6360_ICHG_SHFT;
+	if (old_sel != sel) {
+		ret = regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL7,
+					 MT6360_ICHG_MASK,
+					 sel << MT6360_ICHG_SHFT);
+		if (ret) {
+			dev_err(mci->dev, "failed to set charge current: %d\n", ret);
+			return;
+		}
+
+		ret = regmap_read(mci->regmap, MT6360_PMU_CHG_CTRL7, &reg);
+		if (ret)
+			return;
+		if (((reg & MT6360_ICHG_MASK) >> MT6360_ICHG_SHFT) != sel) {
+			dev_err(mci->dev,
+				"charge current readback mismatch (wrote sel %u)\n",
+				sel);
+			return;
+		}
+	}
+
+	linear_range_get_value(r, old_sel, &old_ua);
+	linear_range_get_value(r, sel, &new_ua);
+	dev_info(mci->dev,
+		 "battery charge current %u mA -> %u mA (battery profile max %d uA)\n",
+		 old_ua / 1000, new_ua / 1000,
+		 info->constant_charge_current_max_ua);
+}
+
 static int mt6360_charger_probe(struct platform_device *pdev)
 {
 	struct mt6360_chg_info *mci;
@@ -984,6 +1043,7 @@ static int mt6360_charger_probe(struct platform_device *pdev)
 		return dev_err_probe(&pdev->dev, PTR_ERR(mci->psy),
 				     "Failed to register power supply dev\n");
 
+	mt6360_apply_battery_ichg(mci);
 
 	ret = mt6360_chg_irq_register(pdev);
 	if (ret)

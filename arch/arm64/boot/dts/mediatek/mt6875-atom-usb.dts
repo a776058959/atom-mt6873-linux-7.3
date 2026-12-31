@@ -785,6 +785,8 @@
 
 		mt6360_charger: charger {
 			compatible = "mediatek,mt6360-chg";
+			/* Battery design maximum: 2 A constant-charge current, matching vendor ichg. */
+			monitored-battery = <&battery_profile>;
 
 			mt6360_otg_vbus: usb-otg-vbus-regulator {
 				regulator-name = "usb-otg-vbus";

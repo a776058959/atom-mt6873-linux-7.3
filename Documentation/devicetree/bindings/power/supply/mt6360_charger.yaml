@@ -21,6 +21,14 @@ properties:
     description: Maximum CHGIN regulation voltage in uV.
     enum: [ 5500000, 6500000, 11000000, 14500000 ]
 
+  monitored-battery:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      Phandle to a "simple-battery" compatible node providing battery
+      design parameters such as the maximum constant-charge current.
+      The charger uses the profile current as its initial charge current
+      limit if present.
+
   usb-otg-vbus-regulator:
     type: object
     description: OTG boost regulator.
