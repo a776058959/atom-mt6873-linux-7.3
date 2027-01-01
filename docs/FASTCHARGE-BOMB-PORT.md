@@ -99,6 +99,12 @@ CONFIG_XMUSB350_DET_CHG=y
 - v6 recovery：Image.gz `20c074d30afc675535a00e27f75069f6b6d178b43e642c93607efa4d4906137e`，DTB `3bff9677a2bf86f7303b94b4060e2e79f83db0f59d497cc69f8d7de39904fae8`（DTB 含 `atom-charger`/`SwitchCharging2`/`charger-class-backend`），initramfs 同 v5（`671581a7…`），模板 `f60c5e80…`；`p2-image/atom-recovery-p3-v6.img` 134217728 B，sha256 `d86db9acd62763c30a5dc7f3c6aca8fa3525b889fa269bf1f5bf4b8726d7d49a`。已校验 Image 含桥接与 vendor 字符串；尚未实机刷写。
 - 预期风险与观察点：vendor 线程接管 ICHG/AICR/CV（充电策略首次真正生效），若 probe/空指针/充电异常需以串口 dmesg 定位并回退 v5 recovery（`7b88506a…`）。
 
+## 9. P4 升压路径评估（离线分析，2027-01-01）
+
+- 主线 `drivers/usb/typec/tcpm/tcpm.c` 已内置标准 PPS 协商：`tcpm_pps_activate()`、`tcpm_aug_set_out_volt()`、`tcpm_aug_set_op_curr()` 通过 `tcpm-source-psy-*` 的 power_supply 属性暴露。写 `ONLINE = TCPM_PSY_PPS_ONLINE (2)` 激活 PPS（首次以当前 supply_voltage/current_limit 请求 APDO）；激活后写 `VOLTAGE_NOW`（µV，内部 /1000 转 mV）与 `CURRENT_NOW`（µA，/1000 转 mA）触发 `SNK_NEGOTIATE_PPS_CAPABILITIES`；`tcpm_psy_prop_writeable()` 对 ONLINE/VOLTAGE_NOW/CURRENT_NOW 返回可写，`power_supply_sysfs` 据此允许 sysfs 写入。写 `ONLINE = TCPM_PSY_FIXED_ONLINE (1)` 退回固定档。
+- 结论：标准 C-to-C PPS 充电器路径不需要 vendor PE4/tcpc，只需策略层（后续内核驱动或测试脚本）按温度/电量计算目标电压电流并写上述属性；可先做无 vendor 依赖的 PPS 实机验证。
+- 限制：用户现有 USB-A 转 C 小米魔改充电器（约 9.7V/1.7A 档）属于非标准/私有协议，标准 PPS 路径未必适用；原厂 10V/2.25A 档还需要 xmusb350 HVDCP/QN 或 Mi PPS 与 bq2597x 电荷泵协同，vendor `xm_pps`/PE4/`mtk_pd_adapter` 依赖 vendor tcpc/PD 栈，当前主线仅启用标准 TCPM，未接入 vendor PD 消息层。P4 选项：先用标准 PPS 验证升压与 bq2597x 直充，再评估私有协议路径。
+
 ## 7. P3：mt6360 charger_class 后端（仅编译验证，未启用）
 
 - 主线 `drivers/power/supply/mt6360_charger.c` 新增由 DT 布尔属性 `mediatek,charger-class-backend` 门控的可选 `charger_class` 后端：注册 `primary_chg`（alias `mt6360_chg`），ops 覆盖 plug_in/out、enable、set/get ICHG/CV/AICR/IEOC/MIVR、get_mivr_state、enable_termination、powerpath、safety_timer、kick_wdt、is_charging_done、dump_registers、event(EOC/RECHARGE)，其余 ops 为空返回 -ENOTSUP；启用该后端时 `mt6360_sync_input_limit` 直接返回，不再由主线自动改写 AICR。
