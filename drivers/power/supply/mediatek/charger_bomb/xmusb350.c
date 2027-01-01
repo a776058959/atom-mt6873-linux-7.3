@@ -2665,8 +2665,16 @@ static int xmusb350_pinctrl_init(struct xmusb350_charger *chip)
 	return 0;
 
 err_pinctrl_get:
-	devm_pinctrl_put(chip->xmusb350_pinctrl);
+	/* devm_pinctrl_get failed: no devres handle exists to release.
+	 * Calling devm_pinctrl_put() here dereferences the ERR_PTR and
+	 * panics (seen on P2 boot when the node has no pinctrl at all). */
+	chip->xmusb350_pinctrl = NULL;
+
+	return ret;
 err_pinctrl_lookup:
+	/* states missing: release the handle obtained by devm_pinctrl_get */
+	if (!IS_ERR_OR_NULL(chip->xmusb350_pinctrl))
+		devm_pinctrl_put(chip->xmusb350_pinctrl);
 	chip->xmusb350_pinctrl = NULL;
 
 	return ret;
