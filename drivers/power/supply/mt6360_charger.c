@@ -19,6 +19,9 @@
 #if IS_ENABLED(CONFIG_MTK_CHARGER_BOMB)
 #include <mt-plat/charger_class.h>
 #include "mediatek/charger_bomb/mtk_charger_intf.h"
+#if IS_REACHABLE(CONFIG_BQ2597X_CHARGE_PUMP)
+extern bool bq2597x_pump_active(void);
+#endif
 #endif
 
 #define MT6360_PMU_CHG_CTRL1	0x311
@@ -442,6 +445,13 @@ static int mt6360_cc_enable(struct charger_device *chg_dev, bool en)
 	u32 val = en ? MT6360_CHG_EN_MASK : 0;
 
 	dev_info(mci->dev, "%s: en=%d\n", __func__, en);
+#if IS_REACHABLE(CONFIG_BQ2597X_CHARGE_PUMP)
+	/* Pump interlock: never re-enable the switcher while the BQ pump is active. */
+	if (en && bq2597x_pump_active()) {
+		dev_info(mci->dev, "%s: blocked by bq pump\n", __func__);
+		return -EBUSY;
+	}
+#endif
 	return regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL2,
 				  MT6360_CHG_EN_MASK | MT6360_BYPASS_MODE_MASK,
 				  val);

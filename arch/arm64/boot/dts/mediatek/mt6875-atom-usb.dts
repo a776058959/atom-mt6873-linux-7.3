@@ -646,10 +646,11 @@
 		reg = <0x66>;
 		interrupt-parent = <&pio>;
 		interrupts = <3 IRQ_TYPE_EDGE_FALLING>;
-		ti,read-only-probe;
 
-		/* Protection thresholds copied from the vendor board config;
-		 * inert while the read-only gate blocks register writes. */
+		/* Protection thresholds copied from the vendor board config.
+		 * Stage 1 unlocks register init but keeps CHG_EN=0; several hardware
+		 * protections remain disabled per vendor values and must be tightened
+		 * before stage 2 enables the charge pump. */
 		ti,bq2597x,bat-ovp-alarm-disable;
 		ti,bq2597x,bat-ucp-alarm-disable;
 		ti,bq2597x,bat-ucp-disable;

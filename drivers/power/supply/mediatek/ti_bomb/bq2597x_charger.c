@@ -34,11 +34,25 @@
 #include <linux/debugfs.h>
 #include <linux/bitops.h>
 #include <linux/math64.h>
+#include <linux/atomic.h>
 
 #include "bq25970_reg.h"
 /*#include "bq2597x.h"*/
 
 static int bq_charge_done;
+
+/*
+ * Interlock exported to mt6360_charger: stage 1 never starts the pump, so the
+ * state stays 0 and MT6360 enable is never blocked. Stage 2 sets it around
+ * pump_start/pump_stop.
+ */
+static atomic_t bq2597x_pump_active_state = ATOMIC_INIT(0);
+
+bool bq2597x_pump_active(void)
+{
+	return atomic_read(&bq2597x_pump_active_state) != 0;
+}
+EXPORT_SYMBOL_GPL(bq2597x_pump_active);
 
 enum {
 	ADC_IBUS,
@@ -469,7 +483,8 @@ out:
 
 /*********************************************************************/
 
-static int sc8551_set_charge_mode(struct bq2597x *bq, int mode)
+/* Kept for stage 2 / SC8551; the set_property path is closed in stage 1. */
+static int __maybe_unused sc8551_set_charge_mode(struct bq2597x *bq, int mode)
 {
 	int ret;
 	u8 val;
@@ -537,6 +552,33 @@ static int bq2597x_check_charge_enabled(struct bq2597x *bq, bool *enabled)
 	ret = bq2597x_read_byte(bq, BQ2597X_REG_0C, &val);
 	if (!ret)
 		*enabled = !!(val & BQ2597X_CHG_EN_MASK);
+	return ret;
+}
+
+/* Stage 1: CHG_EN may only be cleared. Retry and verify by readback. */
+static int bq2597x_force_charge_off(struct bq2597x *bq)
+{
+	bool enabled = true;
+	int ret = 0;
+	int i;
+
+	if (bq->readonly_mode)
+		return -EPERM;
+
+	for (i = 0; i < 3; i++) {
+		ret = bq2597x_enable_charge(bq, false);
+		if (!ret) {
+			ret = bq2597x_check_charge_enabled(bq, &enabled);
+			if (!ret && !enabled) {
+				bq->charge_enabled = false;
+				return 0;
+			}
+			if (!ret)
+				ret = -EIO;
+		}
+		bq_err("failed to force CHG_EN=0 (try %d): %d\n", i + 1, ret);
+	}
+	bq->charge_enabled = enabled;
 	return ret;
 }
 
@@ -1719,41 +1761,6 @@ static int bq2597x_init_protection(struct bq2597x *bq)
 	return 0;
 }
 
-static int bq2597x_set_bus_protection(struct bq2597x *bq, int hvdcp3_type)
-{
-	/* just return now, to do later */
-	//return 0;
-
-	pr_err("hvdcp3_type: %d\n", hvdcp3_type);
-	if (hvdcp3_type == HVDCP3_CLASSA_18W) {
-		bq2597x_set_busovp_th(bq, BUS_OVP_FOR_QC);
-		bq2597x_set_busovp_alarm_th(bq, BUS_OVP_ALARM_FOR_QC);
-		bq2597x_set_busocp_th(bq, BUS_OCP_FOR_QC_CLASS_A);
-		bq2597x_set_busocp_alarm_th(bq, BUS_OCP_ALARM_FOR_QC_CLASS_A);
-	} else if (hvdcp3_type == HVDCP3_CLASSB_27W) {
-		bq2597x_set_busovp_th(bq, BUS_OVP_FOR_QC);
-		bq2597x_set_busovp_alarm_th(bq, BUS_OVP_ALARM_FOR_QC);
-		bq2597x_set_busocp_th(bq, BUS_OCP_FOR_QC_CLASS_B);
-		bq2597x_set_busocp_alarm_th(bq, BUS_OCP_ALARM_FOR_QC_CLASS_B);
-	} else if (hvdcp3_type == HVDCP3_P_CLASSA_18W) {
-		bq2597x_set_busovp_th(bq, BUS_OVP_FOR_QC35);
-		bq2597x_set_busovp_alarm_th(bq, BUS_OVP_ALARM_FOR_QC35);
-		bq2597x_set_busocp_th(bq, BUS_OCP_FOR_QC35_CLASS_A_P);
-		bq2597x_set_busocp_alarm_th(bq, BUS_OCP_ALARM_FOR_QC35_CLASS_A_P);
-	} else if (hvdcp3_type == HVDCP3_P_CLASSB_27W) {
-		bq2597x_set_busovp_th(bq, BUS_OVP_FOR_QC35);
-		bq2597x_set_busovp_alarm_th(bq, BUS_OVP_ALARM_FOR_QC35);
-		bq2597x_set_busocp_th(bq, BUS_OCP_FOR_QC35_CLASS_A_P);
-		bq2597x_set_busocp_alarm_th(bq, BUS_OCP_ALARM_FOR_QC35_CLASS_A_P);
-	} else {
-		bq2597x_set_busovp_th(bq, bq->cfg->bus_ovp_th);
-		bq2597x_set_busovp_alarm_th(bq, bq->cfg->bus_ovp_alm_th);
-		bq2597x_set_busocp_th(bq, bq->cfg->bus_ocp_th);
-		bq2597x_set_busocp_alarm_th(bq, bq->cfg->bus_ocp_alm_th);
-	}
-	return 0;
-}
-
 static int bq2597x_init_adc(struct bq2597x *bq)
 {
 	bq2597x_set_adc_scanrate(bq, false);
@@ -1833,15 +1840,6 @@ static int bq2597x_init_device(struct bq2597x *bq)
 	return 0;
 }
 
-static int bq2597x_set_present(struct bq2597x *bq, bool present)
-{
-	bq->usb_present = present;
-
-	if (present)
-		bq2597x_init_device(bq);
-	return 0;
-}
-
 static ssize_t bq2597x_show_registers(struct device *dev,
 				struct device_attribute *attr, char *buf)
 {
@@ -1870,23 +1868,41 @@ static ssize_t bq2597x_show_registers(struct device *dev,
 static ssize_t bq2597x_store_register(struct device *dev,
 		struct device_attribute *attr, const char *buf, size_t count)
 {
-	struct bq2597x *bq = dev_get_drvdata(dev);
-	int ret;
-	unsigned int reg;
-	unsigned int val;
-
-	ret = sscanf(buf, "%x %x", &reg, &val);
-	if (ret == 2 && reg <= 0x36)
-		bq2597x_write_byte(bq, (unsigned char)reg, (unsigned char)val);
-
-	return count;
+	/* Stage 1: the registers attribute is read-only. */
+	return -EPERM;
 }
 
+static DEVICE_ATTR(registers, 0444, bq2597x_show_registers, bq2597x_store_register);
 
-static DEVICE_ATTR(registers, 0660, bq2597x_show_registers, bq2597x_store_register);
+static ssize_t pump_enable_store(struct device *dev,
+		struct device_attribute *attr, const char *buf, size_t count)
+{
+	bool enable;
+	int ret;
+
+	ret = kstrtobool(buf, &enable);
+	if (ret)
+		return ret;
+	if (enable) {
+		bq_err("pump_enable=1 refused: stage 1 never starts the pump\n");
+		return -EOPNOTSUPP;
+	}
+	bq_err("pump_enable=0: pump stays inactive (stage 1)\n");
+	return count;
+}
+static DEVICE_ATTR_WO(pump_enable);
+
+static ssize_t pump_status_show(struct device *dev,
+		struct device_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "inactive stage1\n");
+}
+static DEVICE_ATTR_RO(pump_status);
 
 static struct attribute *bq2597x_attributes[] = {
 	&dev_attr_registers.attr,
+	&dev_attr_pump_enable.attr,
+	&dev_attr_pump_status.attr,
 	NULL,
 };
 
@@ -2087,29 +2103,32 @@ static int bq2597x_charger_set_property(struct power_supply *psy,
 				       const union power_supply_propval *val)
 {
 	struct bq2597x *bq = power_supply_get_drvdata(psy);
+	int ret;
 
 	switch (prop) {
 	case POWER_SUPPLY_PROP_CHARGING_ENABLED:
-		bq2597x_enable_charge(bq, val->intval);
-		bq2597x_check_charge_enabled(bq, &bq->charge_enabled);
-		bq_info("POWER_SUPPLY_PROP_CHARGING_ENABLED: %s\n",
-				val->intval ? "enable" : "disable");
-		break;
+		if (val->intval) {
+			bq_err("refusing CHARGING_ENABLED=1: pump start is not supported in stage 1\n");
+			return -EPERM;
+		}
+		ret = bq2597x_force_charge_off(bq);
+		bq_info("POWER_SUPPLY_PROP_CHARGING_ENABLED: disable ret=%d\n", ret);
+		return ret;
 	case POWER_SUPPLY_PROP_PRESENT:
-		bq2597x_set_present(bq, !!val->intval);
-		break;
+		/* set_present(true) re-runs init_device and rewrites protection regs. */
+		bq_err("refusing PRESENT write: register re-init is disabled in stage 1\n");
+		return -EPERM;
 	case POWER_SUPPLY_PROP_TI_SET_BUS_PROTECTION_FOR_QC3:
-		bq2597x_set_bus_protection(bq, val->intval);
-		break;
+		bq_err("refusing bus protection write in stage 1\n");
+		return -EPERM;
+	case POWER_SUPPLY_PROP_TI_CHARGE_MODE:
+		bq_err("refusing charge mode write in stage 1\n");
+		return -EPERM;
 	case POWER_SUPPLY_PROP_BQ_CHARGE_DONE:
 		bq_charge_done = val->intval;
 		break;
 	case POWER_SUPPLY_PROP_HV_CHARGE_ENABLED:
 		bq->hv_charge_enable = val->intval;
-		break;
-	case POWER_SUPPLY_PROP_TI_CHARGE_MODE:
-		if (bq->chip_vendor == SC8551)
-			sc8551_set_charge_mode(bq, val->intval);
 		break;
 	default:
 		return -EINVAL;
@@ -2396,23 +2415,24 @@ static void create_debugfs_entry(struct bq2597x *bq)
 	else
 		bq->debug_root = debugfs_create_dir("bq2597x-standalone", NULL);
 
-	if (!bq->debug_root)
-		bq_err("Failed to create debug dir\n");
-
-	if (bq->debug_root) {
-		debugfs_create_file("registers",
-					S_IFREG | S_IRUGO,
-					bq->debug_root, bq, &reg_debugfs_ops);
-
-		debugfs_create_x32("skip_reads",
-					S_IFREG | S_IWUSR | S_IRUGO,
-					bq->debug_root,
-					&(bq->skip_reads));
-		debugfs_create_x32("skip_writes",
-					S_IFREG | S_IWUSR | S_IRUGO,
-					bq->debug_root,
-					&(bq->skip_writes));
+	if (IS_ERR_OR_NULL(bq->debug_root)) {
+		bq->debug_root = NULL;
+		bq_err("debugfs unavailable, skip debugfs entries\n");
+		return;
 	}
+
+	debugfs_create_file("registers",
+				S_IFREG | S_IRUGO,
+				bq->debug_root, bq, &reg_debugfs_ops);
+
+	debugfs_create_x32("skip_reads",
+				S_IFREG | S_IWUSR | S_IRUGO,
+				bq->debug_root,
+				&(bq->skip_reads));
+	debugfs_create_x32("skip_writes",
+				S_IFREG | S_IWUSR | S_IRUGO,
+				bq->debug_root,
+				&(bq->skip_writes));
 }
 
 static struct of_device_id bq2597x_charger_match_table[] = {
@@ -2483,9 +2503,21 @@ static int bq2597x_charger_probe(struct i2c_client *client)
 		return -EIO;
 
 	if (!bq->readonly_mode) {
+		ret = bq2597x_force_charge_off(bq);
+		if (ret) {
+			bq_err("Failed to force CHG_EN=0 before init: %d\n", ret);
+			return ret;
+		}
 		ret = bq2597x_init_device(bq);
 		if (ret) {
 			bq_err("Failed to init device\n");
+			bq2597x_force_charge_off(bq);
+			return ret;
+		}
+		/* Stage 1: probe must never leave the pump enabled. */
+		ret = bq2597x_force_charge_off(bq);
+		if (ret) {
+			bq_err("CHG_EN readback is not 0 after init: %d\n", ret);
 			return ret;
 		}
 	}
@@ -2495,19 +2527,11 @@ static int bq2597x_charger_probe(struct i2c_client *client)
 	if (ret)
 		return ret;
 
-	if (client->irq && !bq->readonly_mode) {
-		ret = devm_request_threaded_irq(&client->dev, client->irq,
-				NULL, bq2597x_charger_interrupt,
-				IRQF_TRIGGER_FALLING | IRQF_ONESHOT,
-				"bq2597x charger irq", bq);
-		if (ret < 0) {
-			bq_err("request irq for irq=%d failed, ret =%d\n",
-							client->irq, ret);
-			goto err_1;
-		}
-		/* no need to enable this irq as a wakeup source */
-		/* enable_irq_wake(client->irq); */
-	}
+	/*
+	 * Stage 1: no IRQ registration. The DTS has no pinctrl for the IRQ pin
+	 * and ADC_DONE/alarm interrupt storms are unverified; status is read
+	 * through registers/ADC only.
+	 */
 
 	if (!bq->readonly_mode) {
 		device_init_wakeup(bq->dev, 1);
@@ -2545,6 +2569,9 @@ static int bq2597x_suspend(struct device *dev)
 
 	if (bq->readonly_mode)
 		return 0;
+
+	if (bq2597x_force_charge_off(bq))
+		bq_err("Failed to force CHG_EN=0 on suspend\n");
 
 	mutex_lock(&bq->irq_complete);
 	bq->resume_completed = false;
@@ -2597,6 +2624,9 @@ static void bq2597x_charger_remove(struct i2c_client *client)
 {
 	struct bq2597x *bq = i2c_get_clientdata(client);
 
+	if (!bq->readonly_mode && bq2597x_force_charge_off(bq))
+		bq_err("Failed to force CHG_EN=0 on remove\n");
+
 	bq2597x_enable_adc(bq, false);
 
 	power_supply_unregister(bq->fc2_psy);
@@ -2615,6 +2645,9 @@ static void bq2597x_charger_remove(struct i2c_client *client)
 static void bq2597x_charger_shutdown(struct i2c_client *client)
 {
 	struct bq2597x *bq = i2c_get_clientdata(client);
+
+	if (!bq->readonly_mode && bq2597x_force_charge_off(bq))
+		bq_err("Failed to force CHG_EN=0 on shutdown\n");
 
 	bq2597x_enable_adc(bq, false);
 }
