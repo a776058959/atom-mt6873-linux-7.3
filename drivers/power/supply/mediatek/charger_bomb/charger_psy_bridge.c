@@ -282,9 +282,15 @@ static int atom_bms_get_property(struct power_supply *psy,
 			return -ENODATA;
 		val->intval = soc * 100;
 		return 0;
-	case POWER_SUPPLY_PROP_TEMP:
-		val->intval = battery_get_bat_temperature();
+	case POWER_SUPPLY_PROP_TEMP: {
+		int temp = 0;
+
+		if (!atom_read_psy_prop("battery", POWER_SUPPLY_PROP_TEMP, &temp))
+			return -ENODATA;
+		/* Mainline battery reports milli-degrees C; vendor bms psy uses 0.1 C. */
+		val->intval = temp / 100;
 		return 0;
+	}
 	case POWER_SUPPLY_PROP_FASTCHARGE_MODE:
 		val->intval = b->ffc_mode;
 		return 0;
@@ -402,12 +408,10 @@ signed int battery_get_bat_temperature(void)
 	int temp = 0;
 
 	if (atom_read_psy_prop("battery", POWER_SUPPLY_PROP_TEMP, &temp)) {
-		/* adc-battery reports milli-degrees C; vendor expects 0.1 C */
-		if (temp > 2000 || temp < -2000)
-			temp /= 100;
-		return temp;
+		/* Mainline battery reports milli-degrees C; JEITA/PE4 expect Celsius. */
+		return temp / 1000;
 	}
-	return 250;
+	return 25;
 }
 EXPORT_SYMBOL_GPL(battery_get_bat_temperature);
 
