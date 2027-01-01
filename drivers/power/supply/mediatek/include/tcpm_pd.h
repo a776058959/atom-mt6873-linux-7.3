@@ -63,4 +63,11 @@ struct pd_source_cap_ext {
 	uint32_t hw_ver;
 };
 
+/* PD get PPS status (fields used by mtk_pd_adapter) */
+struct pd_pps_status {
+	int32_t output_mv;
+	int32_t output_ma;
+	uint8_t real_time_flags;
+};
+
 #endif /* __MEDIATEK_TCPM_PD_COMPAT_H__ */
