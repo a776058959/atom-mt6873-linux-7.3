@@ -204,6 +204,8 @@ static int atom_chg_set_property(struct power_supply *psy,
 		b->cti.usb_plug = (val->intval != CHARGER_UNKNOWN);
 		if (mt->usb_psy)
 			power_supply_changed(mt->usb_psy);
+		/* vendor mtk_chg_type_det would call this on plug/unplug */
+		mtk_charger_int_handler();
 		return 0;
 	default:
 		return 0;
