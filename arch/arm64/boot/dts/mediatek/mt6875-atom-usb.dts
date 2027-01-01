@@ -629,7 +629,6 @@
 		reg = <0x35>;
 		interrupt-parent = <&pio>;
 		interrupts = <1 IRQ_TYPE_EDGE_FALLING>;
-		xm,read-only-probe;
 
 		xmusb350-rst-gpios = <&pio 126 GPIO_ACTIVE_HIGH>;
 		connect-therm-gpios = <&pio 127 GPIO_ACTIVE_HIGH>;
@@ -855,6 +854,7 @@
 
 		mt6360_charger: charger {
 			compatible = "mediatek,mt6360-chg";
+			mediatek,charger-class-backend;
 			/* Battery design maximum: 2 A constant-charge current, matching vendor ichg. */
 			monitored-battery = <&battery_profile>;
 
@@ -1104,4 +1104,119 @@
 	operating-points-v2 = <&cluster1_opp>;
 	proc-supply = <&mt6315_6_vbuck1>;
 	sram-supply = <&mt6359_vsram_proc1_ldo_reg>;
+};
+
+/*
+ * Vendor mtk_charger / SwitchCharging2 parameters carried over from the
+ * official atom-mt6873.dtsi.  The vendor stack drives the MT6360 through
+ * the charger_class backend enabled on mt6360_charger above and talks to
+ * xmusb350 (full probe) and bq2597x (still read-only during P3).
+ */
+&{/} {
+	atom_chg_algo: atom-charger {
+		compatible = "mediatek,charger";
+		algorithm_name = "SwitchCharging2";
+
+		battery_cv = <4450000>;
+
+		/* vote */
+		enable_vote;
+		enable_cv_step;
+		step_a = <4250000>;
+		step_b = <4450000>;
+		current_a = <4420000>;
+		current_b = <3536000>;
+		current_max = <6000000>;
+		step_hy_down_a = <150000>;
+		step_hy_down_b = <150000>;
+
+		/* ffc */
+		enable_ffc;
+		non_ffc_ieoc = <200000>;
+		non_ffc_cv = <4450000>;
+		ffc_ieoc = <550000>;
+		ffc_cv = <4490000>;
+
+		enable_sw_jeita;
+		jeita_temp_above_t4_cv = <4100000>;
+		jeita_temp_t3_to_t4_cv = <4100000>;
+		jeita_temp_t2_to_t3_cv = <4450000>;
+		jeita_temp_t1p5_to_t2_cv = <4450000>;
+		jeita_temp_t1_to_t1p5_cv = <4450000>;
+		jeita_temp_t0_to_t1_cv = <4450000>;
+		jeita_temp_tn1_to_t0_cv = <4450000>;
+		jeita_temp_below_t0_cv = <4450000>;
+		temp_t4_thres = <60>;
+		temp_t4_thres_minus_x_degree = <58>;
+		temp_t3_thres = <48>;
+		temp_t3_thres_minus_x_degree = <47>;
+		temp_t2_thres = <15>;
+		temp_t2_thres_plus_x_degree = <13>;
+		temp_t1p5_thres = <10>;
+		temp_t1p5_thres_plus_x_degree = <8>;
+		temp_t1_thres = <5>;
+		temp_t1_thres_plus_x_degree = <2>;
+		temp_t0_thres = <0>;
+		temp_t0_thres_plus_x_degree = <(-2)>;
+		temp_tn1_thres = <(-10)>;
+		temp_tn1_thres_plus_x_degree = <(-10)>;
+		temp_neg_10_thres = <(-10)>;
+		temp_t3_to_t4_fcc = <2210000>;
+		temp_t2_to_t3_fcc = <4000000>;
+		temp_t1p5_to_t2_fcc = <3536000>;
+		temp_t1_to_t1p5_fcc = <2210000>;
+		temp_t0_to_t1_fcc = <884000>;
+		temp_tn1_to_t0_fcc = <442000>;
+		enable_min_charge_temp;
+		min_charge_temp = <0>;
+		min_charge_temp_plus_x_degree = <2>;
+		max_charge_temp = <60>;
+		max_charge_temp_minus_x_degree = <58>;
+
+		qcom,thermal-mitigation-dcp
+			= <1600000 1600000 1600000 1600000 1600000 1600000 1600000
+			1600000 1600000 1600000 1600000 1600000 1500000 1400000
+			1200000 1000000>;
+		qcom,thermal-mitigation-qc3p5
+			= <4000000 3800000 3600000 3500000 3400000 3300000 3200000
+			3100000 3000000 2800000 2600000 2400000 2200000 2000000
+			1000000 700000>;
+		qcom,thermal-mitigation-qc3
+			= <3600000 3600000 3600000 3500000 3400000 3300000 3200000
+			3100000 3000000 2800000 2600000 2400000 2200000 2000000
+			1000000 700000>;
+		qcom,thermal-mitigation-qc3-classb
+			= <4000000 4000000 4000000 4000000 3600000 3500000 3400000
+			3400000 3400000 3200000 2500000 2200000 2000000 1300000
+			1000000 700000>;
+		qcom,thermal-mitigation-qc2
+			= <1500000 1500000 1500000 1500000 1500000 1500000 1400000
+			1300000 1200000 1100000 1000000 900000 800000 700000
+			600000 500000>;
+		qcom,thermal-mitigation-pd-base
+			= <4000000 3800000 3600000 3500000 3400000 3300000 3200000
+			3100000 3000000 2800000 2600000 2400000 2200000 2000000
+			1000000 700000>;
+
+		bc12_charger = <1>;
+		charging_host_charger_current = <1500000>;
+		max_charger_voltage = <14500000>;
+
+		xm_pps_single_charger_input_current = <3000000>;
+		xm_pps_single_charger_current = <6000000>;
+		xm_pps_dual_charger_input_current = <3000000>;
+		xm_pps_dual_charger_chg1_current = <500000>;
+		xm_pps_dual_charger_chg2_current = <2500000>;
+		xm_pps_max_vbus = <12000000>;
+		xm_pps_max_ibus = <3000000>;
+		xm_pps_single_charger_current_non_verified_pps = <4800000>;
+
+		pd_vbus_upper_bound = <9000000>;
+		ac_charger_input_current = <1500000>;
+		non_std_ac_charger_current = <1000000>;
+		ac_charger_current = <2000000>;
+
+		use_xmusb350_do_apsd;
+		disable_soc_decimal;
+	};
 };
