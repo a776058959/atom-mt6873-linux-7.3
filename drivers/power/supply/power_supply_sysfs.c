@@ -287,7 +287,39 @@ static struct power_supply_attr power_supply_attrs[] __ro_after_init = {
 	[POWER_SUPPLY_PROP_HV_CHARGE_ENABLED] = {
 		.prop_name = "HV_CHARGE_ENABLED", .attr_name = "hv_charge_enable",
 	},
+	/* MTK/Xiaomi charger stack extensions: charger core (appended, ABI order kept) */
+	[POWER_SUPPLY_PROP_CAPACITY_RAW] = {
+		.prop_name = "CAPACITY_RAW", .attr_name = "capacity_raw",
+	},
+	[POWER_SUPPLY_PROP_THERMAL_INPUT_CURRENT] = {
+		.prop_name = "THERMAL_INPUT_CURRENT", .attr_name = "thermal_input_current",
+	},
+	[POWER_SUPPLY_PROP_FAST_CHARGE_CURRENT] = {
+		.prop_name = "FAST_CHARGE_CURRENT", .attr_name = "fast_charge_current",
+	},
+	[POWER_SUPPLY_PROP_FASTCHARGE_MODE] = {
+		.prop_name = "FASTCHARGE_MODE", .attr_name = "fastcharge_mode",
+	},
+	[POWER_SUPPLY_PROP_REAL_TYPE] = {
+		.prop_name = "REAL_TYPE", .attr_name = "real_type",
+	},
+	[POWER_SUPPLY_PROP_PD_AUTHENTICATION] = {
+		.prop_name = "PD_AUTHENTICATION", .attr_name = "pd_authentication",
+	},
+	[POWER_SUPPLY_PROP_HVDCP3_TYPE] = {
+		.prop_name = "HVDCP3_TYPE", .attr_name = "hvdcp3_type",
+	},
+	[POWER_SUPPLY_PROP_TYPEC_MODE] = {
+		.prop_name = "TYPEC_MODE", .attr_name = "typec_mode",
+	},
+	[POWER_SUPPLY_PROP_PD_TYPE] = {
+		.prop_name = "PD_TYPE", .attr_name = "pd_type",
+	},
+	[POWER_SUPPLY_PROP_INPUT_CURRENT_NOW] = {
+		.prop_name = "INPUT_CURRENT_NOW", .attr_name = "input_current_now",
+	},
 };
+
 #define POWER_SUPPLY_ATTR_CNT ARRAY_SIZE(power_supply_attrs)
 
 static struct attribute *

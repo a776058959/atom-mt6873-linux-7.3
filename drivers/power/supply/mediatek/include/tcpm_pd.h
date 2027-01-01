@@ -2,23 +2,30 @@
 /*
  * Compile-only stand-in for the vendor RT/MediaTek tcpm_pd.h.
  *
- * Only the PD data structures referenced by the vendor tcpm.h and the
- * ported charger_bomb sources are defined here, with the field names the
- * ported code actually accesses. This slice never talks to a real vendor
- * TCPM stack, so no protocol encoding is required yet.
+ * Defines only the PD data types referenced by the vendor tcpm.h that it
+ * does not provide itself (struct pd_status and friends, plus the PDO
+ * array bound). The tcpm_power_cap* structures live in tcpm.h.
  */
 #ifndef __MEDIATEK_TCPM_PD_COMPAT_H__
 #define __MEDIATEK_TCPM_PD_COMPAT_H__
 
 #include <linux/types.h>
+
 #define PD_DATA_OBJ_SIZE	7
 #define VDO_MAX_SVID_NR	12
 #define VDO_MAX_NR		12
+#define PDO_MAX_NR		7
 
 enum pd_battery_reference {
 	PD_BATTERY_BAT = 0,
 	PD_BATTERY_VBAT,
 	PD_BATTERY_REFERENCE_NR,
+};
+
+enum pd_present_temperature_flag {
+	PD_PRESENT_TEMPERATURE_IGNORE = 0,
+	PD_PRESENT_TEMPERATURE_NORM,
+	PD_PRESENT_TEMPERATURE_HIGH,
 };
 
 /* PD get status (struct pd_status) */
@@ -45,36 +52,6 @@ struct pd_get_battery_status {
 
 struct pd_get_manufacturer_info {
 	uint8_t reserved;
-};
-
-struct tcpm_power_cap {
-	uint32_t nr;
-	uint32_t pdos[PD_DATA_OBJ_SIZE];
-};
-
-struct tcpm_power_cap_val {
-	uint8_t type;
-	uint32_t max_mv;
-	uint32_t min_mv;
-	uint32_t ma;
-	uint32_t ma_max;
-	uint32_t uw;
-	uint32_t pwr_limit;
-};
-
-struct tcpm_power_cap_list {
-	uint8_t nr;
-	struct tcpm_power_cap_val cap[PD_DATA_OBJ_SIZE];
-};
-
-struct tcpm_remote_power_cap {
-	uint8_t nr;
-	uint8_t selected_cap_idx;
-	uint8_t type[PD_DATA_OBJ_SIZE];
-	uint32_t pdos[PD_DATA_OBJ_SIZE];
-	int32_t max_mv[PD_DATA_OBJ_SIZE];
-	int32_t min_mv[PD_DATA_OBJ_SIZE];
-	int32_t ma[PD_DATA_OBJ_SIZE];
 };
 
 /* struct pd_source_cap_ext: Vendor ID / product info of the partner */

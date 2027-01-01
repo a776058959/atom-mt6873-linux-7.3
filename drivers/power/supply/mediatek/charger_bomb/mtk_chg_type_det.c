@@ -1280,7 +1280,7 @@ err_ac_psy:
 	return ret;
 }
 
-static int mt_charger_remove(struct platform_device *pdev)
+static void mt_charger_remove(struct platform_device *pdev)
 {
 	struct mt_charger *mt_charger = platform_get_drvdata(pdev);
 	struct chg_type_info *cti = mt_charger->cti;
@@ -1336,7 +1336,6 @@ static struct platform_driver mt_charger_driver = {
 	.remove = mt_charger_remove,
 	.driver = {
 		.name = "mt-charger-det",
-		.owner = THIS_MODULE,
 		.pm = &mt_charger_pm_ops,
 		.of_match_table = mt_charger_match,
 	},

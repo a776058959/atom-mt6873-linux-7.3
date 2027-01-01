@@ -1275,7 +1275,7 @@ void mtk_charger_get_atm_mode(struct charger_manager *info)
 		ptr_e = strstr(ptr, " ");
 
 		if (ptr_e != 0) {
-			strncpy(atm_str, ptr + 16, ptr_e - ptr - 16);
+			strscpy(atm_str, ptr + 16, (size_t)(ptr_e - ptr - 16) + 1);
 			atm_str[ptr_e - ptr - 16] = '\0';
 		}
 
@@ -2504,7 +2504,7 @@ static void kpoc_power_off_check(struct charger_manager *info)
 static int charger_pm_event(struct notifier_block *notifier,
 			unsigned long pm_event, void *unused)
 {
-	struct timespec now;
+	struct timespec64 now;
 
 	switch (pm_event) {
 	case PM_SUSPEND_PREPARE:
@@ -2514,9 +2514,9 @@ static int charger_pm_event(struct notifier_block *notifier,
 	case PM_POST_SUSPEND:
 		pinfo->is_suspend = false;
 		chr_debug("%s: enter PM_POST_SUSPEND\n", __func__);
-		get_monotonic_boottime(&now);
+		ktime_get_boottime_ts64(&now);
 
-		if (timespec_compare(&now, &pinfo->endtime) >= 0 &&
+		if (timespec64_compare(&now, &pinfo->endtime) >= 0 &&
 			pinfo->endtime.tv_sec != 0 &&
 			pinfo->endtime.tv_nsec != 0) {
 			chr_err("%s: alarm timeout, wake up charger\n",
@@ -2538,8 +2538,7 @@ static struct notifier_block charger_pm_notifier_func = {
 };
 #endif /* CONFIG_PM */
 
-static enum alarmtimer_restart
-	mtk_charger_alarm_timer_func(struct alarm *alarm, ktime_t now)
+static void mtk_charger_alarm_timer_func(struct alarm *alarm, ktime_t now)
 {
 	struct charger_manager *info =
 	container_of(alarm, struct charger_manager, charger_timer);
@@ -2555,13 +2554,11 @@ static enum alarmtimer_restart
 			__pm_stay_awake(info->charger_wakelock);
 		spin_unlock_irqrestore(&info->slock, flags);
 	}
-
-	return ALARMTIMER_NORESTART;
 }
 
 static void mtk_charger_start_timer(struct charger_manager *info)
 {
-	struct timespec time, time_now;
+	struct timespec64 time, time_now;
 	ktime_t ktime;
 	int ret = 0;
 
@@ -2572,16 +2569,16 @@ static void mtk_charger_start_timer(struct charger_manager *info)
 		return;
 	}
 
-	get_monotonic_boottime(&time_now);
+	ktime_get_boottime_ts64(&time_now);
 	time.tv_sec = info->polling_interval;
 	time.tv_nsec = 0;
-	info->endtime = timespec_add(time_now, time);
+	info->endtime = timespec64_add(time_now, time);
 
 	ktime = ktime_set(info->endtime.tv_sec, info->endtime.tv_nsec);
 
-	chr_err("%s: alarm timer start:%d, %ld %ld\n", __func__, ret,
+	chr_err("%s: alarm timer start:%d, %lld %ld\n", __func__, ret,
 		info->endtime.tv_sec, info->endtime.tv_nsec);
-	alarm_start(&pinfo->charger_timer, ktime);
+	alarm_start_timer(&pinfo->charger_timer, ktime, false);
 }
 
 static void mtk_charger_init_timer(struct charger_manager *info)
@@ -4856,12 +4853,11 @@ static int mtk_charger_probe(struct platform_device *pdev)
 	return 0;
 }
 
-static int mtk_charger_remove(struct platform_device *dev)
+static void mtk_charger_remove(struct platform_device *dev)
 {
 	struct charger_manager *info = platform_get_drvdata(dev);
 
 	mtk_pe50_deinit(info);
-	return 0;
 }
 
 static void mtk_charger_shutdown(struct platform_device *dev)
