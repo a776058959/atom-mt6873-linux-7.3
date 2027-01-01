@@ -10,9 +10,7 @@
 #ifndef __MEDIATEK_TCPM_PD_COMPAT_H__
 #define __MEDIATEK_TCPM_PD_COMPAT_H__
 
-#include <linux/stdint.h>
 #include <linux/types.h>
-
 #define PD_DATA_OBJ_SIZE	7
 #define VDO_MAX_SVID_NR	12
 #define VDO_MAX_NR		12

@@ -13,13 +13,12 @@
 #include <linux/types.h>
 
 /* boot mode values, subset of the vendor mtk_boot_common.h enum */
+/* Note: no ALARM_* values here — alarmtimer.h owns ALARM_BOOTTIME. */
 enum boot_mode {
 	NORMAL_BOOT = 0,
 	META_BOOT,
 	ADVMETA_BOOT,
 	ATE_FACTORY_BOOT,
-	ALARM_BOOT,
-	ALARM_BOOTTIME,
 	KERNEL_POWER_OFF_CHARGING_BOOT,
 	LOW_POWER_OFF_CHARGING_BOOT,
 	UNKNOWN_BOOT,
