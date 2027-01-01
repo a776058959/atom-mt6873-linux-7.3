@@ -19,6 +19,7 @@
 #include <linux/types.h>
 
 #include <mt-plat/charger_type.h>
+#include <mt-plat/mtk_boot.h>
 #include <mt-plat/mtk_charger.h>
 #include <mt-plat/upmu_common.h>
 #include "mtk_charger_intf.h"
@@ -77,4 +78,57 @@ __weak void Charger_Detect_Init(void)
 
 __weak void Charger_Detect_Release(void)
 {
+}
+
+/* Vendor PMIC query hooks; no mainline backend yet (compile-only). */
+__weak bool pmic_is_battery_exist(void)
+{
+	return false;
+}
+
+__weak int pmic_is_bif_exist(void)
+{
+	return 0;
+}
+
+__weak int pmic_get_charging_current(void)
+{
+	return 0;
+}
+
+__weak int pmic_get_battery_voltage(void)
+{
+	return 0;
+}
+
+__weak int pmic_get_bif_battery_voltage(int *vbat)
+{
+	if (vbat)
+		*vbat = 0;
+	return 0;
+}
+
+__weak int pmic_enable_hw_vbus_ovp(bool enable)
+{
+	return -ENOTSUPP;
+}
+
+__weak void mtk_pmic_enable_chr_type_det(bool en)
+{
+}
+
+__weak unsigned int upmu_get_rgs_chrdet(void)
+{
+	return 0;
+}
+
+__weak bool upmu_is_chr_det(void)
+{
+	return false;
+}
+
+/* Vendor boot-mode query; resolves to normal boot for compile-only. */
+__weak enum boot_mode get_boot_mode(void)
+{
+	return NORMAL_BOOT;
 }

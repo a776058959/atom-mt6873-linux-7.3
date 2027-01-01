@@ -12,7 +12,11 @@
 #ifndef _MT_PMIC_COMMON_H_
 #define _MT_PMIC_COMMON_H_
 
+#include <linux/types.h>
+
 extern void Charger_Detect_Init(void);
 extern void Charger_Detect_Release(void);
+extern unsigned int upmu_get_rgs_chrdet(void);
+extern bool upmu_is_chr_det(void);
 
 #endif /* _MT_PMIC_COMMON_H_ */
