@@ -167,3 +167,12 @@ CONFIG_XMUSB350_DET_CHG=y
   - `echo 1 > online` rc=0 → ONLINE=1 VOLTAGE_NOW=9000000 CURRENT_MAX=2000000，ADC 8967mV
 - 结论：主线 TCPM 标准 PD/PPS 路径在 v14 上从协议到物理层均已实机成立（8.96V 固定 9V → 9.575V PPS，无 OVP）；PPS 仅显式写 sysfs 时升压。**电池仍由 MT6360 开关充电承接，bq2597x 电荷泵尚未启用**，需要下一步解只读门控并加安全互锁/保护后验证 2:1 直充。
 - 另：vendor `xmusb350.c` type 0x01 实为 QC35_OCP；C-to-C 下 PD 走主线 TCPM，xmusb350 同时报 OCP/DCP 映射 STANDARD_CHARGER 仅影响 vendor 5V/电流表。
+
+## 17. P4 v14 续：MiPPS 10V/2.25A 档经主线标准 PPS 实测通过
+
+- 用户说明充电宝为小米私有 MiPPS（10V/2.25A≈22.5W 档），此前 9.6V 只是标准 PPS 中间值。
+- 在 9V 固定档上写 `online=2`（rc=0）后，源端 APDO 参数经 `tcpm-source-psy` 读回：`voltage_min=5000000µV（5.0V）`、`voltage_max=11000000µV（11.0V）`、`current_max=5000000µA（5A）`；`ONLINE=2`、`CURRENT_MAX=5000000`、`CURRENT_NOW=2000000`。
+- 写 `voltage_now=10000000` rc=0 → `VOLTAGE_NOW=10000000`；写 `current_now=2250000` rc=0 → `CURRENT_NOW=2250000`；连续 5–6 秒读回稳定 10.0V/2.25A（`/var/log/pps-test.log`，脚本 pps-test4/5）。
+- VBUS 实测（MT6360 ADC）：10V 档时 `vbusdiv2` 返回 0（超过其 10V 量程/溢出，驱动未做饱和处理），改用 `vbusdiv5`（`in_voltage1_raw=1595/1591 ×6250µV`）实测 **9968mV（2s）/ 9943mV（3s）/ 9968mV（2.25A 后与 LATE）**；充电宝屏显 10.1V/0.2A，吻合。回退 `online=1` rc=0 后 tcpm 回 `9000000/2000000`，`vbusdiv5=8943mV`、`vbusdiv2=8950mV`（9V 档时两通道均正常）。
+- 电池侧：全程近满电 `battery Full`（电流约 7.5mA~0.2A 级），mt6360 `ICL=1500000µA、ICHG=2000000µA、CV=4450000µV`，未触发 OVP；bq2597x 仍只读 `status=Unknown/present=0`，未参与充电。其 `ti_bus_voltage` 在 9V/10V 下仍固定报 4858mV（只读探测未刷新 ADC），不能作高压 VBUS 实测依据。
+- 结论：Xiaomi MiPPS 的 10V/2.25A 档位**可经主线 TCPM 标准 PPS APDO 请求直接达成**（无需 vendor xm_pps/PE4 私有协议层）；协议合同与物理 VBUS≈9.95V 已验证。22.5W 实际大电流尚未验证（需较低电量 + 启用电荷泵 bq2597x 直充）；当前仍为 mt6360 开关充电，最大约 15W 输入档（ICL 1.5A×10V）但电池满电仅小电流。
