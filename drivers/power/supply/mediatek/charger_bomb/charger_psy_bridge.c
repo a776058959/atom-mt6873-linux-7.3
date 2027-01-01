@@ -380,6 +380,25 @@ signed int battery_get_bat_temperature(void)
 }
 EXPORT_SYMBOL_GPL(battery_get_bat_temperature);
 
+/* Vendor PMIC helpers: the battery exists (mainline battery psy); cable det from xmusb350. */
+bool pmic_is_battery_exist(void)
+{
+	return true;
+}
+EXPORT_SYMBOL_GPL(pmic_is_battery_exist);
+
+unsigned int upmu_get_rgs_chrdet(void)
+{
+	return g_bridge ? g_bridge->cti.usb_plug : 0;
+}
+EXPORT_SYMBOL_GPL(upmu_get_rgs_chrdet);
+
+bool upmu_is_chr_det(void)
+{
+	return upmu_get_rgs_chrdet() != 0;
+}
+EXPORT_SYMBOL_GPL(upmu_is_chr_det);
+
 static int __init atom_charger_psy_bridge_init(void)
 {
 	struct atom_chg_bridge *b;
