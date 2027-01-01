@@ -19,6 +19,7 @@
 #include <linux/types.h>
 
 #include <mt-plat/charger_type.h>
+#include <mt-plat/mtk_battery.h>
 #include <mt-plat/mtk_boot.h>
 #include <mt-plat/mtk_charger.h>
 #include <mt-plat/upmu_common.h>
@@ -132,3 +133,46 @@ __weak enum boot_mode get_boot_mode(void)
 {
 	return NORMAL_BOOT;
 }
+
+/*
+ * Vendor fuel-gauge query hooks (mt-plat/mtk_battery.h). No mainline
+ * battery backend exists yet; compile-only stubs return zero. A real
+ * backend can read the mainline battery power supplies instead.
+ */
+__weak signed int battery_get_bat_voltage(void)
+{
+	return 0;
+}
+
+__weak signed int battery_get_bat_current(void)
+{
+	return 0;
+}
+
+__weak signed int battery_get_bat_current_mA(void)
+{
+	return 0;
+}
+
+__weak signed int battery_get_soc(void)
+{
+	return 0;
+}
+
+__weak signed int battery_get_uisoc(void)
+{
+	return 0;
+}
+
+__weak signed int battery_get_bat_temperature(void)
+{
+	return 0;
+}
+
+__weak signed int battery_get_vbus(void)
+{
+	return 0;
+}
+
+/* Vendor maxim-detected flag (mtk_charger_intf.h); no backend yet. */
+bool __weak suppld_maxim;
