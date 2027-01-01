@@ -1414,6 +1414,7 @@ static int mtk_i2c_probe(struct platform_device *pdev)
 	int ret = 0;
 	struct mtk_i2c *i2c;
 	int i, irq, speed_clk;
+	u32 ch_offset;
 
 	i2c = devm_kzalloc(&pdev->dev, sizeof(*i2c), GFP_KERNEL);
 	if (!i2c)
@@ -1422,6 +1423,20 @@ static int mtk_i2c_probe(struct platform_device *pdev)
 	i2c->base = devm_platform_get_and_ioremap_resource(pdev, 0, NULL);
 	if (IS_ERR(i2c->base))
 		return PTR_ERR(i2c->base);
+
+	/*
+	 * Some instances place their working register bank at a channel
+	 * offset inside the mapped page (multi-channel I2C, e.g. the
+	 * MT6875/MT8192 I2C wrapper).  The generic register layout stays
+	 * the same; only the base moves.  The offset is optional and
+	 * described in the device tree.
+	 */
+	if (!of_property_read_u32(pdev->dev.of_node, "mediatek,ch-offset",
+				  &ch_offset)) {
+		if (ch_offset >= resource_size(&pdev->resource[0]))
+			return -EINVAL;
+		i2c->base += ch_offset;
+	}
 
 	i2c->pdmabase = devm_platform_get_and_ioremap_resource(pdev, 1, NULL);
 	if (IS_ERR(i2c->pdmabase))
