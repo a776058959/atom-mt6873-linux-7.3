@@ -300,6 +300,7 @@ struct mtk_i2c {
 	bool use_push_pull;		/* IO config push-pull mode */
 
 	u16 irq_stat;			/* interrupt status */
+	u32 irq_count;			/* interrupt counter for diagnostics */
 	unsigned int clk_src_div;
 	unsigned int speed_hz;		/* The speed in transfer */
 	enum mtk_trans_op op;
@@ -1348,6 +1349,18 @@ static irqreturn_t mtk_i2c_irq(int irqno, void *dev_id)
 
 	intr_stat = mtk_i2c_readw(i2c, OFFSET_INTR_STAT);
 	mtk_i2c_writew(i2c, intr_stat, OFFSET_INTR_STAT);
+
+	i2c->irq_count++;
+	if (i2c->irq_count <= 5 || !(i2c->irq_count % 1000000))
+		dev_info(i2c->dev, "irq #%u stat=0x%04x\n",
+			 i2c->irq_count, intr_stat);
+	if (i2c->irq_count == 500000) {
+		mtk_i2c_writew(i2c, 0, OFFSET_INTR_MASK);
+		dev_err(i2c->dev, "too many interrupts (%u), masking irq\n",
+			i2c->irq_count);
+		disable_irq_nosync(irqno);
+		return IRQ_HANDLED;
+	}
 
 	/*
 	 * when occurs ack error, i2c controller generate two interrupts

@@ -77,3 +77,15 @@ CONFIG_XMUSB350_DET_CHG=y
 - 实机现象：i2c9 控制器与 interrupt 注册成功、引脚 mux 正确（GPIO120/121 func1 SCL9/SDA9）、传输期间 `imp_iic_wrap_s` 门时钟使能计数为 1，但每次 I2C 传输均返回 `-ETIMEDOUT`，`/proc/interrupts` 中 11d02000.i2c 中断计数为 0（控制器未产生完成中断）。
 - 根因：原厂 DT 中 i2c9 带 `ch_offset_default = 0x100`，原厂 `i2c-mtk.c` 对工作寄存器统一使用 `base + ch_offset + V2_offset` 访问（shadow 寄存器组仅 init 阶段使用）。主线 `i2c-mt65xx` 无通道偏移概念，直接访问 `base+0`，START 等写入未落到 i2c9 实际通道寄存器组。
 - 修复：`drivers/i2c/busses/i2c-mt65xx.c` 新增可选 DT 属性 `mediatek,ch-offset`（probe 中 ioremap 后将 `i2c->base` 前移该偏移，并校验偏移在资源范围内），`mt6875.dtsi` 的 `atom_i2c9` 设置 `mediatek,ch-offset = <0x100>`。CI run `53144911747` kernel success、builtin-check PASS、publish-release skipped；只读探测结果待实机验证。
+
+## 6. P2 v4 实机结果与 v5 修正（charger-fastcharge 分支，未合入默认分支）
+
+- v4 recovery（sha256 `10a82bf8b4657d08244e721c9fe360c53861193a9fb7ecd83c30a363365ab588`，Image.gz `2f5a0500…`，commit `19f50cbea`，boot 未动）实机启动后的 pstore `console-ramoops-2`（50,430 B）确认 i2c9 通道偏移修复生效：
+  - bq2597x：I2C 读成功，work mode Standalone，`Part Num:0`，`INT_STAT=0x06`，只读探测门控日志 `read-only probe = 1`，未出现任何寄存器写尝试；
+  - xmusb350：vendor id 读成功（probe rc=0），`charger type [0x03]`、`error state [00]`，`read-only probe = 1`，未出现寄存器写尝试；
+  - 但用户态尚未起来：日志到 `Run /init`、`atom-init: cleared misc BCB` 与首次 CRTC 更新后中断，2.09s 报 `[CRTC:61:crtc-0] vblank wait timed out`，22.07s 起 RCU stall 只报 CPU0 且 NMI 无应答；linuxdata 持久化 journal 仍停在 21:32:45，说明未进入 rootfs/systemd，USB ACM gadget 未出现。两次重启复现，短按电源无响应、长按回 Android。
+- v5（诊断 + 收窄，同一 charger-fastcharge 分支）：
+  - xmusb350 / bq2597x 在 `read-only` 模式下不再调用 `devm_request_threaded_irq`、不 `device_init_wakeup`；bq2597x 不创建 debugfs/sysfs，resume 直接返回（只读模式下 `usb_psy` 为 NULL），suspend 直接返回；
+  - `i2c-mt65xx` 中断处理增加每控制器计数（前 5 次与每 1,000,000 次打印 stat），达到 500,000 次时屏蔽中断并报错，作为中断风暴兜底；
+  - initramfs `init.sh` 增加 `scanning rootfs`、`rootfs found: <dev>`、`switch_root <dev>` 三处 kmsg 进度日志；
+  - 目的：区分 charger IRQ/psy 副作用、i2c9 中断风暴或其他早期卡死；v5 镜像构建与实机验证状态另行记录。

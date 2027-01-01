@@ -2478,7 +2478,7 @@ static int bq2597x_charger_probe(struct i2c_client *client)
 	if (ret)
 		return ret;
 
-	if (client->irq) {
+	if (client->irq && !bq->readonly_mode) {
 		ret = devm_request_threaded_irq(&client->dev, client->irq,
 				NULL, bq2597x_charger_interrupt,
 				IRQF_TRIGGER_FALLING | IRQF_ONESHOT,
@@ -2492,13 +2492,15 @@ static int bq2597x_charger_probe(struct i2c_client *client)
 		/* enable_irq_wake(client->irq); */
 	}
 
-	device_init_wakeup(bq->dev, 1);
-	create_debugfs_entry(bq);
+	if (!bq->readonly_mode) {
+		device_init_wakeup(bq->dev, 1);
+		create_debugfs_entry(bq);
 
-	ret = sysfs_create_group(&bq->dev->kobj, &bq2597x_attr_group);
-	if (ret) {
-		bq_err("failed to register sysfs. err: %d\n", ret);
-		goto err_1;
+		ret = sysfs_create_group(&bq->dev->kobj, &bq2597x_attr_group);
+		if (ret) {
+			bq_err("failed to register sysfs. err: %d\n", ret);
+			goto err_1;
+		}
 	}
 
 	/* determine_initial_status(bq); */
@@ -2523,6 +2525,9 @@ static int bq2597x_suspend(struct device *dev)
 {
 	struct i2c_client *client = to_i2c_client(dev);
 	struct bq2597x *bq = i2c_get_clientdata(client);
+
+	if (bq->readonly_mode)
+		return 0;
 
 	mutex_lock(&bq->irq_complete);
 	bq->resume_completed = false;
@@ -2549,6 +2554,9 @@ static int bq2597x_resume(struct device *dev)
 {
 	struct i2c_client *client = to_i2c_client(dev);
 	struct bq2597x *bq = i2c_get_clientdata(client);
+
+	if (bq->readonly_mode)
+		return 0;
 
 	mutex_lock(&bq->irq_complete);
 	bq->resume_completed = true;

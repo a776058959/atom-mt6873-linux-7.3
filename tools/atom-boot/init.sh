@@ -181,6 +181,7 @@ scan_rootfs() {
 	return 1
 }
 
+log "scanning rootfs"
 tries=0
 while [ $tries -lt 30 ]; do
 	if scan_rootfs; then
@@ -193,6 +194,7 @@ if [ -z "$FOUND_NAME" ]; then
 	rescue "rootfs not found after $((tries*2))s"
 fi
 
+log "rootfs found: $FOUND_DEV"
 sec=$(cat "/sys/class/block/$FOUND_NAME/size" 2>/dev/null)
 pbytes=$(awk -v s="$sec" 'BEGIN { if (s > 0) printf "%.0f", s * 512; else print 0 }')
 log "rootfs auto: dev=$FOUND_DEV part_bytes=$pbytes"
@@ -243,4 +245,5 @@ if [ "$MOVED" = 0 ]; then
 	mount --move /proc /newroot/proc
 	mount --move /sys /newroot/sys
 fi
+log "switch_root $FOUND_DEV"
 exec switch_root /newroot /sbin/init

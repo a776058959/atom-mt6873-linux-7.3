@@ -2842,7 +2842,7 @@ static int xmusb350_charger_probe(struct i2c_client *client)
 
 	INIT_DELAYED_WORK(&chip->charger_type_det_work, xmusb350_charger_type_det_work);
 
-	if (client->irq) {
+	if (client->irq && !chip->readonly_mode) {
 		rc = devm_request_threaded_irq(&client->dev, client->irq,
 				NULL, xmusb350_interrupt,
 				IRQF_TRIGGER_FALLING | IRQF_ONESHOT,
@@ -2855,7 +2855,8 @@ static int xmusb350_charger_probe(struct i2c_client *client)
 		/* no need to enable this irq as a wakeup source */
 		/* enable_irq_wake(client->irq); */
 	}
-	device_init_wakeup(chip->dev, 1);
+	if (!chip->readonly_mode)
+		device_init_wakeup(chip->dev, 1);
 
 	chip->chg_consumer = charger_manager_get_by_name(chip->dev,
 			"charger_port1");
@@ -2937,6 +2938,9 @@ static int xmusb350_resume(struct device *dev)
 	struct xmusb350_charger *chip = i2c_get_clientdata(client);
 	union power_supply_propval val;
 	int usb_present = 0;
+
+	if (chip->readonly_mode)
+		return 0;
 
 	power_supply_get_property(chip->usb_psy,
 			POWER_SUPPLY_PROP_PRESENT, &val);
