@@ -1033,11 +1033,28 @@ static enum power_supply_property xmusb350_properties[] = {
 	POWER_SUPPLY_PROP_VBUS_DISABLE,
 };
 
+static bool atom_vbus_online(void)
+{
+	struct power_supply *tcpm;
+	union power_supply_propval val = {0};
+	bool on = false;
+
+	tcpm = power_supply_get_by_name("tcpm-source-psy-mt6360-tcpc.7.auto");
+	if (!tcpm)
+		return false;
+	if (!power_supply_get_property(tcpm, POWER_SUPPLY_PROP_ONLINE, &val))
+		on = val.intval != 0;
+	power_supply_put(tcpm);
+	return on;
+}
 static int xmusb350_get_property(struct power_supply *psy,
 			enum power_supply_property prop,
 			union power_supply_propval *val)
 {
 	struct xmusb350_charger *chip = power_supply_get_drvdata(psy);
+
+	if (!atom_vbus_online())
+		return -ENODATA;
 	int rc = 0;
 	u16 vin = 0;
 	u16 version = 0;

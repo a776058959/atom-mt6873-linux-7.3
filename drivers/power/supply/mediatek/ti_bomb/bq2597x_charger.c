@@ -1920,11 +1920,28 @@ static enum power_supply_property bq2597x_charger_props[] = {
 static void bq2597x_check_alarm_status(struct bq2597x *bq);
 static void bq2597x_check_fault_status(struct bq2597x *bq);
 
+static bool atom_vbus_online(void)
+{
+	struct power_supply *tcpm;
+	union power_supply_propval val = {0};
+	bool on = false;
+
+	tcpm = power_supply_get_by_name("tcpm-source-psy-mt6360-tcpc.7.auto");
+	if (!tcpm)
+		return false;
+	if (!power_supply_get_property(tcpm, POWER_SUPPLY_PROP_ONLINE, &val))
+		on = val.intval != 0;
+	power_supply_put(tcpm);
+	return on;
+}
 static int bq2597x_charger_get_property(struct power_supply *psy,
 				enum power_supply_property psp,
 				union power_supply_propval *val)
 {
 	struct bq2597x *bq = power_supply_get_drvdata(psy);
+
+	if (!atom_vbus_online())
+		return -ENODATA;
 	int result;
 	int ret;
 	u8 reg_val;
