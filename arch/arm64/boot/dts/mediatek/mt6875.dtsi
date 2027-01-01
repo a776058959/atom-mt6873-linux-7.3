@@ -248,6 +248,14 @@
 			#clock-cells = <1>;
 		};
 
+		/* Vendor DT (official 13.0.8 boot.img): imp_iic_wrap_s@11d03000
+		 * gates the I2C9 hardware clock; vendor i2c9 main clock spec = 3. */
+		imp_iic_wrap_s: clock-controller@11d03000 {
+			compatible = "mediatek,mt6873-imp_iic_wrap_s";
+			reg = <0x0 0x11d03000 0x0 0x1000>;
+			#clock-cells = <1>;
+		};
+
 		pericfg: syscon@10003000 {
 			compatible = "mediatek,mt6875-pericfg", "syscon";
 			reg = <0x0 0x10003000 0x0 0x1000>;
@@ -594,6 +602,9 @@
 			reg = <0x0 0x11d02000 0x0 0x1000>,
 			      <0x0 0x10217900 0x0 0x180>;
 			interrupts = <GIC_SPI 0x79 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&imp_iic_wrap_s CLK_IMP_IIC_WRAP_S_AP_I2C9_CG_RO>,
+				 <&infracfg_ao CLK_INFRA_AO_AP_DMA_CG>;
+			clock-names = "main", "dma";
 			clock-div = <3>;
 			#address-cells = <1>;
 			#size-cells = <0>;

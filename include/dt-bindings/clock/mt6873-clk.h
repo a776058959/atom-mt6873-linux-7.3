@@ -126,6 +126,10 @@
 #define CLK_IMP_IIC_WRAP_N_AP_I2C6_CG_RO	2
 #define CLK_IMP_IIC_WRAP_N_NR_CLK		3
 
+/* IMP_IIC_WRAP_S clock IDs (vendor DT id 3 -> I2C9 gate, bit 2). */
+#define CLK_IMP_IIC_WRAP_S_AP_I2C9_CG_RO	3
+#define CLK_IMP_IIC_WRAP_S_NR_CLK		4
+
 /* MFGCFG clock IDs. The single upstream-visible gate uses index zero. */
 #define CLK_MFG_BG3D			0
 

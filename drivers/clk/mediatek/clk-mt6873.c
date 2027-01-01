@@ -444,6 +444,23 @@ static const struct mtk_gate imp_iic_wrap_n_clks[] = {
 			    "infracfg_ao_i2c0_cg", 1),
 };
 
+static const struct mtk_gate_regs imp_iic_wrap_s_cg_regs = {
+	.sta_ofs = 0xe00,
+	.clr_ofs = 0xe04,
+	.set_ofs = 0xe08,
+};
+
+#define GATE_IMP_IIC_WRAP_S(_id, _name, _parent, _shift)		\
+	GATE_MTK_FLAGS(_id, _name, _parent, &imp_iic_wrap_s_cg_regs,	\
+		       _shift, &mtk_clk_gate_ops_setclr,		\
+		       CLK_OPS_PARENT_ENABLE)
+
+static const struct mtk_gate imp_iic_wrap_s_clks[] = {
+	GATE_IMP_IIC_WRAP_S(CLK_IMP_IIC_WRAP_S_AP_I2C9_CG_RO,
+			    "imp_iic_wrap_s_ap_i2c9_cg_ro",
+			    "infracfg_ao_i2c0_cg", 2),
+};
+
 /*
  * The DT clock IDs are sparse. Keep the clk_hw_onecell_data allocation size
  * separate from the number of clocks in each registration array.
@@ -490,6 +507,12 @@ static const struct mt6873_clk_desc imp_iic_wrap_n_desc = {
 	.num_clk_ids = CLK_IMP_IIC_WRAP_N_NR_CLK,
 	.gate_clks = imp_iic_wrap_n_clks,
 	.num_gate_clks = ARRAY_SIZE(imp_iic_wrap_n_clks),
+};
+
+static const struct mt6873_clk_desc imp_iic_wrap_s_desc = {
+	.num_clk_ids = CLK_IMP_IIC_WRAP_S_NR_CLK,
+	.gate_clks = imp_iic_wrap_s_clks,
+	.num_gate_clks = ARRAY_SIZE(imp_iic_wrap_s_clks),
 };
 
 static bool clk_mt6873_root_is_supported(void)
@@ -673,6 +696,8 @@ static const struct of_device_id clk_mt6873_of_match[] = {
 	  .data = &infra_ao_desc },
 	{ .compatible = "mediatek,mt6873-imp_iic_wrap_n",
 	  .data = &imp_iic_wrap_n_desc },
+	{ .compatible = "mediatek,mt6873-imp_iic_wrap_s",
+	  .data = &imp_iic_wrap_s_desc },
 	{ .compatible = "mediatek,mt6873-imp_iic_wrap_w",
 	  .data = &imp_iic_wrap_w_desc },
 	{ .compatible = "mediatek,topckgen", .data = &topck_desc },
