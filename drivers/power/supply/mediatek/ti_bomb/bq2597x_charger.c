@@ -249,6 +249,9 @@ struct bq2597x {
 	struct device *dev;
 	struct i2c_client *client;
 
+	/* P2 read-only probe: block every register write when set from DT */
+	bool readonly_mode;
+
 	int part_no;
 	int revision;
 
@@ -358,6 +361,13 @@ static int __bq2597x_read_byte(struct bq2597x *bq, u8 reg, u8 *data)
 static int __bq2597x_write_byte(struct bq2597x *bq, int reg, u8 val)
 {
 	s32 ret;
+
+	if (bq->readonly_mode) {
+		pr_info_ratelimited(
+			"[bq2597x] %s: read-only probe, skip reg 0x%02X write\n",
+			__func__, reg);
+		return -EPERM;
+	}
 
 	ret = i2c_smbus_write_byte_data(bq->client, reg, val);
 	if (ret < 0) {
@@ -1463,6 +1473,11 @@ static int bq2597x_parse_dt(struct bq2597x *bq, struct device *dev)
 	int ret;
 	struct device_node *np = dev->of_node;
 
+	/* P2 read-only probe gate: no register writes, no init sequence */
+	bq->readonly_mode = of_property_read_bool(np, "ti,read-only-probe");
+	pr_info("[bq2597x] %s: read-only probe = %d\n", __func__,
+		bq->readonly_mode);
+
 	bq->cfg = devm_kzalloc(dev, sizeof(struct bq2597x_cfg),
 					GFP_KERNEL);
 
@@ -2450,10 +2465,12 @@ static int bq2597x_charger_probe(struct i2c_client *client)
 	if (ret)
 		return -EIO;
 
-	ret = bq2597x_init_device(bq);
-	if (ret) {
-		bq_err("Failed to init device\n");
-		return ret;
+	if (!bq->readonly_mode) {
+		ret = bq2597x_init_device(bq);
+		if (ret) {
+			bq_err("Failed to init device\n");
+			return ret;
+		}
 	}
 	determine_initial_status(bq);
 

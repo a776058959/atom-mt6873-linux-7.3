@@ -27,7 +27,6 @@
 #include <linux/mutex.h>
 #include <linux/delay.h>
 #include <linux/gpio.h>
-#include <linux/of_gpio.h>
 #include <linux/delay.h>
 #include <linux/pinctrl/consumer.h>
 #include <linux/firmware.h>
@@ -131,18 +130,21 @@ struct xmusb350_charger {
 
 	struct charger_consumer		*chg_consumer;
 	struct mt_charger			*mt_chg;
+	/* P2 read-only probe: local fallback when the vendor usb psy is absent */
+	struct mt_charger			local_mt_chg;
+	bool						readonly_mode;
 
 	bool						tcpc_attach;
 	enum charger_type			chg_type;
 
-	int xmusb350_rst_gpio;
+	struct gpio_desc *rst_gpiod;
 
 	bool			otg_enable;
 
 	struct mutex				chgdet_lock;
 	//enum hvdcp_status			hvdcp_type;
 	bool						hvdcp_dpdm_status;
-	unsigned int				connect_therm_gpio;
+	struct gpio_desc *connect_therm_gpiod;
 
 
 	//enum thermal_status_levels	thermal_status;
@@ -185,8 +187,8 @@ struct xmusb350_charger {
 	struct pinctrl				*xmusb350_pinctrl;
 	struct pinctrl_state		*pinctrl_state_normal;
 	struct pinctrl_state		*pinctrl_state_isp;
-	int xmusb350_sda_gpio;
-	int xmusb350_scl_gpio;
+	struct gpio_desc *sda_gpiod;
+	struct gpio_desc *scl_gpiod;
 	struct mutex				isp_sequence_lock;
 
 	int							hvdcp_timer;
@@ -222,6 +224,13 @@ static int __xmusb350_write_byte_only(struct xmusb350_charger *chip, u8 reg)
 {
 	s32 ret;
 
+	if (chip->readonly_mode) {
+		pr_info_ratelimited(
+			"[xmusb350] %s: read-only probe, skip reg 0x%02X write\n",
+			__func__, reg);
+		return -EPERM;
+	}
+
 	ret = i2c_smbus_write_byte(chip->client, reg);
 	if (ret < 0) {
 		xm35_err("%s: reg[0x%02X] write failed.\n",
@@ -253,6 +262,13 @@ static int __xmusb350_write_byte(struct xmusb350_charger *chip, u8 reg, u8 val)
 {
 	s32 ret;
 
+	if (chip->readonly_mode) {
+		pr_info_ratelimited(
+			"[xmusb350] %s: read-only probe, skip reg 0x%02X write\n",
+			__func__, reg);
+		return -EPERM;
+	}
+
 	ret = i2c_smbus_write_byte_data(chip->client, reg, val);
 	if (ret < 0) {
 		xm35_err("%s: reg[0x%02X] write failed.\n",
@@ -282,6 +298,13 @@ static int __xmusb350_read_word(struct xmusb350_charger *chip, u8 reg, u16 *data
 static int __xmusb350_write_word(struct xmusb350_charger *chip, u8 reg, u16 val)
 {
 	s32 ret;
+
+	if (chip->readonly_mode) {
+		pr_info_ratelimited(
+			"[xmusb350] %s: read-only probe, skip reg 0x%02X write\n",
+			__func__, reg);
+		return -EPERM;
+	}
 
 	ret = i2c_smbus_write_word_data(chip->client, reg, val);
 	if (ret < 0) {
@@ -360,10 +383,12 @@ static int xmusb350_set_vbus_disable(struct xmusb350_charger *chip,
 {
 	xm35_dbg("%s disable: %d\n", __func__, disable);
 	if (disable) {
-		gpio_direction_output(chip->connect_therm_gpio, 1);
+		if (chip->connect_therm_gpiod)
+			gpiod_direction_output(chip->connect_therm_gpiod, 1);
 		chip->vbus_disable = true;
 	} else {
-		gpio_direction_output(chip->connect_therm_gpio, 0);
+		if (chip->connect_therm_gpiod)
+			gpiod_direction_output(chip->connect_therm_gpiod, 0);
 		chip->vbus_disable = false;
 	}
 	return 0;
@@ -705,9 +730,15 @@ static int xmusb350_get_vendor_id(struct xmusb350_charger *chip, u8 *vid)
 
 void xmusb350_hard_reset(struct xmusb350_charger *chip)
 {
-	gpio_set_value(chip->xmusb350_rst_gpio, 1);// OUT: 1
-	mdelay(10);// 10us, at least
-	gpio_set_value(chip->xmusb350_rst_gpio, 0);// OUT: 0
+	if (chip->readonly_mode) {
+		pr_info_ratelimited("[xmusb350] %s: read-only probe, skip reset\n", __func__);
+		return;
+	}
+	if (chip->rst_gpiod) {
+		gpiod_set_value(chip->rst_gpiod, 1);// OUT: 1
+		mdelay(10);// 10us, at least
+		gpiod_set_value(chip->rst_gpiod, 0);// OUT: 0
+	}
 	mdelay(60);// 5.3ms, at least
 	// after reset, 10s will sleep
 }
@@ -1789,9 +1820,11 @@ struct device_attribute *attr, char *buf)
 	i2c_buf[0] = xmusb350_data;
 	// step 1: reset
 	dev_err(chip->dev, "%s: step 1\n", __func__);
-	gpio_set_value(chip->xmusb350_rst_gpio, 1);// OUT: 1
-	mdelay(15);// 10us, at least
-	gpio_set_value(chip->xmusb350_rst_gpio, 0);// OUT: 0
+	if (chip->rst_gpiod) {
+		gpiod_set_value(chip->rst_gpiod, 1);// OUT: 1
+		mdelay(15);// 10us, at least
+		gpiod_set_value(chip->rst_gpiod, 0);// OUT: 0
+	}
 	mdelay(1);// 5.3ms, at least
 	// after reset, 10s will sleep
 
@@ -1842,9 +1875,11 @@ struct device_attribute *attr, char *buf)
 		mutex_lock(&chip->isp_sequence_lock);
 		// step 1: reset
 		dev_err(chip->dev, "%s: step 1\n", __func__);
-		gpio_set_value(chip->xmusb350_rst_gpio, 1);// OUT: 1
-		mdelay(10);// 10us, at least
-		gpio_set_value(chip->xmusb350_rst_gpio, 0);// OUT: 0
+		if (chip->rst_gpiod) {
+			gpiod_set_value(chip->rst_gpiod, 1);// OUT: 1
+			mdelay(10);// 10us, at least
+			gpiod_set_value(chip->rst_gpiod, 0);// OUT: 0
+		}
 		mdelay(30);// 5.3ms, at least
 		// after reset, 10s will sleep
 
@@ -1860,115 +1895,100 @@ struct device_attribute *attr, char *buf)
 			goto error;
 		}
 
-		dev_err(chip->dev, "%s: step 2.2: request 2 gpio\n", __func__);
-		// request xmusb350 reset gpio
-		rc = devm_gpio_request(chip->dev,
-					chip->xmusb350_sda_gpio, "xmusb350_sda_gpio");
-		if (rc) {
-			xm35_err("request xmusb350_sda_gpio failed, rc=%d\n",
-					rc);
-			goto error;
-		}
-		rc = devm_gpio_request(chip->dev,
-					chip->xmusb350_scl_gpio, "xmusb350_scl_gpio");
-		if (rc) {
-			xm35_err("request xmusb350_scl_gpio failed, rc=%d\n",
-					rc);
+		dev_err(chip->dev, "%s: step 2.2: check isp gpios\n", __func__);
+		if (!chip->sda_gpiod || !chip->scl_gpiod) {
+			xm35_err("isp sda/scl gpiods missing\n");
 			goto error;
 		}
 
-		gpio_direction_output(chip->xmusb350_sda_gpio, 1);
-		gpio_direction_output(chip->xmusb350_scl_gpio, 1);
+		gpiod_direction_output(chip->sda_gpiod, 1);
+		gpiod_direction_output(chip->scl_gpiod, 1);
 
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
-		gpio_set_value(chip->xmusb350_sda_gpio, 0);// sda:0
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
+		gpiod_set_value(chip->sda_gpiod, 0);// sda:0
 		udelay(5);
 
-		gpio_set_value(chip->xmusb350_scl_gpio, 1);// scl:1
-		gpio_set_value(chip->xmusb350_sda_gpio, 0);// sda:[0]
+		gpiod_set_value(chip->scl_gpiod, 1);// scl:1
+		gpiod_set_value(chip->sda_gpiod, 0);// sda:[0]
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
-		gpio_set_value(chip->xmusb350_sda_gpio, 1);// sda:[1]
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
+		gpiod_set_value(chip->sda_gpiod, 1);// sda:[1]
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 1);// scl:1
+		gpiod_set_value(chip->scl_gpiod, 1);// scl:1
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
-		gpio_set_value(chip->xmusb350_sda_gpio, 0);// sda:[0]
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
+		gpiod_set_value(chip->sda_gpiod, 0);// sda:[0]
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 1);// scl:1
+		gpiod_set_value(chip->scl_gpiod, 1);// scl:1
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
-		gpio_set_value(chip->xmusb350_sda_gpio, 1);// sda:[1]
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
+		gpiod_set_value(chip->sda_gpiod, 1);// sda:[1]
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 1);// scl:1
+		gpiod_set_value(chip->scl_gpiod, 1);// scl:1
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
-		gpio_set_value(chip->xmusb350_sda_gpio, 0);// sda:[0]
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
+		gpiod_set_value(chip->sda_gpiod, 0);// sda:[0]
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 1);// scl:1
+		gpiod_set_value(chip->scl_gpiod, 1);// scl:1
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
-		gpio_set_value(chip->xmusb350_sda_gpio, 1);// sda:[1]
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
+		gpiod_set_value(chip->sda_gpiod, 1);// sda:[1]
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 1);// scl:1
+		gpiod_set_value(chip->scl_gpiod, 1);// scl:1
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
-		gpio_set_value(chip->xmusb350_sda_gpio, 1);// sda:[1]
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
+		gpiod_set_value(chip->sda_gpiod, 1);// sda:[1]
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 1);// scl:1
+		gpiod_set_value(chip->scl_gpiod, 1);// scl:1
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
-		gpio_set_value(chip->xmusb350_sda_gpio, 0);// sda:[0]
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
+		gpiod_set_value(chip->sda_gpiod, 0);// sda:[0]
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 1);// scl:1
+		gpiod_set_value(chip->scl_gpiod, 1);// scl:1
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
-		gpio_set_value(chip->xmusb350_sda_gpio, 1);// sda:[1]
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
+		gpiod_set_value(chip->sda_gpiod, 1);// sda:[1]
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 1);// scl:1
+		gpiod_set_value(chip->scl_gpiod, 1);// scl:1
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
-		gpio_set_value(chip->xmusb350_sda_gpio, 0);// sda:[0]
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
+		gpiod_set_value(chip->sda_gpiod, 0);// sda:[0]
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 1);// scl:1
+		gpiod_set_value(chip->scl_gpiod, 1);// scl:1
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
-		gpio_set_value(chip->xmusb350_sda_gpio, 1);// sda:[1]
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
+		gpiod_set_value(chip->sda_gpiod, 1);// sda:[1]
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 1);// scl:1
+		gpiod_set_value(chip->scl_gpiod, 1);// scl:1
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
-		gpio_set_value(chip->xmusb350_sda_gpio, 0);// sda:[0]
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
+		gpiod_set_value(chip->sda_gpiod, 0);// sda:[0]
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 1);// scl:1
+		gpiod_set_value(chip->scl_gpiod, 1);// scl:1
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
-		gpio_set_value(chip->xmusb350_sda_gpio, 0);// sda:[0]
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
+		gpiod_set_value(chip->sda_gpiod, 0);// sda:[0]
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 1);// scl:1
+		gpiod_set_value(chip->scl_gpiod, 1);// scl:1
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
-		gpio_set_value(chip->xmusb350_sda_gpio, 1);// sda:[1]
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
+		gpiod_set_value(chip->sda_gpiod, 1);// sda:[1]
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 1);// scl:1
+		gpiod_set_value(chip->scl_gpiod, 1);// scl:1
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
-		gpio_set_value(chip->xmusb350_sda_gpio, 0);// sda:[0]
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
+		gpiod_set_value(chip->sda_gpiod, 0);// sda:[0]
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 1);// scl:1
+		gpiod_set_value(chip->scl_gpiod, 1);// scl:1
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 1);// scl:1
+		gpiod_set_value(chip->scl_gpiod, 1);// scl:1
 		udelay(5);
-		gpio_set_value(chip->xmusb350_scl_gpio, 0);// scl:0
+		gpiod_set_value(chip->scl_gpiod, 0);// scl:0
 
 		mdelay(10);// 10ms, at least
 
-		devm_gpio_free(chip->dev,
-					chip->xmusb350_sda_gpio);
-		devm_gpio_free(chip->dev,
-					chip->xmusb350_scl_gpio);
 		dev_err(chip->dev, "%s: step 2.2: select pinstate normal.\n", __func__);
 		rc = pinctrl_select_state(chip->xmusb350_pinctrl,
 					chip->pinctrl_state_normal);
@@ -1993,10 +2013,6 @@ struct device_attribute *attr, char *buf)
 error:
 	pinctrl_select_state(chip->xmusb350_pinctrl,
 					chip->pinctrl_state_normal);
-	devm_gpio_free(chip->dev,
-				chip->xmusb350_sda_gpio);
-	devm_gpio_free(chip->dev,
-				chip->xmusb350_scl_gpio);
 	return scnprintf(buf, PAGE_SIZE, "%02x\n", chip_id);
 }
 
@@ -2196,9 +2212,11 @@ RETRY_ENTER_ISP:
 
 	// step 1: reset
 	dev_dbg(chip->dev, "%s: step 1\n", __func__);
-	gpio_set_value(chip->xmusb350_rst_gpio, 1);// OUT: 1
-	mdelay(15);// 10us, at least
-	gpio_set_value(chip->xmusb350_rst_gpio, 0);// OUT: 0
+	if (chip->rst_gpiod) {
+		gpiod_set_value(chip->rst_gpiod, 1);// OUT: 1
+		mdelay(15);// 10us, at least
+		gpiod_set_value(chip->rst_gpiod, 0);// OUT: 0
+	}
 	mdelay(1);// 5.3ms, at least
 	// after reset, 10s will sleep
 
@@ -2530,37 +2548,44 @@ static int xmusb350_parse_dt(struct xmusb350_charger *chip)
 		return -EINVAL;
 	}
 
-	// parse gpio
-	chip->xmusb350_rst_gpio = of_get_named_gpio(np,
-					"xm,xmusb350_rst_gpio", 0);
-	if ((!gpio_is_valid(chip->xmusb350_rst_gpio))) {
-		dev_err(chip->dev, "%s: no xmusb350_rst_gpio\n", __func__);
-		return -EINVAL;
-	}
-	xm35_dbg("xmusb350_rst_gpio: %d\n", chip->xmusb350_rst_gpio);
+	/* P2 read-only probe gate: no register writes, no fw, no reset, no ISP */
+	chip->readonly_mode = of_property_read_bool(np, "xm,read-only-probe");
+	xm35_info("%s: read-only probe = %d\n", __func__, chip->readonly_mode);
 
-	chip->xmusb350_sda_gpio = of_get_named_gpio(np,
-					"xm,xmusb350_sda_gpio", 0);
-	if ((!gpio_is_valid(chip->xmusb350_sda_gpio))) {
-		dev_err(chip->dev, "%s: no xmusb350_sda_gpio\n", __func__);
-		//return -EINVAL;
+	/* GPIO descriptors: optional, matching *-gpios properties in the DTS.
+	 * sda/scl are only owned when not in read-only mode to avoid clashing
+	 * with the I2C9 pinctrl mux that owns those pins in normal state. */
+	chip->rst_gpiod = devm_gpiod_get_optional(chip->dev, "xmusb350-rst",
+						   GPIOD_OUT_LOW);
+	if (IS_ERR(chip->rst_gpiod)) {
+		dev_err(chip->dev, "%s: no xmusb350-rst-gpios\n", __func__);
+		return PTR_ERR(chip->rst_gpiod);
 	}
-	xm35_dbg("xmusb350_sda_gpio: %d\n", chip->xmusb350_sda_gpio);
 
-	chip->xmusb350_scl_gpio = of_get_named_gpio(np,
-					"xm,xmusb350_scl_gpio", 0);
-	if ((!gpio_is_valid(chip->xmusb350_scl_gpio))) {
-		dev_err(chip->dev, "%s: no xmusb350_scl_gpio\n", __func__);
-		//return -EINVAL;
+	chip->connect_therm_gpiod = devm_gpiod_get_optional(chip->dev,
+						    "connect-therm", GPIOD_OUT_LOW);
+	if (IS_ERR(chip->connect_therm_gpiod)) {
+		dev_err(chip->dev, "%s: no connect-therm-gpios\n", __func__);
+		return PTR_ERR(chip->connect_therm_gpiod);
 	}
-	xm35_dbg("xmusb350_scl_gpio: %d\n", chip->xmusb350_scl_gpio);
 
-	chip->connect_therm_gpio = of_get_named_gpio(np, "mi,connect_therm", 0);
-	if ((!gpio_is_valid(chip->connect_therm_gpio))) {
-		dev_err(chip->dev, "%s: no connect_therm_gpio\n", __func__);
-		return -EINVAL;
+	if (!chip->readonly_mode) {
+		chip->sda_gpiod = devm_gpiod_get_optional(chip->dev,
+						  "xmusb350-sda", GPIOD_OUT_HIGH);
+		if (IS_ERR(chip->sda_gpiod)) {
+			dev_err(chip->dev, "%s: no xmusb350-sda-gpios\n",
+				__func__);
+			return PTR_ERR(chip->sda_gpiod);
+		}
+
+		chip->scl_gpiod = devm_gpiod_get_optional(chip->dev,
+						  "xmusb350-scl", GPIOD_OUT_HIGH);
+		if (IS_ERR(chip->scl_gpiod)) {
+			dev_err(chip->dev, "%s: no xmusb350-scl-gpios\n",
+				__func__);
+			return PTR_ERR(chip->scl_gpiod);
+		}
 	}
-	xm35_dbg("connect_therm_gpio: %d\n", chip->connect_therm_gpio);
 
 	chip->bc12_unsupported = of_property_read_bool(np,
 					"xm,bc12_unsupported");
@@ -2684,43 +2709,60 @@ static int xmusb350_charger_probe(struct i2c_client *client)
 
 	i2c_set_clientdata(client, chip);
 
+	/* P2 read-only: parse DT first so the read-only gate governs every
+	 * later step; vendor power supplies are optional in read-only mode. */
+	rc = xmusb350_parse_dt(chip);
+	if (rc) {
+		xm35_err("Couldn't parse DT nodes rc=%d\n", rc);
+		goto err_mutex_init;
+	}
+
+	/* Local fallback charger-manager view; the vendor usb psy drv_data
+	 * (mtk_charger) replaces it when that stack is present. */
+	memset(&chip->local_mt_chg, 0, sizeof(chip->local_mt_chg));
+	chip->mt_chg = &chip->local_mt_chg;
+
 	/* Get chg type det power supply */
 	chip->charger_psy = power_supply_get_by_name("charger");
 	if (!chip->charger_psy) {
 		xm35_err("%s: get charger power supply failed\n", __func__);
-		rc = -EPROBE_DEFER;
-		return rc;
+		if (!chip->readonly_mode) {
+			rc = -EPROBE_DEFER;
+			return rc;
+		}
 	}
 
 	/* Get main power supply */
 	chip->main_psy = power_supply_get_by_name("main");
 	if (!chip->main_psy) {
 		xm35_err("%s: get main power supply failed\n", __func__);
-		rc = -EPROBE_DEFER;
-		return rc;
+		if (!chip->readonly_mode) {
+			rc = -EPROBE_DEFER;
+			return rc;
+		}
 	}
 	/* Get usb power supply */
 	chip->usb_psy = power_supply_get_by_name("usb");
 	if (!chip->usb_psy) {
 		xm35_err("%s: get usb power supply failed\n", __func__);
-		rc = -EPROBE_DEFER;
-		return rc;
+		if (!chip->readonly_mode) {
+			rc = -EPROBE_DEFER;
+			return rc;
+		}
 	}
 
 	/* Get battery power supply */
 	chip->bms_psy = power_supply_get_by_name("bms");
 	if (!chip->bms_psy) {
 		xm35_err("%s: get bms power supply failed\n", __func__);
-		rc = -EPROBE_DEFER;
-		return rc;
+		if (!chip->readonly_mode) {
+			rc = -EPROBE_DEFER;
+			return rc;
+		}
 	}
 
-	xmusb350_set_usbsw_state(chip, USBSW_CHG);
-	rc = xmusb350_parse_dt(chip);
-	if (rc) {
-		xm35_err("Couldn't parse DT nodes rc=%d\n", rc);
-		goto err_mutex_init;
-	}
+	if (!chip->readonly_mode)
+		xmusb350_set_usbsw_state(chip, USBSW_CHG);
 
 	rc = xmusb350_pinctrl_init(chip);
 	if (!rc && chip->xmusb350_pinctrl) {
@@ -2736,41 +2778,17 @@ static int xmusb350_charger_probe(struct i2c_client *client)
 		goto err_mutex_init;
 	*/
 
-	// request xmusb350 reset gpio
-	rc = devm_gpio_request(&client->dev,
-				chip->xmusb350_rst_gpio, "xmusb350 reset gpio");
-	if (rc) {
-		xm35_err("request xmusb350 reset gpio failed, rc=%d\n",
-				rc);
-		goto err_mutex_init;
-	}
-	gpio_direction_output(chip->xmusb350_rst_gpio, 1);
-	gpio_set_value(chip->xmusb350_rst_gpio, 0);// OUT: 0
+	/* Reset and connect-therm lines come from GPIO descriptors in
+	 * parse_dt; the reset pulse itself is handled by hard_reset(). */
 
 	INIT_DELAYED_WORK(&chip->chip_update_work, xmusb350_chip_update_work);
 	INIT_DELAYED_WORK(&chip->chip_reset_xmusb350, xmusb350_hard_reset_work);
 	INIT_DELAYED_WORK(&chip->hvdcp_det_retry_work, xmusb350_hvdcp_det_retry_work);
-	schedule_delayed_work(&chip->chip_update_work,
-		msecs_to_jiffies(CHIP_UPDATE_DELAY));
-	schedule_delayed_work(&chip->chip_reset_xmusb350,
-		msecs_to_jiffies(CHIP_RESET_DELAY));
-
-	// request connect_therm_gpio
-	rc = devm_gpio_request(&client->dev,
-				chip->connect_therm_gpio, "connect_therm_gpio");
-	if (rc) {
-		dev_err(&client->dev,
-		"%s: unable to request smb suspend gpio [%d]\n",
-			__func__,
-			chip->connect_therm_gpio);
-		goto err_mutex_init;
-	}
-	rc = gpio_direction_output(chip->connect_therm_gpio, 0);
-	if (rc) {
-		dev_err(&client->dev,
-			"%s: unable to set direction for smb suspend gpio [%d]\n",
-				__func__,
-				chip->connect_therm_gpio);
+	if (!chip->readonly_mode) {
+		schedule_delayed_work(&chip->chip_update_work,
+			msecs_to_jiffies(CHIP_UPDATE_DELAY));
+		schedule_delayed_work(&chip->chip_reset_xmusb350,
+			msecs_to_jiffies(CHIP_RESET_DELAY));
 	}
 
 	if (chip->usb_psy != NULL)
@@ -2837,10 +2855,12 @@ static int xmusb350_charger_probe(struct i2c_client *client)
 			xm35_err("%s: get charger consumer device failed\n",
 				__func__);
 
-	rc = sysfs_create_group(&chip->dev->kobj, &xmusb350_attr_group);
-	if (rc) {
-		xm35_err("Failed to register sysfs, err:%d\n", rc);
-		goto xmusb350_create_group_err;
+	if (!chip->readonly_mode) {
+		rc = sysfs_create_group(&chip->dev->kobj, &xmusb350_attr_group);
+		if (rc) {
+			xm35_err("Failed to register sysfs, err:%d\n", rc);
+			goto xmusb350_create_group_err;
+		}
 	}
 
 	chip->vbus_disable = false;
