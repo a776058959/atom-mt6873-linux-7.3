@@ -801,6 +801,8 @@ static void xmusb350_hvdcp_det_retry_work(struct work_struct *work)
 #define VBUS_PLUG_OUT_THR_MV			3000
 #define QC3_DP_DM_PR_ICL 1500000
 #define QC3_DP_DM_PR_FCC 2000000
+static int xm_det_reset_retry;
+
 static void xmusb350_charger_type_det_work(struct work_struct *work)
 {
 	struct xmusb350_charger *chip = container_of(work, struct xmusb350_charger,
@@ -820,7 +822,17 @@ static void xmusb350_charger_type_det_work(struct work_struct *work)
 	ret = xmusb350_get_charger_type(chip, &type);
 	if (ret) {
 		xm35_err("%s: get charger type failed[%d]!\n", __func__, type);
+		if (atom_vbus_online() && xm_det_reset_retry < 3) {
+			xm_det_reset_retry++;
+			xm35_err("%s: reset xmusb350 and retry (%d)\n",
+				 __func__, xm_det_reset_retry);
+			xmusb350_hard_reset(chip);
+			schedule_delayed_work(&chip->charger_type_det_work,
+					      msecs_to_jiffies(100));
+			return;
+		}
 	} else {
+		xm_det_reset_retry = 0;
 		xm35_log("%s: charger type is [%d]!\n", __func__, type);
 
 		//workaround, change the charging type between ocp and float
@@ -2496,6 +2508,10 @@ static void xmusb350_hard_reset_work(struct work_struct *work)
 						chip_reset_xmusb350.work);
 	int rc;
 
+	/* The chip is unpowered without VBUS; resetting it then leaves it unusable. */
+	if (!atom_vbus_online())
+		return;
+
 	/* Get an interrupt when restarting */
 	xmusb350_hard_reset(chip);
 
@@ -2517,6 +2533,9 @@ static void xmusb350_chip_update_work(struct work_struct *work)
 	u8 buf[4];
 	int error = 0;
 	union power_supply_propval val = {0,};
+
+	if (!atom_vbus_online())
+		return;
 
 	if (!chip->bms_psy)
 		chip->bms_psy = power_supply_get_by_name("bms");
