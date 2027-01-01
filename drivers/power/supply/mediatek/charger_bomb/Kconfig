@@ -4,3 +4,11 @@ config MTK_CHARGER_BOMB
 	  Vendor charger_class/adapter_class base layer used by the atom
 	  fast-charge stack port. Built in for compile validation; no device
 	  is probed until matching device tree nodes are added.
+
+config XMUSB350_DET_CHG
+	bool "XMUSB350 charger detection driver (MTK/Xiaomi charger stack)"
+	depends on I2C && GPIOLIB && MTK_CHARGER_BOMB
+	help
+	  Vendor XMUSB350 charge detection driver (BC1.2/QC2.0/QC3.0/QC3+).
+	  Built in for compile validation only; no device is probed until a
+	  matching device tree node is added.
