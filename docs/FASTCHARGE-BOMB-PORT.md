@@ -154,3 +154,16 @@ CONFIG_XMUSB350_DET_CHG=y
 
 - 提交 `902c4a9e7`，CI `53175347133` kernel success、builtin-check PASS：DTS `mt6360_charger` 增加 `richtek,vinovp-microvolt = <11000000>`（驱动表 5.5/6.5/11/14.5V，选 11V），`connector` 的 sink-pdos 由 5V/2A 扩为 5V/2A + `PDO_FIXED(9000,2000,...)` + `PDO_PPS_APDO(3300,11000,2000)`；op-sink-microwatt 保持 10W。tcpm 的 PDO 选择会优先功率最高的匹配 fixed PDO，接入支持 9V fixed 的充电宝应自动升到 9V；PPS 需后续显式写 `online=2` 激活并写 `voltage_now`/`current_now`（µV/µA）。
 - 产物：Image.gz `22217a69…`、DTB `0d6ed64d…`、initramfs `671581a7…`、recovery `p2-image/atom-recovery-p3-v14.img` 134217728 B sha256 `2cf9b412784c2c662fd0fb8ce55ea38b6fe0180fba80806ce19e90bcff127616`，已只刷并回读一致（boot 未动）。待实机：带 PC 线启动进 v14 后换 C-to-C 小米充电宝，观察 tcpm `voltage_now` 是否 9V、vendor 线程 VChr/Vbat/Ibat、mt6360 是否 Charging 且无 OVP。
+
+## 16. P4 实机 v14：C-to-C 小米充电宝 9V PD 与标准 PPS 9.6V 实测通过（含 VBUS ADC）
+
+- 启动：v14（内核 `7.3.8-g902c4a9e774c`，boot_id `ea085deb-8867-4e9b-b813-fc2a4638bf2a`）带 PC 数据线进入，`tcpm-source-psy-mt6360-tcpc.7.auto` 初始 ONLINE=1 VOLTAGE_NOW=5000000；vendor 线程正常 SDP 500mA。
+- 9V 固定档（`/var/log/v14-watch.log`，1s 采样）：换同一 C-to-C 小米充电宝后，TCPM 状态统计为 V=0×9、V=5V/Imax=3A/Inow=3A×42、**V=9V/Imax=2A/Inow=2A×44**；9V 时 `USB_TYPE=C PD [PD_PPS] PD_SPR_AVS PD_PPS_SPR_AVS`，vendor 线程 `Vbat≈4.38~4.44V,Ibat≈5~387mA,VChr=9000,T=31,CT:4:4`，mt6360 `on=1 status=Charging/Full, ICL=1500000µA, ICHG=2000000µA, CV=4450000µV`，无 OVP；换回 PC 线恢复 SDP CT:1:1。
+- PPS（`/var/log/pps-test.log`，脚本 pps-test3.sh，在 9V 稳定后自动执行；ADC 为 MT6360 IIO `vbusdiv2` raw×2500µV/LSB）：
+  - 9V 固定档：tcpm ONLINE=1 VOLTAGE_NOW=9000000 CURRENT_MAX=2000000，**ADC 8962mV**
+  - `echo 2 > online` rc=0 → ONLINE=2，CURRENT_MAX=5000000，CURRENT_NOW=2000000，ADC 8967mV
+  - `echo 9600000 > voltage_now` rc=0 → VOLTAGE_NOW=9600000，**ADC 9572mV（2s）/9575mV（4s）**；充电宝屏显约 9.7V，与 ADC 吻合
+  - `echo 1500000 > current_now` rc=0 → CURRENT_NOW=1500000，ADC 9575mV，保持 6s 仍 9575mV；`battery current=7.5mA voltage=4.36375V status=Full`，mt6360 ICL=1.5A ICHG=2A CV=4.45V（电池近满，电流小属 CV 截止）
+  - `echo 1 > online` rc=0 → ONLINE=1 VOLTAGE_NOW=9000000 CURRENT_MAX=2000000，ADC 8967mV
+- 结论：主线 TCPM 标准 PD/PPS 路径在 v14 上从协议到物理层均已实机成立（8.96V 固定 9V → 9.575V PPS，无 OVP）；PPS 仅显式写 sysfs 时升压。**电池仍由 MT6360 开关充电承接，bq2597x 电荷泵尚未启用**，需要下一步解只读门控并加安全互锁/保护后验证 2:1 直充。
+- 另：vendor `xmusb350.c` type 0x01 实为 QC35_OCP；C-to-C 下 PD 走主线 TCPM，xmusb350 同时报 OCP/DCP 映射 STANDARD_CHARGER 仅影响 vendor 5V/电流表。
