@@ -466,6 +466,13 @@
 			bias-pull-up;
 		};
 	};
+	atom_i2c9_pins: i2c9-pins {
+		pins-bus {
+			/* GPIO120/121: SCL9/SDA9 function 1 */
+			pinmux = <((120 << 8) | 1) ((121 << 8) | 1)>;
+			bias-pull-up;
+		};
+	};
 	atom_aud_i2s3_off: aud-i2s3-off {
 		pins-gpio {
 			/* GPIO32/33/35 return to GPIO input with pull-down */
@@ -605,7 +612,70 @@
 	};
 };
 
+/*
+ * P2 read-only probes on the vendor fast-charge detection chips.
+ * Both drivers gate every register write behind their read-only flags,
+ * so bringing these nodes up only lets them report chip identity and
+ * cable state. No charging path is switched and no firmware is loaded.
+ */
+&atom_i2c9 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&atom_i2c9_pins>;
+	clock-frequency = <100000>;
+	status = "okay";
+
+	xmusb350-charger@35 {
+		compatible = "xm,xmusb350-charger";
+		reg = <0x35>;
+		interrupt-parent = <&pio>;
+		interrupts = <1 IRQ_TYPE_EDGE_FALLING>;
+		xm,read-only-probe;
+
+		xmusb350-rst-gpios = <&pio 126 GPIO_ACTIVE_HIGH>;
+		connect-therm-gpios = <&pio 127 GPIO_ACTIVE_HIGH>;
+
+		charger_name = "secondary_chg";
+		alias_name = "xmusb350";
+		en_bc12;
+		en_hvdcp;
+		en_intb;
+		en_sleep;
+	};
+
+	bq2597x-standalone@66 {
+		compatible = "ti,bq2597x-standalone";
+		reg = <0x66>;
+		interrupt-parent = <&pio>;
+		interrupts = <3 IRQ_TYPE_EDGE_FALLING>;
+		ti,read-only-probe;
+
+		/* Protection thresholds copied from the vendor board config;
+		 * inert while the read-only gate blocks register writes. */
+		ti,bq2597x,bat-ovp-alarm-disable;
+		ti,bq2597x,bat-ucp-alarm-disable;
+		ti,bq2597x,bat-ucp-disable;
+		ti,bq2597x,bat-therm-disable;
+		ti,bq2597x,bus-therm-disable;
+		ti,bq2597x,die-therm-disable;
+
+		ti,bq2597x,bat-ovp-threshold = <4525>;
+		ti,bq2597x,bat-ovp-alarm-threshold = <4480>;
+		ti,bq2597x,bat-ocp-threshold = <7000>;
+		ti,bq2597x,bat-ocp-alarm-threshold = <6000>;
+		ti,bq2597x,bus-ovp-threshold = <12000>;
+		ti,bq2597x,bus-ovp-alarm-threshold = <11000>;
+		ti,bq2597x,bus-ocp-threshold = <3750>;
+		ti,bq2597x,bus-ocp-alarm-threshold = <3500>;
+		ti,bq2597x,bat-therm-threshold = <0x15>;
+		ti,bq2597x,bus-therm-threshold = <0x15>;
+		ti,bq2597x,die-therm-threshold = <145>;
+		ti,bq2597x,ac-ovp-threshold = <14>;
+		ti,bq2597x,sense-resistor-mohm = <5>;
+	};
+};
+
 &usbphy0 {
+
 	status = "okay";
 };
 
