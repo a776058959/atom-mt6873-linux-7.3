@@ -247,6 +247,13 @@ enum power_supply_type {
 	POWER_SUPPLY_TYPE_CHARGER_IDENTIFY,
 };
 
+/* MTK/Xiaomi charger stack extension: PD state reported by POWER_SUPPLY_PROP_PD_ACTIVE */
+enum {
+	POWER_SUPPLY_PD_INACTIVE = 0,
+	POWER_SUPPLY_PD_ACTIVE,
+	POWER_SUPPLY_PD_PPS_ACTIVE,
+};
+
 enum power_supply_usb_type {
 	POWER_SUPPLY_USB_TYPE_UNKNOWN = 0,
 	POWER_SUPPLY_USB_TYPE_SDP,		/* Standard Downstream Port */
@@ -277,6 +284,8 @@ enum power_supply_notifier_events {
 union power_supply_propval {
 	int intval;
 	const char *strval;
+	/* MTK/Xiaomi charger stack extension: raw byte payload (QC35 version/VID) */
+	unsigned char arrayval[50];
 };
 
 struct device_node;
