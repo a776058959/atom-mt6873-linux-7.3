@@ -148,3 +148,9 @@ CONFIG_XMUSB350_DET_CHG=y
 - 约 240.7s 拔掉充电宝 → `charger_psy_event chr:4`、`usb vbus=0`、`Vbat=4335,Ibat=0,CT:4:4`，停止充电；随后约 80 秒放电期间用户看到电量 99%→88%→77%→75%→74%→72%→74% 大幅跳变，是 `bms` 按电池电压估算 SOC（空载/负载压差与内阻压降）导致，非真实库仑计变化。
 - 约 324.39s 插回 PC 数据线 → xmusb350 再次 `INT OCCURED`、type `0x03`（SDP）→ `mtk_charger_int_handler` 唤醒 → `CT:1:4`→`CT:1:1`、`Vbat=4425,Ibat=495` 短暂后稳定 `Vbat=4396,Ibat≈232,VChr=5000,T=31,CT:1:1`，SDP 500mA 档恢复充电。结论：带线启动（芯片 probe 时已有 VBUS 并完成初始化）之后，拔插 PC/充电宝热插拔可正常工作；仅“无 VBUS 启动导致 xmusb350 probe 未初始化成功”时首次热插失败。
 - 实测充电宝在 v13 下只进入 5V DCP 档（未升压）；原厂 Android 可升压到约 9V/16.2W（P0）。P4 需接入 HVDCP/QC/PE4/xm_pps 或标准 PPS 路径并配合 bq2597x 电荷泵。
+- 更正（用户澄清 + 旧会话核对）：上述充电宝测试用的仍是同一根 **C-to-C 线**（旧会话：充电宝为 MiPPS、双 C 口线；原厂 Android P0 见 USB_DCP→USB_PD，电池侧 4.582V/3.541A≈16.2W，用户见充电宝 9.7V/2A）。v13 日志里的 xmusb350 type 0x01 按 vendor 枚举是 QC35_OCP（同样映射 STANDARD_CHARGER=4，DCP/OCP 类）——C-to-C 下主线 TCPM 已协商 PD，只是本树 DTS sink-pdos 只有 5V/2A，故 PD 合同被限在 5V；xmusb350 同时在 D+/D- 上报 OCP/DCP。p4-vendor 报告指出的“DCP 无 HVDCP 入口/PE4 未启用”适用于 USB-A QC 路线，不适用于 C-to-C PD 路线；C-to-C 高压走主线 TCPM（PD/PPS）或移植 vendor PD 层。
+
+## 15. P4 v14：主线 TCPM 9V PD + PPS sink 能力
+
+- 提交 `902c4a9e7`，CI `53175347133` kernel success、builtin-check PASS：DTS `mt6360_charger` 增加 `richtek,vinovp-microvolt = <11000000>`（驱动表 5.5/6.5/11/14.5V，选 11V），`connector` 的 sink-pdos 由 5V/2A 扩为 5V/2A + `PDO_FIXED(9000,2000,...)` + `PDO_PPS_APDO(3300,11000,2000)`；op-sink-microwatt 保持 10W。tcpm 的 PDO 选择会优先功率最高的匹配 fixed PDO，接入支持 9V fixed 的充电宝应自动升到 9V；PPS 需后续显式写 `online=2` 激活并写 `voltage_now`/`current_now`（µV/µA）。
+- 产物：Image.gz `22217a69…`、DTB `0d6ed64d…`、initramfs `671581a7…`、recovery `p2-image/atom-recovery-p3-v14.img` 134217728 B sha256 `2cf9b412784c2c662fd0fb8ce55ea38b6fe0180fba80806ce19e90bcff127616`，已只刷并回读一致（boot 未动）。待实机：带 PC 线启动进 v14 后换 C-to-C 小米充电宝，观察 tcpm `voltage_now` 是否 9V、vendor 线程 VChr/Vbat/Ibat、mt6360 是否 Charging 且无 OVP。
