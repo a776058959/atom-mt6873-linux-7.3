@@ -89,3 +89,4 @@ CONFIG_XMUSB350_DET_CHG=y
   - `i2c-mt65xx` 中断处理增加每控制器计数（前 5 次与每 1,000,000 次打印 stat），达到 500,000 次时屏蔽中断并报错，作为中断风暴兜底；
   - initramfs `init.sh` 增加 `scanning rootfs`、`rootfs found: <dev>`、`switch_root <dev>` 三处 kmsg 进度日志；
   - 目的：区分 charger IRQ/psy 副作用、i2c9 中断风暴或其他早期卡死；v5 镜像构建与实机验证状态另行记录。
+- v5 镜像与 CI：commit `21bb328cd`，CI run `53149944818`（`kernel` success、`builtin-check PASS`、`publish-release skipped`）；`Image.gz` sha256 `e25875435fd16f1a4807fd7cb8a5df19800cd50f2d9752f79679f4d416516224`、DTB 同 v4（`2a30b491…`）、initramfs `671581a7cacc4a9afa01535ed77ce382be284e72de90d3b30c98a97177ba4d12`；recovery `p2-image/atom-recovery-p2-readonly-v5.img`（134217728 B，sha256 `7b88506abf4436b7f35ab87f071c25a1958ca5b2ead66868cd79b027fce7f048`，模板 `f60c5e80…`，vbmeta/footer 原样），待用户确认后只刷 recovery 实机验证。
