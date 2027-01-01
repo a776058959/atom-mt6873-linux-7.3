@@ -1299,8 +1299,6 @@ static void mt_charger_remove(struct platform_device *pdev)
 		atomic_inc(&cti->chgdet_cnt);
 		wake_up_interruptible(&cti->waitq);
 	}
-
-	return 0;
 }
 
 #ifdef CONFIG_PM_SLEEP

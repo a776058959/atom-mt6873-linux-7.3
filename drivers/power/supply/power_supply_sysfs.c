@@ -318,7 +318,29 @@ static struct power_supply_attr power_supply_attrs[] __ro_after_init = {
 	[POWER_SUPPLY_PROP_INPUT_CURRENT_NOW] = {
 		.prop_name = "INPUT_CURRENT_NOW", .attr_name = "input_current_now",
 	},
+	[POWER_SUPPLY_PROP_QUICK_CHARGE_TYPE] = {
+		.prop_name = "QUICK_CHARGE_TYPE", .attr_name = "quick_charge_type",
+	},
+	[POWER_SUPPLY_PROP_TYPEC_CC_ORIENTATION] = {
+		.prop_name = "TYPEC_CC_ORIENTATION", .attr_name = "typec_cc_orientation",
+	},
+	[POWER_SUPPLY_PROP_TYPEC_POWER_ROLE] = {
+		.prop_name = "TYPEC_POWER_ROLE", .attr_name = "typec_power_role",
+	},
+	[POWER_SUPPLY_PROP_TYPE_RECHECK] = {
+		.prop_name = "TYPE_RECHECK", .attr_name = "type_recheck",
+	},
+	[POWER_SUPPLY_PROP_TEMP_CONNECT] = {
+		.prop_name = "TEMP_CONNECT", .attr_name = "temp_connect",
+	},
+	[POWER_SUPPLY_PROP_MTK_SOC_DECIMAL_RATE] = {
+		.prop_name = "MTK_SOC_DECIMAL_RATE", .attr_name = "mtk_soc_decimal_rate",
+	},
+	[POWER_SUPPLY_PROP_MTBF_CUR] = {
+		.prop_name = "MTBF_CUR", .attr_name = "mtbf_cur",
+	},
 };
+
 
 #define POWER_SUPPLY_ATTR_CNT ARRAY_SIZE(power_supply_attrs)
 
