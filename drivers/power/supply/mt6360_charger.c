@@ -16,6 +16,11 @@
 #include <linux/regmap.h>
 #include <linux/regulator/driver.h>
 
+#if IS_ENABLED(CONFIG_MTK_CHARGER_BOMB)
+#include <mt-plat/charger_class.h>
+#include "mediatek/charger_bomb/mtk_charger_intf.h"
+#endif
+
 #define MT6360_PMU_CHG_CTRL1	0x311
 #define MT6360_PMU_CHG_CTRL2	0x312
 #define MT6360_PMU_CHG_CTRL3	0x313
@@ -140,6 +145,10 @@ struct mt6360_chg_info {
 	int psy_usb_type;
 	struct work_struct chrdet_work;
 	struct notifier_block psy_nb;
+	bool charger_class_backend;
+#if IS_ENABLED(CONFIG_MTK_CHARGER_BOMB)
+	struct charger_device *chg_dev;
+#endif
 };
 
 enum mt6360_iinlmtsel {
@@ -413,6 +422,293 @@ static int mt6360_charger_set_aicr(struct mt6360_chg_info *mci,
 				  sel << MT6360_IAICR_SHFT);
 }
 
+#if IS_ENABLED(CONFIG_MTK_CHARGER_BOMB)
+#define MT6360_PMU_CHG_CTRL12	0x31C
+#define MT6360_PMU_CHG_STAT1	0x3E0
+#define MT6360_CHG_EN_MASK	BIT(0)
+#define MT6360_BYPASS_MODE_MASK	BIT(5)
+#define MT6360_TE_EN_MASK	BIT(4)
+#define MT6360_TMR_EN_MASK	BIT(1)
+#define MT6360_MIVR_EVT_MASK	BIT(6)
+
+static int mt6360_cc_enable(struct charger_device *chg_dev, bool en)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	u32 val = en ? MT6360_CHG_EN_MASK : 0;
+
+	dev_info(mci->dev, "%s: en=%d\n", __func__, en);
+	return regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL2,
+				  MT6360_CHG_EN_MASK | MT6360_BYPASS_MODE_MASK,
+				  val);
+}
+
+static int mt6360_cc_set_ichg(struct charger_device *chg_dev, u32 uA)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	union power_supply_propval val = { .intval = clamp_t(u32, uA, MT6360_ICHG_MIN, MT6360_ICHG_MAX) };
+
+	return mt6360_charger_set_ichg(mci, &val);
+}
+
+static int mt6360_cc_get_ichg(struct charger_device *chg_dev, u32 *uA)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	union power_supply_propval val = {0};
+	int ret = mt6360_charger_get_ichg(mci, &val);
+
+	if (!ret)
+		*uA = val.intval;
+	return ret;
+}
+
+static int mt6360_cc_get_min_ichg(struct charger_device *chg_dev, u32 *uA)
+{
+	*uA = 300000;
+	return 0;
+}
+
+static int mt6360_cc_set_cv(struct charger_device *chg_dev, u32 uV)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	union power_supply_propval val = { .intval = clamp_t(u32, uV, MT6360_VOREG_MIN, MT6360_VOREG_MAX) };
+
+	dev_info(mci->dev, "%s: cv=%u\n", __func__, uV);
+	return mt6360_charger_set_cv(mci, &val);
+}
+
+static int mt6360_cc_get_cv(struct charger_device *chg_dev, u32 *uV)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	union power_supply_propval val = {0};
+	int ret = mt6360_charger_get_cv(mci, &val);
+
+	if (!ret)
+		*uV = val.intval;
+	return ret;
+}
+
+static int mt6360_cc_set_aicr(struct charger_device *chg_dev, u32 uA)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	union power_supply_propval val = { .intval = clamp_t(u32, uA, MT6360_AICR_MIN, MT6360_AICR_MAX) };
+
+	return mt6360_charger_set_aicr(mci, &val);
+}
+
+static int mt6360_cc_get_aicr(struct charger_device *chg_dev, u32 *uA)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	union power_supply_propval val = {0};
+	int ret = mt6360_charger_get_aicr(mci, &val);
+
+	if (!ret)
+		*uA = val.intval;
+	return ret;
+}
+
+static int mt6360_cc_get_min_aicr(struct charger_device *chg_dev, u32 *uA)
+{
+	*uA = MT6360_AICR_MIN;
+	return 0;
+}
+
+static int mt6360_cc_set_ieoc(struct charger_device *chg_dev, u32 uA)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	union power_supply_propval val = { .intval = clamp_t(u32, uA, MT6360_IEOC_MIN, MT6360_IEOC_MAX) };
+
+	return mt6360_charger_set_ieoc(mci, &val);
+}
+
+static int mt6360_cc_get_ieoc(struct charger_device *chg_dev, u32 *uA)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	union power_supply_propval val = {0};
+	int ret = mt6360_charger_get_ieoc(mci, &val);
+
+	if (!ret)
+		*uA = val.intval;
+	return ret;
+}
+
+static int mt6360_cc_set_mivr(struct charger_device *chg_dev, u32 uV)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	union power_supply_propval val = { .intval = clamp_t(u32, uV, MT6360_VMIVR_MIN, MT6360_VMIVR_MAX) };
+
+	return mt6360_charger_set_mivr(mci, &val);
+}
+
+static int mt6360_cc_get_mivr(struct charger_device *chg_dev, u32 *uV)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	union power_supply_propval val = {0};
+	int ret = mt6360_charger_get_mivr(mci, &val);
+
+	if (!ret)
+		*uV = val.intval;
+	return ret;
+}
+
+static int mt6360_cc_get_mivr_state(struct charger_device *chg_dev, bool *in_loop)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	unsigned int reg;
+	int ret = regmap_read(mci->regmap, MT6360_PMU_CHG_STAT1, &reg);
+
+	if (!ret)
+		*in_loop = !!(reg & MT6360_MIVR_EVT_MASK);
+	return ret;
+}
+
+static int mt6360_cc_enable_te(struct charger_device *chg_dev, bool en)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+
+	dev_info(mci->dev, "%s: en=%d\n", __func__, en);
+	return regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL2,
+				  MT6360_TE_EN_MASK, en ? MT6360_TE_EN_MASK : 0);
+}
+
+static int mt6360_cc_enable_powerpath(struct charger_device *chg_dev, bool en)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+
+	return regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL1,
+				  MT6360_FSLP_MASK, en ? 0 : MT6360_FSLP_MASK);
+}
+
+static int mt6360_cc_is_powerpath_enabled(struct charger_device *chg_dev, bool *en)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	unsigned int reg;
+	int ret = regmap_read(mci->regmap, MT6360_PMU_CHG_CTRL1, &reg);
+
+	if (!ret)
+		*en = !(reg & MT6360_FSLP_MASK);
+	return ret;
+}
+
+static int mt6360_cc_enable_safety_timer(struct charger_device *chg_dev, bool en)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+
+	return regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL12,
+				  MT6360_TMR_EN_MASK, en ? MT6360_TMR_EN_MASK : 0);
+}
+
+static int mt6360_cc_is_safety_timer_enabled(struct charger_device *chg_dev, bool *en)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	unsigned int reg;
+	int ret = regmap_read(mci->regmap, MT6360_PMU_CHG_CTRL12, &reg);
+
+	if (!ret)
+		*en = !!(reg & MT6360_TMR_EN_MASK);
+	return ret;
+}
+
+static int mt6360_cc_kick_wdt(struct charger_device *chg_dev)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	unsigned int reg;
+
+	return regmap_read(mci->regmap, MT6360_PMU_CHG_CTRL1, &reg);
+}
+
+static int mt6360_cc_is_charging_done(struct charger_device *chg_dev, bool *done)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	union power_supply_propval val = {0};
+	int ret = mt6360_charger_get_status(mci, &val);
+
+	if (!ret)
+		*done = (val.intval == POWER_SUPPLY_STATUS_FULL);
+	return ret;
+}
+
+static int mt6360_cc_dump_registers(struct charger_device *chg_dev)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	unsigned int ctrl2, ctrl3, ctrl4, ctrl7, ctrl9, stat;
+	int ret;
+
+	ret = regmap_read(mci->regmap, MT6360_PMU_CHG_CTRL2, &ctrl2);
+	if (ret)
+		return ret;
+	regmap_read(mci->regmap, MT6360_PMU_CHG_CTRL3, &ctrl3);
+	regmap_read(mci->regmap, MT6360_PMU_CHG_CTRL4, &ctrl4);
+	regmap_read(mci->regmap, MT6360_PMU_CHG_CTRL7, &ctrl7);
+	regmap_read(mci->regmap, MT6360_PMU_CHG_CTRL9, &ctrl9);
+	regmap_read(mci->regmap, MT6360_PMU_CHG_STAT, &stat);
+	dev_info(mci->dev, "mt6360-chg ctrl2=%#x ctrl3=%#x ctrl4=%#x ctrl7=%#x ctrl9=%#x stat=%#x\n",
+		 ctrl2, ctrl3, ctrl4, ctrl7, ctrl9, stat);
+	return 0;
+}
+
+static int mt6360_cc_event(struct charger_device *chg_dev, u32 event, u32 args)
+{
+	switch (event) {
+	case EVENT_EOC:
+		charger_dev_notify(chg_dev, CHARGER_DEV_NOTIFY_EOC);
+		break;
+	case EVENT_RECHARGE:
+		charger_dev_notify(chg_dev, CHARGER_DEV_NOTIFY_RECHG);
+		break;
+	default:
+		break;
+	}
+	return 0;
+}
+
+static int mt6360_cc_plug_in(struct charger_device *chg_dev)
+{
+	return mt6360_cc_enable_te(chg_dev, true);
+}
+
+static int mt6360_cc_plug_out(struct charger_device *chg_dev)
+{
+	return mt6360_cc_enable_te(chg_dev, false);
+}
+
+static const struct charger_ops mt6360_chg_class_ops = {
+	.plug_in = mt6360_cc_plug_in,
+	.plug_out = mt6360_cc_plug_out,
+	.enable = mt6360_cc_enable,
+	.set_charging_current = mt6360_cc_set_ichg,
+	.get_charging_current = mt6360_cc_get_ichg,
+	.get_min_charging_current = mt6360_cc_get_min_ichg,
+	.set_constant_voltage = mt6360_cc_set_cv,
+	.get_constant_voltage = mt6360_cc_get_cv,
+	.set_input_current = mt6360_cc_set_aicr,
+	.get_input_current = mt6360_cc_get_aicr,
+	.get_min_input_current = mt6360_cc_get_min_aicr,
+	.set_eoc_current = mt6360_cc_set_ieoc,
+	.get_eoc_current = mt6360_cc_get_ieoc,
+	.set_mivr = mt6360_cc_set_mivr,
+	.get_mivr = mt6360_cc_get_mivr,
+	.get_mivr_state = mt6360_cc_get_mivr_state,
+	.enable_termination = mt6360_cc_enable_te,
+	.enable_powerpath = mt6360_cc_enable_powerpath,
+	.is_powerpath_enabled = mt6360_cc_is_powerpath_enabled,
+	.enable_safety_timer = mt6360_cc_enable_safety_timer,
+	.is_safety_timer_enabled = mt6360_cc_is_safety_timer_enabled,
+	.kick_wdt = mt6360_cc_kick_wdt,
+	.is_charging_done = mt6360_cc_is_charging_done,
+	.dump_registers = mt6360_cc_dump_registers,
+	.event = mt6360_cc_event,
+};
+
+static const struct charger_properties mt6360_chg_class_props = {
+	.alias_name = "mt6360_chg",
+};
+
+static void mt6360_chg_class_unregister(void *data)
+{
+	charger_device_unregister(data);
+}
+#endif
+
 static bool mt6360_is_pd_psy(struct power_supply *psy)
 {
 	return psy->desc->type == POWER_SUPPLY_TYPE_USB &&
@@ -434,6 +730,9 @@ static int mt6360_sync_input_limit(struct mt6360_chg_info *mci,
 	unsigned int reg, old_sel, sel, old_ua, sel_ua;
 	bool found;
 	int ret;
+
+	if (mci->charger_class_backend)
+		return 0;
 
 	if (pd_psy) {
 		ret = power_supply_get_property(pd_psy,
@@ -1024,6 +1323,8 @@ static int mt6360_charger_probe(struct platform_device *pdev)
 	ret = device_property_read_u32(&pdev->dev, "richtek,vinovp-microvolt", &mci->vinovp);
 	if (ret)
 		dev_warn(&pdev->dev, "Failed to parse vinovp in DT, keep default 6.5v\n");
+	mci->charger_class_backend = device_property_read_bool(&pdev->dev,
+							      "mediatek,charger-class-backend");
 
 	mci->regmap = dev_get_regmap(pdev->dev.parent, NULL);
 	if (!mci->regmap)
@@ -1044,6 +1345,29 @@ static int mt6360_charger_probe(struct platform_device *pdev)
 				     "Failed to register power supply dev\n");
 
 	mt6360_apply_battery_ichg(mci);
+
+#if IS_ENABLED(CONFIG_MTK_CHARGER_BOMB)
+	if (mci->charger_class_backend) {
+		struct charger_device *chg_dev;
+
+		chg_dev = charger_device_register("primary_chg", &pdev->dev, mci,
+						  &mt6360_chg_class_ops,
+						  &mt6360_chg_class_props);
+		if (IS_ERR(chg_dev))
+			return dev_err_probe(&pdev->dev, PTR_ERR(chg_dev),
+					     "Failed to register charger_class backend\n");
+		mci->chg_dev = chg_dev;
+		ret = devm_add_action_or_reset(&pdev->dev,
+					       mt6360_chg_class_unregister, chg_dev);
+		if (ret)
+			return dev_err_probe(&pdev->dev, ret,
+					     "Failed to add charger_class cleanup\n");
+		dev_info(&pdev->dev, "charger_class backend registered (primary_chg)\n");
+	}
+#else
+	if (mci->charger_class_backend)
+		dev_warn(&pdev->dev, "charger-class-backend ignored: CONFIG_MTK_CHARGER_BOMB disabled\n");
+#endif
 
 	ret = mt6360_chg_irq_register(pdev);
 	if (ret)
