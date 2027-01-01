@@ -39,40 +39,6 @@ struct atom_chg_bridge {
 
 static struct atom_chg_bridge *g_bridge;
 
-static struct power_supply *bridge_identify(struct atom_chg_bridge *b)
-{
-	if (!b->identify)
-		b->identify = power_supply_get_by_name("Charger_Identify");
-	return b->identify;
-}
-
-static int qc35_to_ps_type(int qc)
-{
-	switch (qc) {
-	case QC35_SDP:
-		return POWER_SUPPLY_TYPE_USB;
-	case QC35_CDP:
-		return POWER_SUPPLY_TYPE_USB_CDP;
-	case QC35_DCP:
-	case QC35_OCP:
-		return POWER_SUPPLY_TYPE_USB_DCP;
-	case QC35_HVDCP:
-	case QC35_HVDCP_20:
-		return POWER_SUPPLY_TYPE_USB_HVDCP;
-	case QC35_HVDCP_30:
-	case QC35_HVDCP_30_18:
-	case QC35_HVDCP_30_27:
-		return POWER_SUPPLY_TYPE_USB_HVDCP_3;
-	case QC35_HVDCP_3_PLUS_18:
-	case QC35_HVDCP_3_PLUS_27:
-		return POWER_SUPPLY_TYPE_USB_HVDCP_3_PLUS;
-	case QC35_FLOAT:
-		return POWER_SUPPLY_TYPE_USB_FLOAT;
-	default:
-		return POWER_SUPPLY_TYPE_UNKNOWN;
-	}
-}
-
 static enum power_supply_property atom_usb_props[] = {
 	POWER_SUPPLY_PROP_ONLINE,
 	POWER_SUPPLY_PROP_PRESENT,
@@ -118,8 +84,6 @@ static int atom_usb_get_property(struct power_supply *psy,
 {
 	struct mt_charger *mt = power_supply_get_drvdata(psy);
 	struct atom_chg_bridge *b = container_of(mt, struct atom_chg_bridge, mt);
-	union power_supply_propval pval;
-	int rc;
 
 	switch (psp) {
 	case POWER_SUPPLY_PROP_ONLINE:
@@ -129,21 +93,11 @@ static int atom_usb_get_property(struct power_supply *psy,
 		val->intval = (mt->chg_type != CHARGER_UNKNOWN);
 		return 0;
 	case POWER_SUPPLY_PROP_REAL_TYPE:
-		if (b->cti.pd_active != POWER_SUPPLY_PD_INACTIVE) {
+		if (b->cti.pd_active != POWER_SUPPLY_PD_INACTIVE)
 			val->intval = POWER_SUPPLY_TYPE_USB_PD;
-			return 0;
-		}
-		if (bridge_identify(b) &&
-		    !power_supply_get_property(b->identify,
-				POWER_SUPPLY_PROP_QC35_CHG_TYPE, &pval)) {
-			val->intval = qc35_to_ps_type(pval.intval);
-			return 0;
-		}
-		if (mt->usb_desc.type != POWER_SUPPLY_TYPE_UNKNOWN) {
+		else
 			val->intval = mt->usb_desc.type;
-			return 0;
-		}
-		return -ENODATA;
+		return 0;
 	case POWER_SUPPLY_PROP_TYPE:
 		val->intval = POWER_SUPPLY_TYPE_UNKNOWN;
 		return 0;
@@ -373,15 +327,13 @@ static bool atom_read_psy_prop(const char *name,
 
 signed int battery_get_vbus(void)
 {
-	struct atom_chg_bridge *b = g_bridge;
-	union power_supply_propval val;
-	int mv = 0;
+	int uv = 0;
 
-	if (b && bridge_identify(b) &&
-	    !power_supply_get_property(b->identify,
-			POWER_SUPPLY_PROP_QC35_VIN, &val) && val.intval > 0)
-		return val.intval;
-	return mv;
+	/* Mainline TCPM source psy reports VBUS in uV; avoid slow xmusb350 i2c here. */
+	if (atom_read_psy_prop("tcpm-source-psy-mt6360-tcpc.7.auto",
+			       POWER_SUPPLY_PROP_VOLTAGE_NOW, &uv) && uv > 0)
+		return uv / 1000;
+	return 0;
 }
 EXPORT_SYMBOL_GPL(battery_get_vbus);
 
