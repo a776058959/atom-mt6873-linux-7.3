@@ -450,7 +450,10 @@ EXPORT_SYMBOL(prop_chgalgo_get_adc_accuracy);
 
 /*
  * Algorithm released interface
+ * Strong versions only when the Richtek algorithm class is enabled;
+ * otherwise mt-plat/prop_chgalgo_class.h supplies static inline stubs.
  */
+#ifdef CONFIG_RT_PROP_CHGALGO
 int prop_chgalgo_init_algo(struct prop_chgalgo_device *pca)
 {
 	if (pca_check_devtype(pca, PCA_DEVTYPE_ALGO) < 0)
@@ -541,6 +544,7 @@ int prop_chgalgo_set_jeita_vbat_cv(struct prop_chgalgo_device *pca, int mV)
 	return pca->algo_ops->set_jeita_vbat_cv(pca, mV);
 }
 EXPORT_SYMBOL(prop_chgalgo_set_jeita_vbat_cv);
+#endif /* CONFIG_RT_PROP_CHGALGO */
 
 /* Class released interface */
 struct prop_chgalgo_device *
@@ -633,8 +637,6 @@ static int __init pca_class_init(void)
 		return PTR_ERR(pca_class);
 	}
 	pca_init_attrs(&pca_dev_type);
-	pca_class->suspend = NULL;
-	pca_class->resume = NULL;
 
 	pr_info("%s successfully\n", __func__);
 	return 0;
