@@ -393,11 +393,6 @@ unsigned int upmu_get_rgs_chrdet(void)
 }
 EXPORT_SYMBOL_GPL(upmu_get_rgs_chrdet);
 
-bool upmu_is_chr_det(void)
-{
-	return upmu_get_rgs_chrdet() != 0;
-}
-EXPORT_SYMBOL_GPL(upmu_is_chr_det);
 
 static int __init atom_charger_psy_bridge_init(void)
 {
