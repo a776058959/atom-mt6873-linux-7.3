@@ -31,6 +31,10 @@ struct atom_chg_bridge {
 	struct mt_charger mt;
 	struct atom_cti cti;
 	struct power_supply *identify;
+	int ffc_mode;
+	struct power_supply_desc bms_desc;
+	struct power_supply_config bms_cfg;
+	struct power_supply *bms_psy;
 };
 
 static struct atom_chg_bridge *g_bridge;
@@ -294,6 +298,59 @@ static int atom_main_set_property(struct power_supply *psy,
 	return 0;
 }
 
+static enum power_supply_property atom_bms_props[] = {
+	POWER_SUPPLY_PROP_CAPACITY,
+	POWER_SUPPLY_PROP_CAPACITY_RAW,
+	POWER_SUPPLY_PROP_TEMP,
+	POWER_SUPPLY_PROP_FASTCHARGE_MODE,
+	POWER_SUPPLY_PROP_AUTHENTIC,
+};
+
+static int atom_bms_get_property(struct power_supply *psy,
+				 enum power_supply_property psp,
+				 union power_supply_propval *val)
+{
+	struct atom_chg_bridge *b = power_supply_get_drvdata(psy);
+	int soc;
+
+	switch (psp) {
+	case POWER_SUPPLY_PROP_CAPACITY:
+		soc = battery_get_soc();
+		if (soc < 0)
+			return -ENODATA;
+		val->intval = soc;
+		return 0;
+	case POWER_SUPPLY_PROP_CAPACITY_RAW:
+		soc = battery_get_soc();
+		if (soc < 0)
+			return -ENODATA;
+		val->intval = soc * 100;
+		return 0;
+	case POWER_SUPPLY_PROP_TEMP:
+		val->intval = battery_get_bat_temperature();
+		return 0;
+	case POWER_SUPPLY_PROP_FASTCHARGE_MODE:
+		val->intval = b->ffc_mode;
+		return 0;
+	case POWER_SUPPLY_PROP_AUTHENTIC:
+		val->intval = 1;
+		return 0;
+	default:
+		return -EINVAL;
+	}
+}
+
+static int atom_bms_set_property(struct power_supply *psy,
+				 enum power_supply_property psp,
+				 const union power_supply_propval *val)
+{
+	struct atom_chg_bridge *b = power_supply_get_drvdata(psy);
+
+	if (psp == POWER_SUPPLY_PROP_FASTCHARGE_MODE)
+		b->ffc_mode = val->intval;
+	return 0;
+}
+
 /* ---- strong battery_get_* overrides for the vendor charger stack ---- */
 
 static bool atom_read_psy_prop(const char *name,
@@ -354,13 +411,29 @@ signed int battery_get_bat_current_mA(void)
 }
 EXPORT_SYMBOL_GPL(battery_get_bat_current_mA);
 
+static int atom_bridge_soc_estimate(void)
+{
+	int uv = 0, mv, soc;
+
+	if (!atom_read_psy_prop("battery", POWER_SUPPLY_PROP_VOLTAGE_NOW, &uv) || uv <= 0)
+		return -1;
+	mv = uv / 1000;
+	if (mv >= 4450)
+		return 100;
+	if (mv <= 3400)
+		return 0;
+	soc = (mv - 3400) * 100 / (4450 - 3400);
+	return soc;
+}
+
 signed int battery_get_soc(void)
 {
 	int cap = 0;
 
-	if (atom_read_psy_prop("battery", POWER_SUPPLY_PROP_CAPACITY, &cap))
+	if (atom_read_psy_prop("battery", POWER_SUPPLY_PROP_CAPACITY, &cap) &&
+	    cap >= 0 && cap <= 100)
 		return cap;
-	return -1;
+	return atom_bridge_soc_estimate();
 }
 EXPORT_SYMBOL_GPL(battery_get_soc);
 
@@ -374,8 +447,12 @@ signed int battery_get_bat_temperature(void)
 {
 	int temp = 0;
 
-	if (atom_read_psy_prop("battery", POWER_SUPPLY_PROP_TEMP, &temp))
+	if (atom_read_psy_prop("battery", POWER_SUPPLY_PROP_TEMP, &temp)) {
+		/* adc-battery reports milli-degrees C; vendor expects 0.1 C */
+		if (temp > 2000 || temp < -2000)
+			temp /= 100;
 		return temp;
+	}
 	return 250;
 }
 EXPORT_SYMBOL_GPL(battery_get_bat_temperature);
@@ -441,9 +518,23 @@ static int __init atom_charger_psy_bridge_init(void)
 		rc = PTR_ERR(b->mt.main_psy);
 		goto err_chg;
 	}
+	b->bms_desc.name = "bms";
+	b->bms_desc.type = POWER_SUPPLY_TYPE_BATTERY;
+	b->bms_desc.properties = atom_bms_props;
+	b->bms_desc.num_properties = ARRAY_SIZE(atom_bms_props);
+	b->bms_desc.get_property = atom_bms_get_property;
+	b->bms_desc.set_property = atom_bms_set_property;
+	b->bms_cfg.drv_data = b;
+	b->bms_psy = power_supply_register(NULL, &b->bms_desc, &b->bms_cfg);
+	if (IS_ERR(b->bms_psy)) {
+		rc = PTR_ERR(b->bms_psy);
+		goto err_main;
+	}
 	g_bridge = b;
-	pr_info("atom charger psy bridge registered (usb/charger/main)\n");
+	pr_info("atom charger psy bridge registered (usb/charger/main/bms)\n");
 	return 0;
+err_main:
+	power_supply_unregister(b->mt.main_psy);
 err_chg:
 	power_supply_unregister(b->mt.chg_psy);
 err_usb:
