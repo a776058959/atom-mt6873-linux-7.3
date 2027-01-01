@@ -39,6 +39,9 @@ struct atom_chg_bridge {
 
 static struct atom_chg_bridge *g_bridge;
 
+static bool atom_read_psy_prop(const char *name,
+			       enum power_supply_property prop, int *out);
+
 static enum power_supply_property atom_usb_props[] = {
 	POWER_SUPPLY_PROP_ONLINE,
 	POWER_SUPPLY_PROP_PRESENT,
