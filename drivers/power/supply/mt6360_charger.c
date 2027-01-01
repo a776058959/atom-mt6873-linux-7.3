@@ -423,6 +423,11 @@ static int mt6360_charger_set_aicr(struct mt6360_chg_info *mci,
 }
 
 #if IS_ENABLED(CONFIG_MTK_CHARGER_BOMB)
+static int mt6360_charger_set_mivr(struct mt6360_chg_info *mci,
+				   const union power_supply_propval *val);
+static int mt6360_charger_set_ieoc(struct mt6360_chg_info *mci,
+				   const union power_supply_propval *val);
+
 #define MT6360_PMU_CHG_CTRL12	0x31C
 #define MT6360_PMU_CHG_STAT1	0x3E0
 #define MT6360_CHG_EN_MASK	BIT(0)
