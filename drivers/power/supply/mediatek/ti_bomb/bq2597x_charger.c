@@ -1877,6 +1877,7 @@ static DEVICE_ATTR(registers, 0444, bq2597x_show_registers, bq2597x_store_regist
 static ssize_t pump_enable_store(struct device *dev,
 		struct device_attribute *attr, const char *buf, size_t count)
 {
+	struct bq2597x *bq = dev_get_drvdata(dev);
 	bool enable;
 	int ret;
 
