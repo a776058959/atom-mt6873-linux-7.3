@@ -801,6 +801,7 @@ static void xmusb350_hvdcp_det_retry_work(struct work_struct *work)
 #define VBUS_PLUG_OUT_THR_MV			3000
 #define QC3_DP_DM_PR_ICL 1500000
 #define QC3_DP_DM_PR_FCC 2000000
+static bool atom_vbus_online(void);
 static int xm_det_reset_retry;
 
 static void xmusb350_charger_type_det_work(struct work_struct *work)
