@@ -27,6 +27,8 @@
 
 #include "adapter_class.h"
 #include "tcpc_mi.h"
+/* vendor ops field collides with sched.h's get_current_state() macro */
+#undef get_current_state
 
 static struct class *adapter_class;
 static const char * const usbpd_state_strings[] = {
