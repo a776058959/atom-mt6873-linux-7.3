@@ -2430,7 +2430,7 @@ static void bq2597x_pump_monitor_work(struct work_struct *work)
 	    ktime_ms_delta(now, bq->pump_last_adj) >=
 				BQ_PUMP_ADJUST_INTERVAL_MS) {
 		int desired = ((2 * vbat + BQ_PUMP_VBUS_WIN_TARGET_MV) / 20) * 20;
-	
+
 		/*
 		 * The first VBAT samples after the MT6360 -> pump handoff can be
 		 * low outliers; require two consistent reads and clamp the step
