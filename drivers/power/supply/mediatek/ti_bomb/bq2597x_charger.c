@@ -401,9 +401,10 @@ static int bq2597x_pump_stop(struct bq2597x *bq, const char *reason,
 #define BQ_PUMP_LOG_INTERVAL_MS		500
 	#define BQ_PUMP_VBUS_WIN_TARGET_MV	300
 	#define BQ_PUMP_ADJUST_INTERVAL_MS	500
+	#define BQ_PUMP_ADJUST_FIRST_STEP_MV	200
 	#define BQ_PUMP_ADJUST_GRACE_MS		400
 	#define BQ_PUMP_ADJUST_MAX_TRIES	8
-	#define BQ_PUMP_ADJUST_SETTLE_MS	500
+	#define BQ_PUMP_ADJUST_SETTLE_MS	300
 	#define BQ_PUMP_START_GRACE_MS		600
 	#define BQ_PUMP_VBAT_AGREE_MV		50
 	#define BQ_PUMP_ADJUST_STEP_MV		60
@@ -2444,10 +2445,12 @@ static void bq2597x_pump_monitor_work(struct work_struct *work)
 			bq->pump_have_vbat = true;
 			desired = 0;
 		} else {
-			if (desired < bq->pump_contract_mv - BQ_PUMP_ADJUST_STEP_MV)
-				desired = bq->pump_contract_mv - BQ_PUMP_ADJUST_STEP_MV;
-			if (desired > bq->pump_contract_mv + BQ_PUMP_ADJUST_STEP_MV)
-				desired = bq->pump_contract_mv + BQ_PUMP_ADJUST_STEP_MV;
+			int max_step = bq->pump_adj_count ? BQ_PUMP_ADJUST_STEP_MV :
+						 BQ_PUMP_ADJUST_FIRST_STEP_MV;
+			if (desired < bq->pump_contract_mv - max_step)
+				desired = bq->pump_contract_mv - max_step;
+			if (desired > bq->pump_contract_mv + max_step)
+				desired = bq->pump_contract_mv + max_step;
 		}
 		if (desired > 0 && abs(desired - bq->pump_contract_mv) >= 20) {
 			val.intval = desired * 1000;
