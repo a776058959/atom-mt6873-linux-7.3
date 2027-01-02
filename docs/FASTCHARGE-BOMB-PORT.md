@@ -224,3 +224,14 @@ CONFIG_XMUSB350_DET_CHG=y
 - **276ms 安全演练 PASS**：monitor 第二周期读到芯片自关 CHG_EN（`chg_en_off`，REG0x0C=0x06，硬件侧动作）→ 立即停泵回退：CHG_EN=0 确认、互锁解除、MT6360 恢复充电（1.85A），全程 276ms，电池/系统无损。触发原因：MT6360→泵切换瞬间 VBAT ADC 读到 4049mV 离群值（真实 ~4.25V），闭环第一拍据此将合同一步从 9100 猛降至 8380mV（-720mV），泵失去输入余量掉闸。
 - **闭环硬化（`8ebe980f8`）**：切换后 500ms 内不调整；VBAT 需两次一致读数（差 ≤50mV）才动作；单步合同变化钳制 ±60mV；`adjust_stuck`（8 次）/`tcpm_lost`/`chg_en_off` 等停泵路径不变。
 - **v18 构建**：CI `53308993269` kernel success/builtin-check PASS；recovery `p2-image/atom-recovery-v18.img` sha256 `ab73b0b4b497e645028ad57c0bdbe7b1fce5c7505301b7ff1d75450f0f92f295` 已刷入回读一致，boot `b600ed30…2c1a4c` 未动。下次实测预期：启动后 monitor 应逐步（每步 ≤60mV）把合同向 2×VBAT+300+线降方向收敛并稳定运行至 5s 超时；观察 IBAT 是否 >1.5A、VBUS/温度、PPS 续约是否稳定。
+
+## 23. v19–v23：闭环逐轮收敛与 IBAT 分档放开（2027-01-03 凌晨）
+
+五轮实机迭代（v19 grace 600ms → v21 动态 sag+450mV 目标+defer 修复 → v22 IBAT 2800mA → v23 间隔 400ms+余量 200mV），泵存活时间 214ms → 652ms → 324ms(OCP) → 936ms，每轮失败根因各不相同且均已修复：
+
+- **v19（grace）**：ATT1 一次收敛（合同 8940mV），652ms IBAT=1052mA 被 bus_window 停——切换瞬态后窗口判据恢复过早。
+- **v20（启动 grace+首步 200mV）**：VBAT=3.842V 理想低电量，ATT1 一次收敛（8240mV），652ms IBAT=938mA 仍 bus_window——发现闭环**从未触发**：目标 2×VBAT+300 漏了线压降（sag≈120mV），且 defer 也消耗 500ms 调整间隔，VBAT 单调爬升下两次一致读数永远无法满足，闭环死锁。修复（`137410cb5`+`39f45c090`）：动态 sag（contract−vbus 钳制 50–500mV）纳入目标+150mV 余量（目标=2×VBAT+450+sag）；last_adj 仅在实际调整成功时更新。
+- **v21（闭环修复，IBAT 2000mA）**：ATT2 成功（sag 自学习 241mV 与上轮 280 不同——线缆/接触状态影响压降），泵 323ms 冲到 **IBAT=2005mA/IBUS=1082mA（电池侧 8.4W、输入 9.4W）**，被自研软件 OCP（2000mA）按设计拦停——IBAT 过流保护实战验证 PASS，1.5A 目标超额达成。分档放开决策：按原厂 bq2597x bat-ocp 7A 与 22.5W 目标（IBAT≈4.5A），2000→2800（`3c6c10ecb`）→后续 3600/4500 逐步验证。
+- **v22（IBAT 2800mA）**：**闭环首次点火成功**：490ms `PPS adjusted 8460 -> 8660mV (VBAT=4064mV)`（+200mV 首步），IBAT=1321mA 稳定运行至 936ms，最后 36mV 差距 bus_window——VBAT 爬升 ~260mV/s，500ms 间隔内余量消耗 260mV 恰超 250mV 余量。微调（`d84bf2506`）：间隔 500→400ms、余量 150→200mV（余量 300mV > 消耗 208mV）。
+- **v23（`d84bf2506`，recovery `436099ea26f2369cafbb13040d4f2ed3a96ed33888e5ea6f5f606049a408121e`，CI `53332042565` success）已打包未刷入**：预期泵带闭环跟踪（首拍 ~400ms、每 400ms 一拍）稳定运行至 5s 超时，IBAT 上探 2800mA；通过后继续 IBAT/IBUS 分档与 10V/2.25A 目标档。
+- 观察要点：sag 随线缆/接触状态在 151–280mV 波动（脚本已自适应）；互锁拦截 `mt6360_cc_enable: blocked by bq pump` 每轮复现；全程 FAULT/FLAG=0x00、温度 31–33°C、MT6360 恢复正常。
