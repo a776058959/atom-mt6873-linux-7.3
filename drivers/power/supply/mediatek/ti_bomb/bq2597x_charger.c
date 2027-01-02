@@ -2468,15 +2468,14 @@ static void bq2597x_pump_monitor_work(struct work_struct *work)
 
 	if (!reason && vbus > BQ_PUMP_VBUS_STOP_MAX_MV)
 		reason = "bus_ovp";
-		if (!reason && (ktime_before(now, bq->pump_adjust_until) ||
-				ktime_ms_delta(now, bq->pump_start_kt) <
-				BQ_PUMP_START_GRACE_MS)) {
-			/*
-			 * Grace: the source is moving to the adjusted level, and the
-			 * first VBAT samples after the handoff bounce; skip the window
-			 * comparison during this transient. bus_ovp/OC/temperature
-			 * checks above still apply.
-			 */
+	if (!reason && (ktime_before(now, bq->pump_adjust_until) ||
+			ktime_ms_delta(now, bq->pump_start_kt) <
+			BQ_PUMP_START_GRACE_MS)) {
+		/*
+		 * Grace: the source is moving to the adjusted level, and the
+		 * first VBAT samples after the handoff bounce; skip the window
+		 * comparison during this transient. bus_ovp/OC/temperature
+		 * checks above still apply.
 		 */
 	} else if (!reason && (vbus < 2 * vbat + BQ_PUMP_VBUS_STOP_LOW_MV ||
 			      vbus > 2 * vbat + BQ_PUMP_VBUS_STOP_HIGH_MV)) {
