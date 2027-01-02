@@ -389,10 +389,26 @@ static int mt6360_charger_set_online(struct mt6360_chg_info *mci,
 				  force_sleep << MT6360_FSLP_SHFT);
 }
 
+#if IS_ENABLED(CONFIG_MTK_CHARGER_BOMB) && IS_REACHABLE(CONFIG_BQ2597X_CHARGE_PUMP)
+static bool mt6360_pump_blocks_current(void)
+{
+	return bq2597x_pump_active();
+}
+#else
+static bool mt6360_pump_blocks_current(void)
+{
+	return false;
+}
+#endif
+
 static int mt6360_charger_set_ichg(struct mt6360_chg_info *mci,
 				   const union power_supply_propval *val)
 {
 	u32 sel;
+
+	/* B2: keep the current setting unchanged while the BQ pump is active. */
+	if (mt6360_pump_blocks_current())
+		return -EBUSY;
 
 	linear_range_get_selector_within(&mt6360_chg_range[MT6360_RANGE_ICHG], val->intval, &sel);
 	return regmap_update_bits(mci->regmap,
@@ -417,6 +433,10 @@ static int mt6360_charger_set_aicr(struct mt6360_chg_info *mci,
 				   const union power_supply_propval *val)
 {
 	u32 sel;
+
+	/* B2: keep the current setting unchanged while the BQ pump is active. */
+	if (mt6360_pump_blocks_current())
+		return -EBUSY;
 
 	linear_range_get_selector_within(&mt6360_chg_range[MT6360_RANGE_AICR], val->intval, &sel);
 	return regmap_update_bits(mci->regmap,

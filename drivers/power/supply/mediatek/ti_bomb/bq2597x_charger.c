@@ -35,17 +35,18 @@
 #include <linux/bitops.h>
 #include <linux/math64.h>
 #include <linux/atomic.h>
+#include <linux/workqueue.h>
+#include <linux/ktime.h>
+#include <linux/jiffies.h>
+#include <linux/of_platform.h>
 
 #include "bq25970_reg.h"
+#include <mt-plat/charger_class.h>
 /*#include "bq2597x.h"*/
 
 static int bq_charge_done;
 
-/*
- * Interlock exported to mt6360_charger: stage 1 never starts the pump, so the
- * state stays 0 and MT6360 enable is never blocked. Stage 2 sets it around
- * pump_start/pump_stop.
- */
+/* Interlock exported to mt6360_charger; mirrors bq->pump_active. */
 static atomic_t bq2597x_pump_active_state = ATOMIC_INIT(0);
 
 bool bq2597x_pump_active(void)
@@ -337,8 +338,22 @@ struct bq2597x {
 
 	struct bq2597x_cfg *cfg;
 
+	/* Always 0: the debugfs skip_reads/skip_writes knobs are removed. */
 	int skip_writes;
 	int skip_reads;
+
+	/* Stage 2 controlled charge pump state */
+	bool pump_armed;
+	atomic_t pump_active;
+	bool pump_stopping;
+	const char *pump_stop_reason;
+	struct delayed_work pump_monitor;
+	struct mutex pump_lock;
+	ktime_t pump_deadline;
+	ktime_t pump_start_kt;
+	ktime_t pump_last_log;
+	s64 pump_elapsed_ms;
+	bool pump_logged;
 
 	struct bq2597x_platform_data *platform_data;
 
@@ -355,6 +370,27 @@ struct bq2597x {
 
 static int bq2597x_set_acovp_th(struct bq2597x *bq, int threshold);
 static int bq2597x_set_busovp_th(struct bq2597x *bq, int threshold);
+static int bq2597x_pump_start(struct bq2597x *bq);
+static int bq2597x_pump_stop(struct bq2597x *bq, const char *reason,
+			     bool allow_retry);
+
+#define BQ_PUMP_MONITOR_MS		100
+#define BQ_PUMP_TIMEOUT_MS		5000
+#define BQ_PUMP_VBAT_MIN_MV		3300
+#define BQ_PUMP_VBAT_MAX_MV		4430
+#define BQ_PUMP_VBUS_START_MAX_MV	10000
+#define BQ_PUMP_VBUS_STOP_MAX_MV	10050
+#define BQ_PUMP_VBUS_CONTRACT_TOL_MV	300
+#define BQ_PUMP_VBUS_WIN_LOW_MV		250
+#define BQ_PUMP_VBUS_WIN_HIGH_MV		400
+#define BQ_PUMP_VBUS_WIN_TOL_MV		20
+#define BQ_PUMP_VBUS_STOP_LOW_MV	200
+#define BQ_PUMP_VBUS_STOP_HIGH_MV	550
+#define BQ_PUMP_IBUS_MAX_MA		1600
+#define BQ_PUMP_IBAT_MAX_MA		2000
+#define BQ_PUMP_TEMP_MIN_MC		15000
+#define BQ_PUMP_TEMP_MAX_MC		45000
+#define BQ_PUMP_LOG_INTERVAL_MS		500
 
 /************************************************************************/
 static int __bq2597x_read_byte(struct bq2597x *bq, u8 reg, u8 *data)
@@ -1885,10 +1921,20 @@ static ssize_t pump_enable_store(struct device *dev,
 	if (ret)
 		return ret;
 	if (enable) {
-		bq_err("pump_enable=1 refused: stage 1 never starts the pump\n");
-		return -EOPNOTSUPP;
+		ret = bq2597x_pump_start(bq);
+		if (ret) {
+			bq_err("pump_enable=1 failed: %d\n", ret);
+			return ret;
+		}
+		bq_err("pump_enable=1: pump started\n");
+		return count;
 	}
-	bq_err("pump_enable=0: pump stays inactive (stage 1)\n");
+	ret = bq2597x_pump_stop(bq, "user", true);
+	if (ret) {
+		bq_err("pump_enable=0: stop incomplete: %d\n", ret);
+		return ret;
+	}
+	bq_err("pump_enable=0: pump stopped\n");
 	return count;
 }
 static DEVICE_ATTR_WO(pump_enable);
@@ -1896,7 +1942,16 @@ static DEVICE_ATTR_WO(pump_enable);
 static ssize_t pump_status_show(struct device *dev,
 		struct device_attribute *attr, char *buf)
 {
-	return sysfs_emit(buf, "inactive stage1\n");
+	struct bq2597x *bq = dev_get_drvdata(dev);
+	bool active = atomic_read(&bq->pump_active) != 0;
+	s64 elapsed = active ? ktime_ms_delta(ktime_get(), bq->pump_start_kt) :
+			       bq->pump_elapsed_ms;
+
+	if (elapsed < 0)
+		elapsed = 0;
+	return sysfs_emit(buf, "armed=%d active=%d elapsed=%lldms reason=%s\n",
+			  bq->pump_armed, active, elapsed,
+			  bq->pump_stop_reason ? bq->pump_stop_reason : "none");
 }
 static DEVICE_ATTR_RO(pump_status);
 
@@ -1937,13 +1992,38 @@ static enum power_supply_property bq2597x_charger_props[] = {
 static void bq2597x_check_alarm_status(struct bq2597x *bq);
 static void bq2597x_check_fault_status(struct bq2597x *bq);
 
+/*
+ * Resolve the TCPM source psy without hardcoding the tcpc device suffix
+ * (e.g. mt6360-tcpc.7.auto vs .7.423.auto). The MT6360 MFD creates the tcpc
+ * port as a platform device from the "mediatek,mt6360-tcpc" node, and TCPM
+ * names its psy "tcpm-source-psy-<port dev_name>".
+ */
+static struct power_supply *bq2597x_get_tcpm(void)
+{
+	struct device_node *np;
+	struct platform_device *pdev;
+	struct power_supply *psy;
+	char name[128];
+
+	np = of_find_compatible_node(NULL, NULL, "mediatek,mt6360-tcpc");
+	if (!np)
+		return NULL;
+	pdev = of_find_device_by_node(np);
+	of_node_put(np);
+	if (!pdev)
+		return NULL;
+	snprintf(name, sizeof(name), "tcpm-source-psy-%s", dev_name(&pdev->dev));
+	psy = power_supply_get_by_name(name);
+	put_device(&pdev->dev);
+	return psy;
+}
+
 static bool atom_vbus_online(void)
 {
-	struct power_supply *tcpm;
+	struct power_supply *tcpm = bq2597x_get_tcpm();
 	union power_supply_propval val = {0};
 	bool on = false;
 
-	tcpm = power_supply_get_by_name("tcpm-source-psy-mt6360-tcpc.7.auto");
 	if (!tcpm)
 		return false;
 	if (!power_supply_get_property(tcpm, POWER_SUPPLY_PROP_ONLINE, &val))
@@ -2152,6 +2232,442 @@ static int bq2597x_charger_is_writeable(struct power_supply *psy,
 		ret = 0;
 		break;
 	}
+	return ret;
+}
+
+/* ---------------- Stage 2 controlled charge pump ---------------- */
+
+static void bq2597x_pump_set_active(struct bq2597x *bq, bool active)
+{
+	atomic_set(&bq->pump_active, active ? 1 : 0);
+	atomic_set(&bq2597x_pump_active_state, active ? 1 : 0);
+}
+
+static int bq2597x_get_battery_temp(int *temp_mc)
+{
+	struct power_supply *bat;
+	union power_supply_propval val = {0};
+	int ret;
+
+	bat = power_supply_get_by_name("battery");
+	if (!bat)
+		return -ENODEV;
+	ret = power_supply_get_property(bat, POWER_SUPPLY_PROP_TEMP, &val);
+	power_supply_put(bat);
+	if (ret)
+		return ret;
+	*temp_mc = val.intval;
+	return 0;
+}
+
+static void bq2597x_pump_snapshot(struct bq2597x *bq, int *vbat, int *vbus,
+				  int *ibat, int *ibus, int *temp_mc)
+{
+	int v;
+
+	*vbat = *vbus = *ibat = *ibus = *temp_mc = -1;
+	if (!bq2597x_get_adc_data(bq, ADC_VBAT, &v))
+		*vbat = v;
+	if (!bq2597x_get_adc_data(bq, ADC_VBUS, &v))
+		*vbus = v;
+	if (!bq2597x_get_adc_data(bq, ADC_IBAT, &v))
+		*ibat = v;
+	if (!bq2597x_get_adc_data(bq, ADC_IBUS, &v))
+		*ibus = v;
+	if (!bq2597x_get_battery_temp(&v))
+		*temp_mc = v;
+}
+
+/* Called with pump_lock held. Keeps the interlock until CHG_EN=0 is read back. */
+static int bq2597x_pump_stop_locked(struct bq2597x *bq, const char *reason)
+{
+	struct charger_device *chg;
+	ktime_t now = ktime_get();
+	int ret, ret2;
+	int vbat, vbus, ibat, ibus, temp_mc;
+	s64 elapsed, stop_ms;
+
+	if (bq->readonly_mode)
+		return 0;
+
+	if (!atomic_read(&bq->pump_active)) {
+		ret = bq2597x_force_charge_off(bq);
+		if (ret)
+			bq_err("pump_stop(%s): CHG_EN=0 failed while inactive: %d\n",
+			       reason, ret);
+		return ret;
+	}
+
+	if (!bq->pump_stopping) {
+		bq->pump_stopping = true;
+		bq->pump_stop_reason = reason;
+		elapsed = ktime_ms_delta(now, bq->pump_start_kt);
+		bq_err("pump stop begin: reason=%s begin_ms=%lld elapsed=%lldms\n",
+		       bq->pump_stop_reason, ktime_to_ms(ktime_get_boottime()),
+		       elapsed);
+	}
+
+	ret = bq2597x_force_charge_off(bq);
+	if (ret) {
+		if (ktime_ms_delta(ktime_get(), bq->pump_last_log) >=
+		    BQ_PUMP_LOG_INTERVAL_MS) {
+			bq->pump_last_log = ktime_get();
+			bq_err("pump stop(%s): CHG_EN=0 readback failed: %d; interlock held, retrying\n",
+			       bq->pump_stop_reason, ret);
+		}
+		return ret;
+	}
+
+	now = ktime_get();
+	elapsed = ktime_ms_delta(now, bq->pump_start_kt);
+	stop_ms = ktime_to_ms(ktime_get_boottime());
+	bq->pump_elapsed_ms = elapsed;
+	bq2597x_pump_snapshot(bq, &vbat, &vbus, &ibat, &ibus, &temp_mc);
+	bq->pump_stopping = false;
+	bq2597x_pump_set_active(bq, false);
+
+	/* MT6360 may be restored only after CHG_EN=0 is confirmed. */
+	chg = get_charger_by_name("primary_chg");
+	if (!chg) {
+		bq_err("pump stopped: reason=%s stop_ms=%lld elapsed=%lldms VBAT=%dmV VBUS=%dmV IBAT=%dmA IBUS=%dmA TEMP=%dmC; primary_chg missing, not restored\n",
+		       bq->pump_stop_reason, stop_ms, elapsed, vbat, vbus, ibat,
+		       ibus, temp_mc);
+		return 0;
+	}
+	ret2 = charger_dev_enable(chg, true);
+	if (ret2) {
+		bq_err("pump stopped: reason=%s stop_ms=%lld elapsed=%lldms VBAT=%dmV VBUS=%dmV IBAT=%dmA IBUS=%dmA TEMP=%dmC; restore MT6360 failed: %d, retrying once\n",
+		       bq->pump_stop_reason, stop_ms, elapsed, vbat, vbus, ibat,
+		       ibus, temp_mc, ret2);
+		msleep(20);
+		ret2 = charger_dev_enable(chg, true);
+		if (ret2)
+			bq_err("restore MT6360 retry failed: %d; vendor thread will retry\n",
+			       ret2);
+	} else {
+		bq_err("pump stopped: reason=%s stop_ms=%lld elapsed=%lldms VBAT=%dmV VBUS=%dmV IBAT=%dmA IBUS=%dmA TEMP=%dmC; MT6360 restored\n",
+		       bq->pump_stop_reason, stop_ms, elapsed, vbat, vbus, ibat,
+		       ibus, temp_mc);
+	}
+	put_device(&chg->dev);
+	return 0;
+}
+
+static void bq2597x_pump_monitor_work(struct work_struct *work)
+{
+	struct bq2597x *bq = container_of(work, struct bq2597x,
+					  pump_monitor.work);
+	const char *reason = NULL;
+	ktime_t now;
+	u8 reg0c = 0, fault = 0, flag = 0;
+	int vbat = 0, vbus = 0, ibat = 0, ibus = 0, temp_mc = 0;
+
+	if (bq->readonly_mode || !atomic_read(&bq->pump_active))
+		return;
+
+	if (bq->pump_stopping) {
+		mutex_lock(&bq->pump_lock);
+		bq2597x_pump_stop_locked(bq, bq->pump_stop_reason);
+		if (atomic_read(&bq->pump_active))
+			schedule_delayed_work(&bq->pump_monitor,
+				msecs_to_jiffies(BQ_PUMP_MONITOR_MS));
+		mutex_unlock(&bq->pump_lock);
+		return;
+	}
+
+	now = ktime_get();
+	if (ktime_after(now, bq->pump_deadline))
+		reason = "timeout";
+	else if (bq2597x_read_byte(bq, BQ2597X_REG_0C, &reg0c))
+		reason = "i2c_err";
+	else if (!(reg0c & BQ2597X_CHG_EN_MASK))
+		reason = "chg_en_off";
+	else if (bq2597x_read_byte(bq, BQ2597X_REG_10, &fault) ||
+		 bq2597x_read_byte(bq, BQ2597X_REG_11, &flag))
+		reason = "i2c_err";
+	else if (fault || flag)
+		reason = "fault";
+	else if (bq2597x_get_adc_data(bq, ADC_VBUS, &vbus) ||
+		 bq2597x_get_adc_data(bq, ADC_VBAT, &vbat) ||
+		 bq2597x_get_adc_data(bq, ADC_IBUS, &ibus) ||
+		 bq2597x_get_adc_data(bq, ADC_IBAT, &ibat))
+		reason = "i2c_err";
+	else if (bq2597x_get_battery_temp(&temp_mc))
+		reason = "temp_err";
+	else if (temp_mc < BQ_PUMP_TEMP_MIN_MC || temp_mc > BQ_PUMP_TEMP_MAX_MC)
+		reason = "temp";
+	else if (vbus > BQ_PUMP_VBUS_STOP_MAX_MV)
+		reason = "bus_ovp";
+	else if (vbus < 2 * vbat + BQ_PUMP_VBUS_STOP_LOW_MV ||
+		 vbus > 2 * vbat + BQ_PUMP_VBUS_STOP_HIGH_MV)
+		reason = "bus_window";
+	else if (ibus > BQ_PUMP_IBUS_MAX_MA)
+		reason = "ibus_ocp";
+	else if (ibat > BQ_PUMP_IBAT_MAX_MA)
+		reason = "ibat_ocp";
+
+	if (!reason) {
+		if (!bq->pump_logged ||
+		    ktime_ms_delta(now, bq->pump_last_log) >=
+				BQ_PUMP_LOG_INTERVAL_MS) {
+			bq->pump_logged = true;
+			bq->pump_last_log = now;
+			bq_err("pump monitor: CHG_EN=1 VBAT=%dmV VBUS=%dmV IBAT=%dmA IBUS=%dmA TEMP=%dmC elapsed=%lldms\n",
+			       vbat, vbus, ibat, ibus, temp_mc,
+			       ktime_ms_delta(now, bq->pump_start_kt));
+		}
+		schedule_delayed_work(&bq->pump_monitor,
+				      msecs_to_jiffies(BQ_PUMP_MONITOR_MS));
+		return;
+	}
+
+	bq_err("pump monitor: stop triggered: reason=%s VBAT=%dmV VBUS=%dmV IBAT=%dmA IBUS=%dmA TEMP=%dmC CHG_EN_REG=0x%02X FAULT=0x%02X FLAG=0x%02X\n",
+	       reason, vbat, vbus, ibat, ibus, temp_mc, reg0c, fault, flag);
+	mutex_lock(&bq->pump_lock);
+	bq2597x_pump_stop_locked(bq, reason);
+	if (atomic_read(&bq->pump_active))
+		schedule_delayed_work(&bq->pump_monitor,
+				      msecs_to_jiffies(BQ_PUMP_MONITOR_MS));
+	mutex_unlock(&bq->pump_lock);
+}
+
+static int bq2597x_pump_stop(struct bq2597x *bq, const char *reason,
+			     bool allow_retry)
+{
+	int ret;
+
+	if (bq->readonly_mode)
+		return 0;
+
+	/* Cancel outside pump_lock: the monitor itself takes pump_lock to stop. */
+	cancel_delayed_work_sync(&bq->pump_monitor);
+	mutex_lock(&bq->pump_lock);
+	ret = bq2597x_pump_stop_locked(bq, reason);
+	if (ret && allow_retry && atomic_read(&bq->pump_active))
+		schedule_delayed_work(&bq->pump_monitor,
+				      msecs_to_jiffies(BQ_PUMP_MONITOR_MS));
+	mutex_unlock(&bq->pump_lock);
+	return ret;
+}
+
+static int bq2597x_pump_start(struct bq2597x *bq)
+{
+	struct power_supply *tcpm;
+	struct charger_device *chg;
+	union power_supply_propval val = {0};
+	ktime_t now;
+	u8 reg0c = 0, fault = 0, flag = 0;
+	int vbat, vbus, ibat, ibus, temp_mc, contract_mv, diff;
+	int ret;
+
+	if (bq->readonly_mode || !bq->pump_armed) {
+		bq_err("pump_start: not armed (readonly=%d armed=%d)\n",
+		       bq->readonly_mode, bq->pump_armed);
+		return -EPERM;
+	}
+
+	mutex_lock(&bq->pump_lock);
+	if (atomic_read(&bq->pump_active)) {
+		bq_err("pump_start: pump already active\n");
+		ret = -EBUSY;
+		goto out;
+	}
+	if (!bq->resume_completed) {
+		bq_err("pump_start: device is suspended\n");
+		ret = -EBUSY;
+		goto out;
+	}
+
+	/* b) TCPM PPS contract: ONLINE must be 2 (PPS active). */
+	tcpm = bq2597x_get_tcpm();
+	if (!tcpm) {
+		bq_err("pump_start: TCPM power supply not found\n");
+		ret = -ENODEV;
+		goto out;
+	}
+	ret = power_supply_get_property(tcpm, POWER_SUPPLY_PROP_ONLINE, &val);
+	if (ret) {
+		power_supply_put(tcpm);
+		bq_err("pump_start: cannot read TCPM ONLINE: %d\n", ret);
+		ret = -ENODEV;
+		goto out;
+	}
+	if (val.intval != 2) {
+		bq_err("pump_start: TCPM ONLINE=%d, PPS active (2) required\n",
+		       val.intval);
+		power_supply_put(tcpm);
+		ret = -EAGAIN;
+		goto out;
+	}
+	val.intval = 0;
+	ret = power_supply_get_property(tcpm, POWER_SUPPLY_PROP_VOLTAGE_NOW,
+					&val);
+	power_supply_put(tcpm);
+	if (ret) {
+		bq_err("pump_start: cannot read TCPM VOLTAGE_NOW: %d\n", ret);
+		ret = -ENODEV;
+		goto out;
+	}
+	if (val.intval <= 0) {
+		bq_err("pump_start: invalid TCPM VOLTAGE_NOW=%d\n", val.intval);
+		ret = -ERANGE;
+		goto out;
+	}
+	contract_mv = val.intval / 1000;
+
+	/* c) BQ ADC, same scaled values as the ti_* power_supply properties. */
+	ret = bq2597x_get_adc_data(bq, ADC_VBAT, &vbat);
+	if (ret) {
+		bq_err("pump_start: VBAT ADC read failed: %d\n", ret);
+		goto out;
+	}
+	ret = bq2597x_get_adc_data(bq, ADC_VBUS, &vbus);
+	if (ret) {
+		bq_err("pump_start: VBUS ADC read failed: %d\n", ret);
+		goto out;
+	}
+	ret = bq2597x_get_adc_data(bq, ADC_IBAT, &ibat);
+	if (ret) {
+		bq_err("pump_start: IBAT ADC read failed: %d\n", ret);
+		goto out;
+	}
+	ret = bq2597x_get_adc_data(bq, ADC_IBUS, &ibus);
+	if (ret) {
+		bq_err("pump_start: IBUS ADC read failed: %d\n", ret);
+		goto out;
+	}
+	if (vbat < BQ_PUMP_VBAT_MIN_MV || vbat > BQ_PUMP_VBAT_MAX_MV) {
+		bq_err("pump_start: VBAT=%dmV outside [%d,%d]mV\n", vbat,
+		       BQ_PUMP_VBAT_MIN_MV, BQ_PUMP_VBAT_MAX_MV);
+		ret = -ERANGE;
+		goto out;
+	}
+	if (vbus > BQ_PUMP_VBUS_START_MAX_MV ||
+	    vbus < 2 * vbat + BQ_PUMP_VBUS_WIN_LOW_MV - BQ_PUMP_VBUS_WIN_TOL_MV ||
+	    vbus > 2 * vbat + BQ_PUMP_VBUS_WIN_HIGH_MV + BQ_PUMP_VBUS_WIN_TOL_MV) {
+		bq_err("pump_start: VBUS=%dmV outside [%d,%d]mV (VBAT=%dmV, %d mV tolerance)\n",
+		       vbus, 2 * vbat + BQ_PUMP_VBUS_WIN_LOW_MV,
+		       2 * vbat + BQ_PUMP_VBUS_WIN_HIGH_MV, vbat,
+		       BQ_PUMP_VBUS_WIN_TOL_MV);
+		ret = -ERANGE;
+		goto out;
+	}
+	diff = vbus - contract_mv;
+	if (diff > BQ_PUMP_VBUS_CONTRACT_TOL_MV ||
+	    diff < -BQ_PUMP_VBUS_CONTRACT_TOL_MV) {
+		bq_err("pump_start: VBUS=%dmV differs from TCPM contract=%dmV by >%dmV\n",
+		       vbus, contract_mv, BQ_PUMP_VBUS_CONTRACT_TOL_MV);
+		ret = -ERANGE;
+		goto out;
+	}
+	/* d) Main battery temperature (milli-degC). */
+	ret = bq2597x_get_battery_temp(&temp_mc);
+	if (ret) {
+		bq_err("pump_start: battery TEMP unavailable: %d\n", ret);
+		goto out;
+	}
+	if (temp_mc < BQ_PUMP_TEMP_MIN_MC || temp_mc > BQ_PUMP_TEMP_MAX_MC) {
+		bq_err("pump_start: battery TEMP=%dmC outside [%d,%d]mC\n", temp_mc,
+		       BQ_PUMP_TEMP_MIN_MC, BQ_PUMP_TEMP_MAX_MC);
+		ret = -ERANGE;
+		goto out;
+	}
+
+	/* e) Raw BQ fault registers and CHG_EN must both be clear. */
+	ret = bq2597x_read_byte(bq, BQ2597X_REG_0C, &reg0c);
+	if (ret)
+		goto out;
+	if (reg0c & BQ2597X_CHG_EN_MASK) {
+		bq_err("pump_start: CHG_EN already 1 (REG0C=0x%02X)\n", reg0c);
+		ret = -EBUSY;
+		goto out;
+	}
+	ret = bq2597x_read_byte(bq, BQ2597X_REG_10, &fault);
+	if (ret)
+		goto out;
+	ret = bq2597x_read_byte(bq, BQ2597X_REG_11, &flag);
+	if (ret)
+		goto out;
+	if (fault || flag) {
+		bq_err("pump_start: fault present FAULT=0x%02X FAULT_FLAG=0x%02X\n",
+		       fault, flag);
+		ret = -EIO;
+		goto out;
+	}
+
+	/* f) Take the interlock, then disable MT6360 and settle. */
+	bq2597x_pump_set_active(bq, true);
+	chg = get_charger_by_name("primary_chg");
+	if (!chg) {
+		bq_err("pump_start: primary_chg not found\n");
+		bq2597x_pump_set_active(bq, false);
+		ret = -ENODEV;
+		goto out;
+	}
+	ret = charger_dev_enable(chg, false);
+	if (ret) {
+		bq_err("pump_start: disable MT6360 failed: %d\n", ret);
+		bq2597x_pump_set_active(bq, false);
+		put_device(&chg->dev);
+		goto out;
+	}
+	put_device(&chg->dev);
+	msleep(20);
+	reg0c = 0;
+	ret = bq2597x_read_byte(bq, BQ2597X_REG_0C, &reg0c);
+	if (ret || (reg0c & BQ2597X_CHG_EN_MASK)) {
+		if (!ret)
+			ret = -EIO;
+		bq_err("pump_start: CHG_EN=0 not confirmed after MT6360 off: REG0C=0x%02X ret=%d\n",
+		       reg0c, ret);
+		goto rollback;
+	}
+
+	/* g) Enable CHG_EN and verify bit7 before arming the monitor. */
+	ret = bq2597x_enable_charge(bq, true);
+	if (ret) {
+		bq_err("pump_start: CHG_EN=1 write failed: %d\n", ret);
+		goto rollback;
+	}
+	reg0c = 0;
+	ret = bq2597x_read_byte(bq, BQ2597X_REG_0C, &reg0c);
+	if (ret || !(reg0c & BQ2597X_CHG_EN_MASK)) {
+		if (!ret)
+			ret = -EIO;
+		bq_err("pump_start: CHG_EN=1 readback failed: REG0C=0x%02X ret=%d\n",
+		       reg0c, ret);
+		goto rollback;
+	}
+
+	now = ktime_get();
+	bq->pump_start_kt = now;
+	bq->pump_deadline = ktime_add_ms(now, BQ_PUMP_TIMEOUT_MS);
+	bq->pump_elapsed_ms = 0;
+	bq->pump_logged = false;
+	bq->pump_last_log = now;
+	bq->pump_stopping = false;
+	bq->pump_stop_reason = "running";
+	schedule_delayed_work(&bq->pump_monitor,
+			      msecs_to_jiffies(BQ_PUMP_MONITOR_MS));
+	bq_err("pump started: start_ms=%lld contract=%dmV VBAT=%dmV VBUS=%dmV IBAT=%dmA IBUS=%dmA TEMP=%dmC timeout=%dms\n",
+	       ktime_to_ms(ktime_get_boottime()), contract_mv, vbat, vbus,
+	       ibat, ibus, temp_mc, BQ_PUMP_TIMEOUT_MS);
+	ret = 0;
+	goto out;
+
+rollback:
+	{
+		int err = ret;
+
+		bq_err("pump_start: rolling back after error %d\n", err);
+		bq2597x_pump_stop_locked(bq, "enable_failed");
+		if (atomic_read(&bq->pump_active))
+			schedule_delayed_work(&bq->pump_monitor,
+				msecs_to_jiffies(BQ_PUMP_MONITOR_MS));
+		ret = err;
+	}
+out:
+	mutex_unlock(&bq->pump_lock);
 	return ret;
 }
 
@@ -2425,15 +2941,6 @@ static void create_debugfs_entry(struct bq2597x *bq)
 	debugfs_create_file("registers",
 				S_IFREG | S_IRUGO,
 				bq->debug_root, bq, &reg_debugfs_ops);
-
-	debugfs_create_x32("skip_reads",
-				S_IFREG | S_IWUSR | S_IRUGO,
-				bq->debug_root,
-				&(bq->skip_reads));
-	debugfs_create_x32("skip_writes",
-				S_IFREG | S_IWUSR | S_IRUGO,
-				bq->debug_root,
-				&(bq->skip_writes));
 }
 
 static struct of_device_id bq2597x_charger_match_table[] = {
@@ -2475,6 +2982,14 @@ static int bq2597x_charger_probe(struct i2c_client *client)
 	mutex_init(&bq->data_lock);
 	mutex_init(&bq->charging_disable_lock);
 	mutex_init(&bq->irq_complete);
+	mutex_init(&bq->pump_lock);
+	atomic_set(&bq->pump_active, 0);
+	atomic_set(&bq2597x_pump_active_state, 0);
+	bq->pump_armed = false;
+	bq->pump_stopping = false;
+	bq->pump_stop_reason = "none";
+	bq->pump_elapsed_ms = 0;
+	INIT_DELAYED_WORK(&bq->pump_monitor, bq2597x_pump_monitor_work);
 
 	bq->resume_completed = true;
 	bq->irq_waiting = false;
@@ -2546,6 +3061,8 @@ static int bq2597x_charger_probe(struct i2c_client *client)
 	}
 
 	/* determine_initial_status(bq); */
+	if (!bq->readonly_mode)
+		bq->pump_armed = true;
 
 	bq_info("bq2597x probe successfully, Part Num:%d\n!",
 				bq->part_no);
@@ -2567,12 +3084,14 @@ static int bq2597x_suspend(struct device *dev)
 {
 	struct i2c_client *client = to_i2c_client(dev);
 	struct bq2597x *bq = i2c_get_clientdata(client);
+	int ret;
 
 	if (bq->readonly_mode)
 		return 0;
 
-	if (bq2597x_force_charge_off(bq))
-		bq_err("Failed to force CHG_EN=0 on suspend\n");
+	ret = bq2597x_pump_stop(bq, "suspend", false);
+	if (ret)
+		bq_err("Failed to force CHG_EN=0 on suspend: %d\n", ret);
 
 	mutex_lock(&bq->irq_complete);
 	bq->resume_completed = false;
@@ -2615,6 +3134,10 @@ static int bq2597x_resume(struct device *dev)
 	}
 
 	bq2597x_enable_adc(bq, true);
+	/* Resume never restarts the pump; only finish a failed stop retry. */
+	if (atomic_read(&bq->pump_active) && bq->pump_stopping)
+		schedule_delayed_work(&bq->pump_monitor,
+				      msecs_to_jiffies(BQ_PUMP_MONITOR_MS));
 
 	power_supply_changed(bq->fc2_psy);
 	bq_err("Resume successfully!");
@@ -2624,9 +3147,16 @@ static int bq2597x_resume(struct device *dev)
 static void bq2597x_charger_remove(struct i2c_client *client)
 {
 	struct bq2597x *bq = i2c_get_clientdata(client);
+	int ret;
 
-	if (!bq->readonly_mode && bq2597x_force_charge_off(bq))
-		bq_err("Failed to force CHG_EN=0 on remove\n");
+	if (!bq->readonly_mode) {
+		bq->pump_armed = false;
+		ret = bq2597x_pump_stop(bq, "remove", false);
+		if (ret)
+			bq_err("Failed to force CHG_EN=0 on remove: %d\n", ret);
+		/* No work may be pending when devm memory is released. */
+		cancel_delayed_work_sync(&bq->pump_monitor);
+	}
 
 	bq2597x_enable_adc(bq, false);
 
@@ -2636,6 +3166,7 @@ static void bq2597x_charger_remove(struct i2c_client *client)
 	mutex_destroy(&bq->data_lock);
 	mutex_destroy(&bq->i2c_rw_lock);
 	mutex_destroy(&bq->irq_complete);
+	mutex_destroy(&bq->pump_lock);
 
 	debugfs_remove_recursive(bq->debug_root);
 
@@ -2647,8 +3178,13 @@ static void bq2597x_charger_shutdown(struct i2c_client *client)
 {
 	struct bq2597x *bq = i2c_get_clientdata(client);
 
-	if (!bq->readonly_mode && bq2597x_force_charge_off(bq))
-		bq_err("Failed to force CHG_EN=0 on shutdown\n");
+	if (!bq->readonly_mode) {
+		int ret = bq2597x_pump_stop(bq, "shutdown", false);
+
+		if (ret)
+			bq_err("Failed to force CHG_EN=0 on shutdown: %d\n", ret);
+		bq->pump_armed = false;
+	}
 
 	bq2597x_enable_adc(bq, false);
 }

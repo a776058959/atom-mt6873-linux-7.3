@@ -647,25 +647,28 @@
 		interrupt-parent = <&pio>;
 		interrupts = <3 IRQ_TYPE_EDGE_FALLING>;
 
-		/* Protection thresholds copied from the vendor board config.
-		 * Stage 1 unlocks register init but keeps CHG_EN=0; several hardware
-		 * protections remain disabled per vendor values and must be tightened
-		 * before stage 2 enables the charge pump. */
-		ti,bq2597x,bat-ovp-alarm-disable;
+		/* Stage 2 controlled charge pump: BAT OVP alarm and internal die
+		 * therm protection are enabled. bat/bus therm stay disabled until
+		 * the external TS network is verified; software enforces battery
+		 * TEMP 15-45C plus 100ms pump monitoring. Thresholds are tightened
+		 * for the <=10V / 1.5A PPS test budget; see the driver encoding:
+		 * bat-ocp 4000->code 20, bat-ocp-alarm 3000->code 10,
+		 * bus-ovp 11000->code 101, bus-ovp-alarm 10500->code 90 (50mV
+		 * LSB, 0.5V above the 10.0V PPS ceiling), bus-ocp 2000->code 4,
+		 * bus-ocp-alarm 1700->code 34. */
 		ti,bq2597x,bat-ucp-alarm-disable;
 		ti,bq2597x,bat-ucp-disable;
 		ti,bq2597x,bat-therm-disable;
 		ti,bq2597x,bus-therm-disable;
-		ti,bq2597x,die-therm-disable;
 
 		ti,bq2597x,bat-ovp-threshold = <4525>;
 		ti,bq2597x,bat-ovp-alarm-threshold = <4480>;
-		ti,bq2597x,bat-ocp-threshold = <7000>;
-		ti,bq2597x,bat-ocp-alarm-threshold = <6000>;
-		ti,bq2597x,bus-ovp-threshold = <12000>;
-		ti,bq2597x,bus-ovp-alarm-threshold = <11000>;
-		ti,bq2597x,bus-ocp-threshold = <3750>;
-		ti,bq2597x,bus-ocp-alarm-threshold = <3500>;
+		ti,bq2597x,bat-ocp-threshold = <4000>;
+		ti,bq2597x,bat-ocp-alarm-threshold = <3000>;
+		ti,bq2597x,bus-ovp-threshold = <11000>;
+		ti,bq2597x,bus-ovp-alarm-threshold = <10500>;
+		ti,bq2597x,bus-ocp-threshold = <2000>;
+		ti,bq2597x,bus-ocp-alarm-threshold = <1700>;
 		ti,bq2597x,bat-therm-threshold = <0x15>;
 		ti,bq2597x,bus-therm-threshold = <0x15>;
 		ti,bq2597x,die-therm-threshold = <145>;
