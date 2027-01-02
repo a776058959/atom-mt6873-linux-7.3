@@ -355,6 +355,11 @@ struct bq2597x {
 	ktime_t pump_last_log;
 	s64 pump_elapsed_ms;
 	bool pump_logged;
+	int pump_contract_mv;
+	int pump_adj_count;
+	ktime_t pump_adjust_until;
+	ktime_t pump_last_adj;
+	struct power_supply *pump_tcpm;
 
 	struct bq2597x_platform_data *platform_data;
 
@@ -392,6 +397,10 @@ static int bq2597x_pump_stop(struct bq2597x *bq, const char *reason,
 #define BQ_PUMP_TEMP_MIN_MC		15000
 #define BQ_PUMP_TEMP_MAX_MC		45000
 #define BQ_PUMP_LOG_INTERVAL_MS		500
+	#define BQ_PUMP_VBUS_WIN_TARGET_MV	300
+	#define BQ_PUMP_ADJUST_INTERVAL_MS	500
+	#define BQ_PUMP_ADJUST_GRACE_MS		400
+	#define BQ_PUMP_ADJUST_MAX_TRIES	8
 
 /************************************************************************/
 static int __bq2597x_read_byte(struct bq2597x *bq, u8 reg, u8 *data)
@@ -2326,6 +2335,10 @@ static int bq2597x_pump_stop_locked(struct bq2597x *bq, const char *reason)
 	bq2597x_pump_snapshot(bq, &vbat, &vbus, &ibat, &ibus, &temp_mc);
 	bq->pump_stopping = false;
 	bq2597x_pump_set_active(bq, false);
+	if (bq->pump_tcpm) {
+		power_supply_put(bq->pump_tcpm);
+		bq->pump_tcpm = NULL;
+	}
 
 	/* MT6360 may be restored only after CHG_EN=0 is confirmed. */
 	chg = get_charger_by_name("primary_chg");
@@ -2359,6 +2372,8 @@ static void bq2597x_pump_monitor_work(struct work_struct *work)
 	struct bq2597x *bq = container_of(work, struct bq2597x,
 					  pump_monitor.work);
 	const char *reason = NULL;
+	union power_supply_propval val = {0};
+	int ret;
 	ktime_t now;
 	u8 reg0c = 0, fault = 0, flag = 0;
 	int vbat = 0, vbus = 0, ibat = 0, ibus = 0, temp_mc = 0;
@@ -2377,37 +2392,78 @@ static void bq2597x_pump_monitor_work(struct work_struct *work)
 	}
 
 	now = ktime_get();
-	if (ktime_after(now, bq->pump_deadline))
-		reason = "timeout";
-	else if (bq2597x_read_byte(bq, BQ2597X_REG_0C, &reg0c))
+	if (!reason && bq2597x_read_byte(bq, BQ2597X_REG_0C, &reg0c))
 		reason = "i2c_err";
-	else if (!(reg0c & BQ2597X_CHG_EN_MASK))
+	if (!reason && !(reg0c & BQ2597X_CHG_EN_MASK))
 		reason = "chg_en_off";
-	else if (bq2597x_read_byte(bq, BQ2597X_REG_10, &fault) ||
-		 bq2597x_read_byte(bq, BQ2597X_REG_11, &flag))
+	if (!reason && (bq2597x_read_byte(bq, BQ2597X_REG_10, &fault) ||
+				bq2597x_read_byte(bq, BQ2597X_REG_11, &flag)))
 		reason = "i2c_err";
-	else if (fault || flag)
+	if (!reason && (fault || flag))
 		reason = "fault";
-	else if (bq2597x_get_adc_data(bq, ADC_VBUS, &vbus) ||
-		 bq2597x_get_adc_data(bq, ADC_VBAT, &vbat) ||
-		 bq2597x_get_adc_data(bq, ADC_IBUS, &ibus) ||
-		 bq2597x_get_adc_data(bq, ADC_IBAT, &ibat))
+	if (!reason && (bq2597x_get_adc_data(bq, ADC_VBUS, &vbus) ||
+				bq2597x_get_adc_data(bq, ADC_VBAT, &vbat) ||
+				bq2597x_get_adc_data(bq, ADC_IBUS, &ibus) ||
+				bq2597x_get_adc_data(bq, ADC_IBAT, &ibat)))
 		reason = "i2c_err";
-	else if (bq2597x_get_battery_temp(&temp_mc))
+	if (!reason && bq2597x_get_battery_temp(&temp_mc))
 		reason = "temp_err";
-	else if (temp_mc < BQ_PUMP_TEMP_MIN_MC || temp_mc > BQ_PUMP_TEMP_MAX_MC)
+	if (!reason && (temp_mc < BQ_PUMP_TEMP_MIN_MC ||
+				temp_mc > BQ_PUMP_TEMP_MAX_MC))
 		reason = "temp";
-	else if (vbus > BQ_PUMP_VBUS_STOP_MAX_MV)
+
+	/*
+	 * Closed-loop PPS tracking: keep the contract near 2*VBAT+300mV as
+	 * the battery charges up. The bus_window trip is skipped for a short
+	 * grace period after each adjustment while the source moves, and a
+	 * stuck adjustment (source never converges) stops the pump.
+	 */
+	if (!reason && bq->pump_tcpm &&
+	    ktime_after(now, bq->pump_adjust_until) &&
+	    ktime_ms_delta(now, bq->pump_last_adj) >=
+				BQ_PUMP_ADJUST_INTERVAL_MS) {
+		int desired = ((2 * vbat + BQ_PUMP_VBUS_WIN_TARGET_MV) / 20) * 20;
+
+		bq->pump_last_adj = now;
+		if (desired > BQ_PUMP_VBUS_START_MAX_MV)
+			desired = BQ_PUMP_VBUS_START_MAX_MV;
+		if (abs(desired - bq->pump_contract_mv) >= 20) {
+			val.intval = desired * 1000;
+			ret = power_supply_set_property(bq->pump_tcpm,
+					POWER_SUPPLY_PROP_VOLTAGE_NOW, &val);
+			if (ret) {
+				reason = "tcpm_lost";
+			} else {
+				bq_err("pump monitor: PPS adjusted %d -> %dmV (VBAT=%dmV)\n",
+				       bq->pump_contract_mv, desired, vbat);
+				bq->pump_contract_mv = desired;
+				bq->pump_adjust_until =
+					ktime_add_ms(now, BQ_PUMP_ADJUST_GRACE_MS);
+				bq->pump_adj_count++;
+			}
+		}
+	}
+
+	if (!reason && vbus > BQ_PUMP_VBUS_STOP_MAX_MV)
 		reason = "bus_ovp";
-	else if (vbus < 2 * vbat + BQ_PUMP_VBUS_STOP_LOW_MV ||
-		 vbus > 2 * vbat + BQ_PUMP_VBUS_STOP_HIGH_MV)
+	if (!reason && ktime_before(now, bq->pump_adjust_until)) {
+		/*
+		 * Grace: the source is moving to the adjusted level, skip the
+		 * window comparison for this cycle.
+		 */
+	} else if (!reason && (vbus < 2 * vbat + BQ_PUMP_VBUS_STOP_LOW_MV ||
+			      vbus > 2 * vbat + BQ_PUMP_VBUS_STOP_HIGH_MV)) {
 		reason = "bus_window";
-	else if (ibus > BQ_PUMP_IBUS_MAX_MA)
+	}
+	if (!reason && ibus > BQ_PUMP_IBUS_MAX_MA)
 		reason = "ibus_ocp";
-	else if (ibat > BQ_PUMP_IBAT_MAX_MA)
+	if (!reason && ibat > BQ_PUMP_IBAT_MAX_MA)
 		reason = "ibat_ocp";
 
+	if (!reason && bq->pump_adj_count >= BQ_PUMP_ADJUST_MAX_TRIES)
+		reason = "adjust_stuck";
 	if (!reason) {
+		bq->pump_adj_count = 0;
 		if (!bq->pump_logged ||
 		    ktime_ms_delta(now, bq->pump_last_log) >=
 				BQ_PUMP_LOG_INTERVAL_MS) {
@@ -2598,6 +2654,20 @@ static int bq2597x_pump_start(struct bq2597x *bq)
 
 	/* f) Take the interlock, then disable MT6360 and settle. */
 	bq2597x_pump_set_active(bq, true);
+	bq->pump_tcpm = bq2597x_get_tcpm();
+	if (!bq->pump_tcpm) {
+			bq_err("pump_start: TCPM disappeared before enable\n");
+			bq2597x_pump_stop_locked(bq, "tcpm_lost");
+			if (atomic_read(&bq->pump_active))
+				schedule_delayed_work(&bq->pump_monitor,
+					msecs_to_jiffies(BQ_PUMP_MONITOR_MS));
+			ret = -ENODEV;
+			goto out;
+		}
+		bq->pump_contract_mv = contract_mv;
+		bq->pump_adj_count = 0;
+		bq->pump_adjust_until = 0;
+		bq->pump_last_adj = 0;
 	chg = get_charger_by_name("primary_chg");
 	if (!chg) {
 		bq_err("pump_start: primary_chg not found\n");
@@ -2990,6 +3060,11 @@ static int bq2597x_charger_probe(struct i2c_client *client)
 	bq->pump_stopping = false;
 	bq->pump_stop_reason = "none";
 	bq->pump_elapsed_ms = 0;
+	bq->pump_tcpm = NULL;
+	bq->pump_contract_mv = 0;
+	bq->pump_adj_count = 0;
+	bq->pump_adjust_until = 0;
+	bq->pump_last_adj = 0;
 	INIT_DELAYED_WORK(&bq->pump_monitor, bq2597x_pump_monitor_work);
 
 	bq->resume_completed = true;
