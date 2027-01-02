@@ -393,7 +393,7 @@ static int bq2597x_pump_stop(struct bq2597x *bq, const char *reason,
 #define BQ_PUMP_VBUS_WIN_LOW_MV		250
 #define BQ_PUMP_VBUS_WIN_HIGH_MV		400
 #define BQ_PUMP_VBUS_WIN_TOL_MV		20
-#define BQ_PUMP_VBUS_STOP_LOW_MV	200
+#define BQ_PUMP_VBUS_STOP_LOW_MV	100
 #define BQ_PUMP_VBUS_STOP_HIGH_MV	550
 #define BQ_PUMP_IBUS_MAX_MA		1600
 #define BQ_PUMP_IBAT_MAX_MA		2800
