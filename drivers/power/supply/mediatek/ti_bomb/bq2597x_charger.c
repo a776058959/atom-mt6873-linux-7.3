@@ -362,6 +362,7 @@ struct bq2597x {
 	struct power_supply *pump_tcpm;
 	int pump_prev_vbat;
 	bool pump_have_vbat;
+	int pump_sag_mv;
 
 	struct bq2597x_platform_data *platform_data;
 
@@ -400,6 +401,9 @@ static int bq2597x_pump_stop(struct bq2597x *bq, const char *reason,
 #define BQ_PUMP_TEMP_MAX_MC		45000
 #define BQ_PUMP_LOG_INTERVAL_MS		500
 	#define BQ_PUMP_VBUS_WIN_TARGET_MV	300
+	#define BQ_PUMP_LOOP_MARGIN_MV	150
+	#define BQ_PUMP_SAG_MIN_MV		50
+	#define BQ_PUMP_SAG_MAX_MV		500
 	#define BQ_PUMP_ADJUST_INTERVAL_MS	500
 	#define BQ_PUMP_ADJUST_FIRST_STEP_MV	200
 	#define BQ_PUMP_ADJUST_GRACE_MS		400
@@ -2425,20 +2429,30 @@ static void bq2597x_pump_monitor_work(struct work_struct *work)
 	 * grace period after each adjustment while the source moves, and a
 	 * stuck adjustment (source never converges) stops the pump.
 	 */
+		if (!reason && !ktime_before(now, bq->pump_adjust_until) &&
+			    vbus > 4000 && vbat > 2000) {
+			int sag = bq->pump_contract_mv - vbus;
+
+			if (sag >= BQ_PUMP_SAG_MIN_MV && sag <= BQ_PUMP_SAG_MAX_MV)
+				bq->pump_sag_mv = sag;
+		}
 	if (!reason && bq->pump_tcpm &&
 	    ktime_ms_delta(now, bq->pump_start_kt) >=
 				BQ_PUMP_ADJUST_SETTLE_MS &&
 	    ktime_after(now, bq->pump_adjust_until) &&
-	    ktime_ms_delta(now, bq->pump_last_adj) >=
+	    (!bq->pump_last_adj ||
+	     ktime_ms_delta(now, bq->pump_last_adj) >=
 				BQ_PUMP_ADJUST_INTERVAL_MS) {
-		int desired = ((2 * vbat + BQ_PUMP_VBUS_WIN_TARGET_MV) / 20) * 20;
+			int desired = 2 * vbat + BQ_PUMP_VBUS_WIN_TARGET_MV +
+					BQ_PUMP_LOOP_MARGIN_MV + bq->pump_sag_mv;
+
+		desired = (desired / 20) * 20;
 
 		/*
 		 * The first VBAT samples after the MT6360 -> pump handoff can be
 		 * low outliers; require two consistent reads and clamp the step
 		 * so one bad sample cannot yank the contract.
 		 */
-		bq->pump_last_adj = now;
 		if (!bq->pump_have_vbat ||
 		    abs(vbat - bq->pump_prev_vbat) > BQ_PUMP_VBAT_AGREE_MV) {
 			bq->pump_prev_vbat = vbat;
@@ -2465,6 +2479,7 @@ static void bq2597x_pump_monitor_work(struct work_struct *work)
 				bq->pump_adjust_until =
 					ktime_add_ms(now, BQ_PUMP_ADJUST_GRACE_MS);
 				bq->pump_adj_count++;
+					bq->pump_last_adj = now;
 			}
 		}
 	}
@@ -2699,8 +2714,7 @@ static int bq2597x_pump_start(struct bq2597x *bq)
 		bq->pump_last_adj = 0;
 			bq->pump_prev_vbat = 0;
 			bq->pump_have_vbat = false;
-	bq->pump_prev_vbat = 0;
-	bq->pump_have_vbat = false;
+			bq->pump_sag_mv = 100;
 	chg = get_charger_by_name("primary_chg");
 	if (!chg) {
 		bq_err("pump_start: primary_chg not found\n");
