@@ -713,7 +713,13 @@ static int tcpci_init(struct tcpc_dev *tcpc)
 
 	tcpci->alert_mask = reg;
 
-	return 0;
+	/*
+	 * Rewrite the chip-side ALERT_MASK on every (re-)init. Vendor init
+	 * (e.g. MT6360 SWRESET) leaves ALERT_MASK = 0, so a runtime
+	 * chip-reset recovery would otherwise leave the port permanently
+	 * deaf until reboot.
+	 */
+	return tcpci_write16(tcpci, TCPC_ALERT_MASK, reg);
 }
 
 int tcpci_enable_alert_mask(struct tcpci *tcpci, bool enable)
@@ -746,7 +752,8 @@ process_status:
 		tcpm_cc_change(tcpci->port);
 
 	if (status & TCPC_ALERT_POWER_STATUS) {
-		regmap_read(tcpci->regmap, TCPC_POWER_STATUS_MASK, &raw);
+		if (regmap_read(tcpci->regmap, TCPC_POWER_STATUS_MASK, &raw) < 0)
+			return IRQ_NONE;
 		/*
 		 * If power status mask has been reset, then the TCPC
 		 * has reset.
