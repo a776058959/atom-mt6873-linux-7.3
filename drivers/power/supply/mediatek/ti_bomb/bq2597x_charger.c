@@ -360,6 +360,8 @@ struct bq2597x {
 	ktime_t pump_adjust_until;
 	ktime_t pump_last_adj;
 	struct power_supply *pump_tcpm;
+	int pump_prev_vbat;
+	bool pump_have_vbat;
 
 	struct bq2597x_platform_data *platform_data;
 
@@ -401,6 +403,9 @@ static int bq2597x_pump_stop(struct bq2597x *bq, const char *reason,
 	#define BQ_PUMP_ADJUST_INTERVAL_MS	500
 	#define BQ_PUMP_ADJUST_GRACE_MS		400
 	#define BQ_PUMP_ADJUST_MAX_TRIES	8
+	#define BQ_PUMP_ADJUST_SETTLE_MS	500
+	#define BQ_PUMP_VBAT_AGREE_MV		50
+	#define BQ_PUMP_ADJUST_STEP_MV		60
 
 /************************************************************************/
 static int __bq2597x_read_byte(struct bq2597x *bq, u8 reg, u8 *data)
@@ -2419,15 +2424,31 @@ static void bq2597x_pump_monitor_work(struct work_struct *work)
 	 * stuck adjustment (source never converges) stops the pump.
 	 */
 	if (!reason && bq->pump_tcpm &&
+	    ktime_ms_delta(now, bq->pump_start_kt) >=
+				BQ_PUMP_ADJUST_SETTLE_MS &&
 	    ktime_after(now, bq->pump_adjust_until) &&
 	    ktime_ms_delta(now, bq->pump_last_adj) >=
 				BQ_PUMP_ADJUST_INTERVAL_MS) {
 		int desired = ((2 * vbat + BQ_PUMP_VBUS_WIN_TARGET_MV) / 20) * 20;
-
+	
+		/*
+		 * The first VBAT samples after the MT6360 -> pump handoff can be
+		 * low outliers; require two consistent reads and clamp the step
+		 * so one bad sample cannot yank the contract.
+		 */
 		bq->pump_last_adj = now;
-		if (desired > BQ_PUMP_VBUS_START_MAX_MV)
-			desired = BQ_PUMP_VBUS_START_MAX_MV;
-		if (abs(desired - bq->pump_contract_mv) >= 20) {
+		if (!bq->pump_have_vbat ||
+		    abs(vbat - bq->pump_prev_vbat) > BQ_PUMP_VBAT_AGREE_MV) {
+			bq->pump_prev_vbat = vbat;
+			bq->pump_have_vbat = true;
+			desired = 0;
+		} else {
+			if (desired < bq->pump_contract_mv - BQ_PUMP_ADJUST_STEP_MV)
+				desired = bq->pump_contract_mv - BQ_PUMP_ADJUST_STEP_MV;
+			if (desired > bq->pump_contract_mv + BQ_PUMP_ADJUST_STEP_MV)
+				desired = bq->pump_contract_mv + BQ_PUMP_ADJUST_STEP_MV;
+		}
+		if (desired > 0 && abs(desired - bq->pump_contract_mv) >= 20) {
 			val.intval = desired * 1000;
 			ret = power_supply_set_property(bq->pump_tcpm,
 					POWER_SUPPLY_PROP_VOLTAGE_NOW, &val);
@@ -2668,6 +2689,10 @@ static int bq2597x_pump_start(struct bq2597x *bq)
 		bq->pump_adj_count = 0;
 		bq->pump_adjust_until = 0;
 		bq->pump_last_adj = 0;
+			bq->pump_prev_vbat = 0;
+			bq->pump_have_vbat = false;
+	bq->pump_prev_vbat = 0;
+	bq->pump_have_vbat = false;
 	chg = get_charger_by_name("primary_chg");
 	if (!chg) {
 		bq_err("pump_start: primary_chg not found\n");
