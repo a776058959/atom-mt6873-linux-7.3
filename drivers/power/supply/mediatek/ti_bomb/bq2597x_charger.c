@@ -39,6 +39,7 @@
 #include <linux/ktime.h>
 #include <linux/jiffies.h>
 #include <linux/of_platform.h>
+#include <linux/platform_device.h>
 
 #include "bq25970_reg.h"
 #include <mt-plat/charger_class.h>
